@@ -23,6 +23,7 @@ import { partGeometry } from './mesh';
 // `setPlate` takes this, so an app that calls it needs to be able to name it without
 // taking its own dependency on @vostok/plates just for a type.
 export type { PlateChoice, ViewPreset };
+export { sizeArrows, type SizeArrows, type SizeBox } from './size-arrows';
 
 export type RGB = [number, number, number];
 

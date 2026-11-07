@@ -159,6 +159,11 @@ export const ICONS = {
   // A page of blocks: a layout to start from, the design a product is laid out by. Lucide's
   // `layout-template`.
   layout: stroke('<rect width="18" height="7" x="3" y="3" rx="1"/><rect width="9" height="7" x="3" y="14" rx="1"/><rect width="5" height="7" x="16" y="14" rx="1"/>', 18),
+  // A box seen from the side, its back upright and its front leaning out: the shape of a
+  // container. Drawn for the kit in Lucide's style.
+  leaning: stroke('<path d="M6 4v16h8.5L19 6"/><path d="M6 9h11.3"/>', 18),
+  // A hook through a slotted strip: how a part hangs on a wall. Drawn for the kit in Lucide's style.
+  hang: stroke('<rect x="3" y="2.5" width="7" height="19" rx="1.5"/><path d="M6.5 6.5v2.5"/><path d="M6.5 15v2.5"/><path d="M10 10.5h5.5a3 3 0 0 1 3 3V16"/>', 18),
   // A card with a portrait and two lines: the card itself, its size and its make. Lucide's `id-card`.
   card: stroke('<path d="M16 10h2"/><path d="M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>', 18),
   // A telephone handset: contact details, the icons in front of a phone, an email, a website.

@@ -893,6 +893,52 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
   .vl-zoom-control__value { display: none; }
 }
 
+/* ---------------------------------------------------- stage overlay: size arrows */
+/* `sizeArrows()` from @vostok/viewer: a box's width, depth and height drawn over the 3D view as
+   dimension lines. Thin and muted, so the model stays the biggest thing on the stage; each label
+   wears a halo of the stage's own colour where it crosses its line. Never in the way of a click,
+   and under every control on the stage. */
+.vl-size-arrows {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  transition: opacity var(--dur-in-md) var(--ease-standard);
+}
+.vl-size-arrows--hidden {
+  opacity: 0;
+  transition-duration: var(--dur-out-md);
+}
+.vl-size-arrows__dim--off {
+  display: none;
+}
+.vl-size-arrows__line,
+.vl-size-arrows__ext {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.vl-size-arrows__ext {
+  stroke-opacity: 0.55;
+}
+.vl-size-arrows__head {
+  fill: var(--muted);
+}
+.vl-size-arrows__label {
+  fill: var(--text);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
 /* ----------------------------------------------------------------- preview card */
 /* `previewCard()`: the stage as a framed card, a little in from the stage's edges: a bar of
    switches over the picture (one end each), the picture, and strips under it, each ruled off
