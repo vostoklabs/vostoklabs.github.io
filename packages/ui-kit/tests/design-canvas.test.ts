@@ -80,6 +80,12 @@ const opposite = (c: Corner) => ((c + 2) % 4) as Corner;
   check('fit: their corners land on the canvas', nearPt(modelToCanvas(off, 0, 50), [0, 25]) && nearPt(modelToCanvas(off, 100, 0), [300, 175]));
   const tiny = fitView({ minX: -5, minY: -5, maxX: 5, maxY: 5 }, 30, 30, 24);
   check('fit: a canvas smaller than its padding still shows all of it', near(tiny.s, 3) && nearPt(modelToCanvas(tiny, 5, 5), [30, 0]));
+  // Each side its own: the same padding all round gives the same view as the number.
+  const even = fitView({ minX: -25, minY: -25, maxX: 25, maxY: 25 }, 400, 300, { top: 20, right: 20, bottom: 20, left: 20 });
+  check('fit sides: the same all round is the plain padding', near(even.s, v.s) && near(even.ox, v.ox) && near(even.oy, v.oy));
+  const sides = fitView({ minX: 0, minY: 0, maxX: 100, maxY: 100 }, 400, 300, { top: 20, right: 30, bottom: 80, left: 10 });
+  check('fit sides: the tighter side fills what the padding leaves', near(sides.s, 2), String(sides.s));
+  check('fit sides: the bounds sit in that room, clear of the deep side', nearPt(modelToCanvas(sides, 0, 100), [10 + (360 - 200) / 2, 20]) && near(modelToCanvas(sides, 0, 0)[1], 220));
 
   const z0: View = { s: 2, ox: 100, oy: 100 };
   const z = zoomView(z0, 2, 160, 40);
@@ -413,6 +419,107 @@ const noStyleAttribute = (node: MiniElement): boolean =>
   const parent = root.parentNode;
   canvas.destroy();
   check('destroy: the canvas leaves the page', !!parent && !parent.contains(root));
+}
+
+/* ------------------------------------- the widening: each part off unless asked for */
+
+// The stand-in page has no layout, so the canvas has no size and its view is the plain one: a
+// pointer at (px, py) on the page is the model point (px, -py).
+const pointer = (root: MiniElement, type: string, px: number, py: number, extra: Record<string, unknown> = {}) =>
+  root.dispatchEvent({ type, clientX: px, clientY: py, pointerType: 'mouse', pointerId: 1, button: 0, ...extra } as never);
+
+{
+  // Made the way an app that knows nothing of the widening makes it: no onView, no cursor.
+  const canvas = designCanvas({ label: 'Design' });
+  const root = canvas.root as unknown as MiniElement;
+  miniDocument.body.replaceChildren(root);
+  canvas.setObjects([
+    { id: 'pic', label: 'Picture', box: { cx: 0, cy: 0, w: 20, h: 20, rotation: 0 } },
+    { id: 'ring', label: 'Ring', box: { cx: 40, cy: 0, w: 8, h: 8, rotation: 0 }, move: false },
+  ]);
+  const layers = () => (root.querySelector('.vl-design-canvas__svg') as MiniElement).children.map((c) => c.getAttribute('class') ?? 'drawing');
+  check('default: the same three layers as before, and no pixel layer', layers().join('|') === 'drawing|vl-design-canvas__proxies|vl-design-canvas__overlay', layers().join('|'));
+  pointer(root, 'pointermove', 0, 0);
+  check('default: over an object that moves, the move pointer', root.dataset.cursor === 'move', root.dataset.cursor);
+  pointer(root, 'pointermove', 40, 0);
+  check('default: over one that does not, the hand', root.dataset.cursor === 'pointer', root.dataset.cursor);
+  pointer(root, 'pointerdown', 0, 0);
+  pointer(root, 'pointermove', 6, 0);
+  check('default: dragging, the move pointer', root.dataset.cursor === 'move', root.dataset.cursor);
+  pointer(root, 'pointerup', 6, 0);
+  canvas.destroy();
+}
+
+{
+  let views = 0;
+  const canvas = designCanvas({ label: 'Inside', onView: () => views++, guides: { x: [], y: [] } });
+  const root = canvas.root as unknown as MiniElement;
+  miniDocument.body.replaceChildren(root);
+  check('onView: not heard while the canvas is being built (the app does not hold it yet)', views === 0, String(views));
+  canvas.setObjects([
+    { id: 'line', label: 'Divider', box: { cx: 0, cy: 0, w: 2, h: 40, rotation: 0 }, cursor: 'col-resize' },
+    { id: 'pocket', label: 'Section 1', box: { cx: 30, cy: 0, w: 20, h: 20, rotation: 0 }, move: false, cursor: 'row-resize' },
+  ]);
+  canvas.select('line');
+  check('onView: not for a drawing that leaves the view where it was', views === 0, String(views));
+
+  pointer(root, 'pointermove', 0, 0);
+  check('cursor: an object asks for its own pointer', root.dataset.cursor === 'col-resize', root.dataset.cursor);
+  pointer(root, 'pointermove', 30, 0);
+  check('cursor: one that does not move can ask too', root.dataset.cursor === 'row-resize', root.dataset.cursor);
+  pointer(root, 'pointerdown', 0, 0);
+  pointer(root, 'pointermove', 6, 0);
+  check('cursor: and keeps it while it is dragged', root.dataset.cursor === 'col-resize', root.dataset.cursor);
+  pointer(root, 'pointerup', 6, 0);
+
+  const worldOf = () => ((root.querySelector('.vl-design-canvas__svg > g') as MiniElement).getAttribute('transform') ?? '').match(/-?[\d.]+/g)!.map(Number);
+  const onScreen = (x: number, y: number): [number, number] => {
+    const [s, , , , ox, oy] = worldOf();
+    return [s! * x + ox!, -s! * y + oy!];
+  };
+  canvas.panBy(10, 5);
+  check('onView: heard when the view moves', views === 1, String(views));
+  check('toScreen: lands where the drawing is drawn', nearPt(canvas.toScreen(12, -3), onScreen(12, -3)) && nearPt(canvas.toScreen(0, 0), [10, -5]), show(canvas.toScreen(0, 0)));
+  // (A zoom needs a canvas with a size, which the stand-in page cannot give; a second pan stands in.)
+  canvas.panBy(-3, 8);
+  check('onView: heard each time the view moves', views === 2, String(views));
+  check('toScreen: follows the view', nearPt(canvas.toScreen(7, 4), onScreen(7, 4)), `${show(canvas.toScreen(7, 4))} against ${show(onScreen(7, 4))}`);
+  const back = canvas.toScreen(7, 4);
+  check('toScreen and toModel are inverses', nearPt(canvas.toModel(back[0], back[1]), [7, 4], 1e-9));
+
+  const marks = canvas.overlay as unknown as MiniElement;
+  check('overlay: a group of its own, made when it is first asked for', marks.localName === 'g' && marks.getAttribute('class') === 'vl-design-canvas__marks' && canvas.overlay === (marks as unknown));
+  const kids = (root.querySelector('.vl-design-canvas__svg') as MiniElement).children;
+  check('overlay: over the drawing, under the selection', kids.indexOf(marks) === 1 && kids[2]!.getAttribute('class') === 'vl-design-canvas__proxies' && kids[3]!.getAttribute('class') === 'vl-design-canvas__overlay');
+  const rules = kitRules();
+  check('css: nothing in the pixel layer takes a press', cssValue(marks, 'pointer-events', rules, 1280) === 'none');
+  root.dataset.cursor = 'col-resize';
+  check('css: the two new pointers are styled', cssValue(root, 'cursor', rules, 1280) === 'col-resize' && ((root.dataset.cursor = 'row-resize'), cssValue(root, 'cursor', rules, 1280) === 'row-resize'));
+
+  // place(): an app's own control held over the drawing.
+  check('place: no layer for controls until one is placed', !root.querySelector('.vl-design-canvas__controls'));
+  const add = miniDocument.createElement('button');
+  canvas.place(add as unknown as HTMLElement, [30, 0]);
+  const layer = root.querySelector('.vl-design-canvas__controls');
+  check('place: the control sits in a layer of its own over the canvas', !!layer && add.parentNode === layer && add.classList.contains('vl-design-canvas__placed'));
+  const at = () => (add as unknown as HTMLElement).style.transform;
+  const want = (x: number, y: number) => {
+    const [px, py] = canvas.toScreen(x, y);
+    return `translate(${Math.round(px)}px, ${Math.round(py)}px)`;
+  };
+  check('place: centred on its model point', at() === want(30, 0), `${at()} against ${want(30, 0)}`);
+  canvas.panBy(4, -2);
+  check('place: and it follows the view', at() === want(30, 0), `${at()} against ${want(30, 0)}`);
+  canvas.select('line');
+  const [bx, by] = canvas.toScreen(30, 0);
+  add.dispatchEvent({ type: 'pointerdown', clientX: bx, clientY: by, pointerType: 'mouse', pointerId: 2, button: 0 } as never);
+  check('place: a press on the control is its own: nothing under it is picked', canvas.selected() === 'line', String(canvas.selected()));
+  add.dispatchEvent({ type: 'keydown', key: 'Escape' } as never);
+  check('place: nor does a key on it reach the canvas', canvas.selected() === 'line');
+  check('css: the layer takes no press, the control does', cssValue(layer as MiniElement, 'pointer-events', rules, 1280) === 'none' && cssValue(add, 'pointer-events', rules, 1280) === 'auto' && cssValue(add, 'position', rules, 1280) === 'absolute');
+  canvas.place(add as unknown as HTMLElement, null);
+  check('place: null takes it off', !add.parentNode);
+  canvas.destroy();
 }
 
 console.log(`\ndesign canvas: ${pass} passed, ${fails.length} failed`);

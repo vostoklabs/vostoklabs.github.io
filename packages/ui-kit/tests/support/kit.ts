@@ -2,8 +2,8 @@
   What a mount test hands an app in place of `@vostok/ui-kit` (mounted.mjs swaps it in).
 
   The kit's behaviour is the kit's own, imported from its source: the build loop, the worker
-  transport, the store and the project-file reader are exactly what the app runs in a browser,
-  because they are what a mount test is testing. Its chrome is not: a toast, the licence nudge, a
+  transport, the store, the undo history and the project-file reader are exactly what the app
+  runs in a browser, because they are what a mount test is testing. Its chrome is not: a toast, the licence nudge, a
   dialog are recorded in `kit` for the test to read back, and a control is a bare element.
 
   Of the chrome, only what some app's mount test needs is here. An app whose mount imports
@@ -14,6 +14,7 @@ import { FakeElement } from './dom';
 
 export { buildLoop, workerClient, answerRequests, NothingBuiltError, BuildTimeoutError } from '../../src/build-loop';
 export { createStore } from '../../src/store';
+export { undoHistory } from '../../src/components/undo-history';
 export { markProject, readProjectFile } from '../../src/components/project-file';
 // Data, not chrome: the filament shelf an app offers is the kit's own list.
 export { FILAMENTS } from '../../src/components/filament';

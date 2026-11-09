@@ -631,13 +631,24 @@ export interface StepperRowOptions {
  * the call site, and nothing downstream (a sync pass, Load-project) can tell the
  * difference.
  */
-export function stepperRow(opts: StepperRowOptions): TaggedRow<number> {
+/** A stepper whose range can follow other settings, as a slider's can (`SliderRowHandle`). */
+export type StepperRowHandle = TaggedRow<number> & {
+  /** Re-point the stepper at a different range: a count that may go only as high as there is
+   *  room for. The value is held to it, and a button at an end shows it cannot go further.
+   *  Fires nothing. */
+  setBounds(min: number, max: number): void;
+};
+
+export function stepperRow(opts: StepperRowOptions): StepperRowHandle {
   const step = opts.step ?? 1;
   const fmt = opts.format ?? ((v: number) => (opts.unit ? `${v} ${opts.unit}` : String(v)));
 
-  const clamp = (v: number) => Math.min(opts.max, Math.max(opts.min, v));
+  // Mutable, because `setBounds` re-points the stepper at a different range.
+  let lo = opts.min;
+  let hi = opts.max;
+  const clamp = (v: number) => Math.min(hi, Math.max(lo, v));
   const snap = (v: number) => {
-    const snapped = Math.round((v - opts.min) / step) * step + opts.min;
+    const snapped = Math.round((v - lo) / step) * step + lo;
     return Number(clamp(snapped).toFixed(6));
   };
 
@@ -669,8 +680,8 @@ export function stepperRow(opts: StepperRowOptions): TaggedRow<number> {
     showValue(fmt(current));
     // The ends are shown, not just enforced: a button that still looks pressable and does
     // nothing reads as the control being broken.
-    minus.disabled = current <= opts.min + 1e-9;
-    plus.disabled = current >= opts.max - 1e-9;
+    minus.disabled = current <= lo + 1e-9;
+    plus.disabled = current >= hi - 1e-9;
     mark.sync(current);
     if (notify) opts.onInput?.(current);
   };
@@ -702,7 +713,7 @@ export function stepperRow(opts: StepperRowOptions): TaggedRow<number> {
   const row = el('div', { className: 'vl-slider-row' }, [
     head,
     el('div', { className: 'vl-stepper-bar' }, [minus, valFit, plus]),
-  ]) as unknown as TaggedRow<number>;
+  ]) as unknown as StepperRowHandle;
   // The head holds only the caption here (the box is in the bar below), so the tag ends it.
   row.setTag = tagSetter((slot) => head.append(slot));
 
@@ -711,8 +722,16 @@ export function stepperRow(opts: StepperRowOptions): TaggedRow<number> {
      paths read instead. */
   let rowDisabled = false;
   const paintBounds = () => {
-    minus.disabled = rowDisabled || current <= opts.min + 1e-9;
-    plus.disabled = rowDisabled || current >= opts.max - 1e-9;
+    minus.disabled = rowDisabled || current <= lo + 1e-9;
+    plus.disabled = rowDisabled || current >= hi - 1e-9;
+  };
+  row.setBounds = (min, max) => {
+    lo = min;
+    hi = Math.max(min, max);
+    current = snap(current);
+    showValue(fmt(current));
+    paintBounds();
+    mark.sync(current);
   };
 
   row.setValue = (value, notify = false) => {

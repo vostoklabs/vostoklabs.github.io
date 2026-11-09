@@ -103,6 +103,12 @@ export function plateSize(choice: PlateChoice): [number, number] {
   return getPlate(choice)?.size ?? [256, 256];
 }
 
+/** How tall a part can be on a choice, mm: its printers' build height, with the same A1
+ *  fallback for the grid as `plateSize`. */
+export function buildHeight(choice: PlateChoice): number {
+  return getPlate(choice)?.height ?? 256;
+}
+
 export interface PackSummary {
   placements: Placement[];
   /** How many plates the batch needs. 1 is one print. */

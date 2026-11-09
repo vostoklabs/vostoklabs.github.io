@@ -848,6 +848,11 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
   border-color: color-mix(in srgb, var(--red) 45%, var(--line));
 }
 
+/* `stageStatus(text, { every: true })`: every problem on a line of its own. */
+.vl-stage-status--every {
+  white-space: pre-line;
+}
+
 /* `stageStatus(text, { position: 'top' })`: top-left, under the stage label. For a stage whose
    bottom centre holds a panel for good: there the bottom-left corner is in the panel's way on
    any narrow stage, and up here the line collides with nothing and sits where the eye enters

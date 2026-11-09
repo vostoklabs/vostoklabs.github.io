@@ -67,18 +67,38 @@ export function canvasToModel(view: View, px: number, py: number): Pt {
   return [(px - view.ox) / view.s, (view.oy - py) / view.s];
 }
 
+/** How far a fitted drawing stays from the canvas's edges, px: the same all round, or each side
+ *  its own (clear of a status line along the bottom, say). */
+export type FitPadding = number | { top: number; right: number; bottom: number; left: number };
+
 /** The view that shows `bounds` whole and centred on a `width` x `height` canvas, `padding` px
- *  clear of every edge. A canvas narrower than its padding still shows all of it. */
-export function fitView(bounds: DesignBounds, width: number, height: number, padding = 0): View {
+ *  clear of every edge (centred in what the padding leaves, when the sides differ). A canvas
+ *  narrower than its padding still shows all of it. */
+export function fitView(bounds: DesignBounds, width: number, height: number, padding: FitPadding = 0): View {
   const bw = Math.max(bounds.maxX - bounds.minX, 1e-6);
   const bh = Math.max(bounds.maxY - bounds.minY, 1e-6);
-  const aw = width - 2 * padding > 0 ? width - 2 * padding : Math.max(width, 1);
-  const ah = height - 2 * padding > 0 ? height - 2 * padding : Math.max(height, 1);
+  if (typeof padding === 'number') {
+    const aw = width - 2 * padding > 0 ? width - 2 * padding : Math.max(width, 1);
+    const ah = height - 2 * padding > 0 ? height - 2 * padding : Math.max(height, 1);
+    const s = Math.min(aw / bw, ah / bh);
+    return {
+      s,
+      ox: width / 2 - ((bounds.minX + bounds.maxX) / 2) * s,
+      oy: height / 2 + ((bounds.minY + bounds.maxY) / 2) * s,
+    };
+  }
+  const p = padding;
+  const roomW = width - p.left - p.right;
+  const roomH = height - p.top - p.bottom;
+  const aw = roomW > 0 ? roomW : Math.max(width, 1);
+  const ah = roomH > 0 ? roomH : Math.max(height, 1);
   const s = Math.min(aw / bw, ah / bh);
+  const cx = roomW > 0 ? p.left + roomW / 2 : width / 2;
+  const cy = roomH > 0 ? p.top + roomH / 2 : height / 2;
   return {
     s,
-    ox: width / 2 - ((bounds.minX + bounds.maxX) / 2) * s,
-    oy: height / 2 + ((bounds.minY + bounds.maxY) / 2) * s,
+    ox: cx - ((bounds.minX + bounds.maxX) / 2) * s,
+    oy: cy + ((bounds.minY + bounds.maxY) / 2) * s,
   };
 }
 

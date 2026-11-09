@@ -427,13 +427,22 @@ export interface StageStatusOptions {
    * panel overlapped every time. Not on a stage whose top-left holds `stageTools()`.
    */
   position?: 'bottom' | 'top';
+  /**
+   * `setDiagnostics` writes every error and warning, each on a line of its own with its fix,
+   * errors first, in the colour of the worst. For an app that shows no `diagnosticsList()`, so
+   * the status line is the one place every problem is shown. Default false: the worst one and
+   * how many there are.
+   */
+  every?: boolean;
 }
 
 /** Bottom-left one-liner: what the generator is doing, or warning about. A live region, so a
  *  build error or a warning is read out when it appears, not only when someone goes looking. */
 export function stageStatus(initial = '', opts: StageStatusOptions = {}): StageStatus {
   // `set()` rewrites the class on every message, so the position goes into the base it starts from.
-  const base = opts.position === 'top' ? 'vl-stage-status vl-stage-status--top' : 'vl-stage-status';
+  const base =
+    (opts.position === 'top' ? 'vl-stage-status vl-stage-status--top' : 'vl-stage-status') +
+    (opts.every ? ' vl-stage-status--every' : '');
   const root = el('p', {
     className: base,
     text: initial,
@@ -451,6 +460,10 @@ export function stageStatus(initial = '', opts: StageStatusOptions = {}): StageS
       const problems = list.filter((d) => d.level !== 'info');
       const worst = problems.find((d) => d.level === 'error') ?? problems[0];
       if (!worst) return set(ok);
+      if (opts.every) {
+        const lines = [...problems.filter((d) => d.level === 'error'), ...problems.filter((d) => d.level !== 'error')];
+        return set(lines.map((d) => (d.fix ? `${d.message} ${d.fix}` : d.message)).join('\n'), worst.level === 'error' ? 'error' : 'warn');
+      }
       const count = problems.length > 1 ? `${problems.length} problems · ` : '';
       set(count + worst.message, worst.level === 'error' ? 'error' : 'warn');
     },

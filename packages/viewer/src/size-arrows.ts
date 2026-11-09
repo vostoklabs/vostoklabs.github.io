@@ -1,8 +1,10 @@
 // Size arrows: a box's width, depth and height drawn over the 3D view as dimension lines, the way a
 // drawing shows them. Each runs along an edge on the camera's side, so they read from any angle,
 // and one seen end on is left out. They are drawn in an SVG over the canvas, never into it, so no
-// picture taken of the stage carries them. The kit styles them (`.vl-size-arrows`, patterns.css).
+// picture taken of the stage carries them. Each line is the kit's `dimensionLine`, styled by the kit
+// (`.vl-size-arrows`, patterns.css).
 import * as THREE from 'three';
+import { dimensionLine } from '@vostok/ui-kit';
 import type { Viewer } from './index';
 
 type V3 = [number, number, number];
@@ -26,40 +28,20 @@ const NS = 'http://www.w3.org/2000/svg';
 const AXES = ['x', 'y', 'z'] as const;
 /** An arrow drawn shorter than this, px, is seen end on: it is left out. */
 const SHORTEST = 36;
-/** An arrowhead's length and half its width, px. */
-const HEAD = 7;
-const HEAD_HALF = 3;
 
 /** Size arrows on `viewer`'s stage, drawn in the element its canvas sits in unless told another. */
 export function sizeArrows(viewer: Viewer, host: HTMLElement | null = viewer.renderer.domElement.parentElement): SizeArrows {
   const svg = document.createElementNS(NS, 'svg');
-  const make = (tag: string, cls: string, parent: Element) => {
-    const e = document.createElementNS(NS, tag);
-    e.setAttribute('class', cls);
-    parent.appendChild(e);
-    return e;
-  };
   svg.setAttribute('class', 'vl-size-arrows vl-size-arrows--hidden');
   // The status line says the size in words; this is the picture of it.
   svg.setAttribute('aria-hidden', 'true');
-  const dims = AXES.map((axis) => {
-    const g = make('g', 'vl-size-arrows__dim', svg);
-    return {
-      axis,
-      g,
-      ext: [make('line', 'vl-size-arrows__ext', g), make('line', 'vl-size-arrows__ext', g)] as const,
-      line: make('line', 'vl-size-arrows__line', g),
-      head: make('path', 'vl-size-arrows__head', g),
-      label: make('text', 'vl-size-arrows__label', g),
-    };
-  });
+  const dims = AXES.map((axis) => ({ axis, line: dimensionLine(svg) }));
   host?.appendChild(svg);
 
   let box: SizeBox | null = null;
   /** What the drawing on the stage was made from: the same camera, stage and box draw nothing new. */
   let drawn = '';
   const v = new THREE.Vector3();
-  const f = (n: number) => n.toFixed(1);
 
   /** A point in the parts' coordinates on the stage, px from its top left; null behind the camera. */
   function onStage(p: V3, w: number, h: number): [number, number] | null {
@@ -119,30 +101,7 @@ export function sizeArrows(viewer: Viewer, host: HTMLElement | null = viewer.ren
       const ext = plan.ext.map(([p, q]) => [onStage(p, w, h), onStage(q, w, h)] as const);
       const len = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
       const shown = !!a && !!b && len >= SHORTEST && ext.every(([p, q]) => p && q);
-      d.g.setAttribute('class', shown ? 'vl-size-arrows__dim' : 'vl-size-arrows__dim vl-size-arrows__dim--off');
-      if (!shown || !a || !b) continue;
-      ext.forEach(([p, q], i) => {
-        const line = d.ext[i]!;
-        line.setAttribute('x1', f(p![0]));
-        line.setAttribute('y1', f(p![1]));
-        line.setAttribute('x2', f(q![0]));
-        line.setAttribute('y2', f(q![1]));
-      });
-      d.line.setAttribute('x1', f(a[0]));
-      d.line.setAttribute('y1', f(a[1]));
-      d.line.setAttribute('x2', f(b[0]));
-      d.line.setAttribute('y2', f(b[1]));
-      // Both heads point out, to the extension lines.
-      const ux = (b[0] - a[0]) / len;
-      const uy = (b[1] - a[1]) / len;
-      const head = (p: [number, number], s: number) => {
-        const bx = p[0] + s * ux * HEAD;
-        const by = p[1] + s * uy * HEAD;
-        return `M${f(p[0])} ${f(p[1])}L${f(bx - uy * HEAD_HALF)} ${f(by + ux * HEAD_HALF)}L${f(bx + uy * HEAD_HALF)} ${f(by - ux * HEAD_HALF)}Z`;
-      };
-      d.head.setAttribute('d', head(a, 1) + head(b, -1));
-      d.label.setAttribute('x', f((a[0] + b[0]) / 2));
-      d.label.setAttribute('y', f((a[1] + b[1]) / 2));
+      d.line.set(shown && a && b ? { a, b, ext: ext as [[number, number], [number, number]][], label: box.labels[d.axis] } : null);
     }
   }
 
@@ -151,7 +110,6 @@ export function sizeArrows(viewer: Viewer, host: HTMLElement | null = viewer.ren
     set(next) {
       box = next;
       drawn = '';
-      if (next) for (const d of dims) d.label.textContent = next.labels[d.axis];
       draw();
       svg.setAttribute('class', next ? 'vl-size-arrows' : 'vl-size-arrows vl-size-arrows--hidden');
     },

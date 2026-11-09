@@ -159,6 +159,10 @@ export const ICONS = {
   // A page of blocks: a layout to start from, the design a product is laid out by. Lucide's
   // `layout-template`.
   layout: stroke('<rect width="18" height="7" x="3" y="3" rx="1"/><rect width="9" height="7" x="3" y="14" rx="1"/><rect width="5" height="7" x="16" y="14" rx="1"/>', 18),
+  // A square cut down the middle: split into two side by side. Lucide's `columns-2`.
+  columns: stroke('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>', 18),
+  // A square cut across the middle: split into two, one behind the other. Lucide's `rows-2`.
+  rows: stroke('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 12h18"/>', 18),
   // A box seen from the side, its back upright and its front leaning out: the shape of a
   // container. Drawn for the kit in Lucide's style.
   leaning: stroke('<path d="M6 4v16h8.5L19 6"/><path d="M6 9h11.3"/>', 18),

@@ -24,7 +24,7 @@ import '@vostok/plates/plates.css';
 import {
   topbarLinks, isDesktop, promptDialog, hostAssetUrl, rememberFile, bindExternalLinks,
   chooseFile, listRow, licenseAfterExport, applyTheme, createStore, readProjectFile, markProject,
-  type ProjectShape,
+  undoHistory, type ProjectShape,
 } from '@vostok/ui-kit';
 import './style.css';
 import { createViewer, type SectionAxis } from './viewer/viewer';
@@ -1525,9 +1525,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       store.set({ blank: on, selectedParts: [] });
       debouncedRebuild();
     },
-    onUndo: () => undo(),
-    onRedo: () => redo(),
-    onRefresh: () => refreshDesign(),
+    onUndo: () => editHistory.undo(),
+    onRedo: () => editHistory.redo(),
+    onRefresh: () => editHistory.toStart(),
     onStatus: (text) => store.set({ status: text }),
   }, store.get());
 
@@ -1751,9 +1751,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // baseline the way typing does in Text mode, so it is not in here.
     'blockStyle', 'blockTexture', 'blockRimRaiseMm', 'blockKeycap', 'blockCapLowerMm', 'legendScale', 'legendBold',
   ] as const;
-  let history: string[] = [];
-  let histIndex = -1;
-  let restoringHistory = false;
+  /** Set when the next build is a new subject: nothing is recorded until it lands, and its
+   *  result becomes the first undo step. */
   let pendingHistoryReset = false;
   /** Set when the next build should re-frame the camera (new subject, not an edit). */
   let pendingReframe = true;
@@ -1770,91 +1769,41 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
      every unrelated edit made while still in icon mode). */
   let pendingIconBaseNote = false;
 
-  function snapshotHistory(): string {
-    const s = store.get() as any;
-    const picked: Record<string, unknown> = {};
-    for (const k of HISTORY_FIELDS) picked[k] = s[k];
-    return JSON.stringify(picked);
-  }
-  function updateHistoryButtons() {
-    store.set({ canUndo: histIndex > 0, canRedo: histIndex < history.length - 1, canRefresh: history.length > 1 });
-  }
-  function resetHistory() {
-    history = [snapshotHistory()];
-    histIndex = 0;
-    updateHistoryButtons();
-  }
-  const commitHistory = debounce(() => {
-    if (restoringHistory || pendingHistoryReset || histIndex < 0) return;
-    const snap = snapshotHistory();
-    if (snap === history[histIndex]) return;
-    history = history.slice(0, histIndex + 1);
-    history.push(snap);
-    const MAX = 60;
-    if (history.length > MAX) history = history.slice(history.length - MAX);
-    histIndex = history.length - 1;
-    updateHistoryButtons();
-  }, 350);
-  function applyHistorySnapshot(snap: string) {
-    restoringHistory = true;
-    store.set(JSON.parse(snap));
-    // The keycap, its height and the rim come back held to each other, as every control sets them.
-    store.set(clampBlockCap(store.get()));
-    /* Re-derive the pack rings from the token the snapshot just restored.
-       `packShapeRings` is a single variable outside the store, so after switching between two
-       pack shapes it holds the LATER one — and undo would have brought back the earlier one's
-       name against the later one's outline. The directory is already loaded by the time any of
-       this is reachable, so the lookup is free. */
-    const restored = store.get();
-    if (restored.packShapeToken) {
-      const entry = findShape(restored.packShapeToken);
-      if (entry?.rings?.length) packShapeRings = entry.rings;
-    }
-    restoringHistory = false;
-    updateHistoryButtons();
-    rebuild(); // regenerate geometry + colors for the restored state
-  }
-  function undo() {
-    if (histIndex <= 0) return;
-    histIndex--;
-    applyHistorySnapshot(history[histIndex]);
-  }
-  function redo() {
-    if (histIndex >= history.length - 1) return;
-    histIndex++;
-    applyHistorySnapshot(history[histIndex]);
-  }
-  function refreshDesign() {
-    if (history.length > 1) {
-      applyHistorySnapshot(history[0]);
-      // The state now matches the original snapshot, but we want this to be an undoable action
-      // so we call commitHistory right away to push the "refreshed" state as a new history step
-      // (commitHistory is debounced, but that's fine).
-      commitHistory();
-    }
-  }
-
-  // Ctrl/Cmd+Z = undo, Ctrl/Cmd+Shift+Z or Ctrl+Y = redo (ignored while typing).
-  const onWindowKeydown = (e: KeyboardEvent) => {
-    const el = e.target as HTMLElement | null;
-    const tag = el?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || el?.isContentEditable) return;
-    if (!(e.ctrlKey || e.metaKey)) return;
+  // The kit's undo history: a step is the HISTORY_FIELDS as JSON, recorded 350 ms after the
+  // store stops changing; its Undo, Redo and Refresh drive the buttons through the store.
+  const editHistory = undoHistory({
+    snapshot: () => {
+      const s = store.get() as any;
+      const picked: Record<string, unknown> = {};
+      for (const k of HISTORY_FIELDS) picked[k] = s[k];
+      return JSON.stringify(picked);
+    },
+    apply: (snap) => {
+      store.set(JSON.parse(snap));
+      // The keycap, its height and the rim come back held to each other, as every control sets them.
+      store.set(clampBlockCap(store.get()));
+      /* Re-derive the pack rings from the token the snapshot just restored.
+         `packShapeRings` is a single variable outside the store, so after switching between two
+         pack shapes it holds the LATER one — and undo would have brought back the earlier one's
+         name against the later one's outline. The directory is already loaded by the time any of
+         this is reachable, so the lookup is free. */
+      const restored = store.get();
+      if (restored.packShapeToken) {
+        const entry = findShape(restored.packShapeToken);
+        if (entry?.rings?.length) packShapeRings = entry.rings;
+      }
+      rebuild(); // regenerate geometry + colors for the restored state
+    },
+    quietMs: 350,
+    max: 60,
+    paused: () => pendingHistoryReset,
+    onState: (s) => store.set(s),
     // Undo would rebuild a design nobody can see; the history buttons are locked too.
-    if (store.get().fitTestActive) return;
-    const k = e.key.toLowerCase();
-    if (k === 'z') {
-      e.preventDefault();
-      if (e.shiftKey) redo(); else undo();
-    } else if (k === 'y') {
-      e.preventDefault();
-      redo();
-    }
-  };
-  window.addEventListener('keydown', onWindowKeydown);
-  cleanups.push(() => window.removeEventListener('keydown', onWindowKeydown));
+    keys: { enabled: () => !store.get().fitTestActive },
+  });
+  cleanups.push(() => editHistory.dispose());
 
-  // Undone on unmount: a timer still running then (the undo history's commit) sets the store,
+  // Undone on unmount: a timer still running then (a debounced rebuild) sets the store,
   // and a removed clicker must not redraw its sidebars or poke an export that has gone.
   cleanups.push(store.subscribe((s) => {
     ui.update(s);
@@ -1871,8 +1820,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // against the last build's outlines until the next one lands.
     renderDesign();
 
-    // Record undoable edits (debounced; no-op if nothing tracked actually changed).
-    if (!restoringHistory && !pendingHistoryReset) commitHistory();
+    // Record undoable edits (debounced; no-op if nothing tracked actually changed, while a step
+    // is being put back, or while a new subject is on its way).
+    editHistory.note();
 
     // The fit test opening or closing changes what Export waits for, and Model mode says a
     // model failed to arrive only through the store.
@@ -2420,7 +2370,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         // After a re-trace, the first build becomes the new undo baseline.
         if (pendingHistoryReset) {
           pendingHistoryReset = false;
-          resetHistory();
+          editHistory.reset();
         }
         renderDesign();
         if (reframeDesign) designView.refit();
@@ -2515,9 +2465,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       isInitialLoad = false;
       /* The undo baseline. Every other way a model appears goes through `reprocess()`, which
          flags a reset that the next 'parts' message performs; this fast path never sends one,
-         so `histIndex` stayed at -1 and `commitHistory` refused every snapshot. Undo, redo and
-         refresh were dead on the clicker most people start from. */
-      resetHistory();
+         so without this the history has no first step and records nothing. Undo, redo and
+         refresh would be dead on the clicker most people start from. */
+      editHistory.reset();
     } catch (err) {
       console.warn('Failed to load pre-built default clicker, falling back to dynamic build:', err);
       if (originalImage) {

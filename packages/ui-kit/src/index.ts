@@ -103,6 +103,7 @@ export {
   type SliderRowHandle,
   colorSwatch,
   stepperRow,
+  type StepperRowHandle,
   segmentedControl,
   selectField,
   setFieldOptions,
@@ -140,6 +141,7 @@ export {
   type HistoryControlsOptions,
   type HistoryControlsHandle,
 } from './components/history-controls';
+export { undoHistory, type UndoHistory, type UndoHistoryOptions, type UndoHistoryState } from './components/undo-history';
 export { dpad, type DpadOptions, type DpadHandle } from './components/dpad';
 export { nudgePad, type NudgePadOptions, type NudgeAxisOptions, type NudgePadHandle } from './components/nudge-pad';
 export { colorPopover, closeColorPopover, type ColorPopoverOptions, type ColorPopoverOption, type ColorPopoverHandle } from './components/color-popover';
@@ -238,8 +240,12 @@ export {
   type DesignBox,
   type DesignBounds,
   type DesignChange,
+  type DesignCursor,
   type DesignShape,
+  type FitPadding,
 } from './components/design-canvas';
+// A size drawn as a drawing shows it: a line, arrowheads, extension lines and the size in words.
+export { dimensionLine, type DimensionLine, type DimensionLineSpec, type DimPoint } from './components/dimension-line';
 export { ICONS, svgEl, svgPathEl } from './icons';
 export { el, svgNode } from './dom';
 export { themeColorHex, themeColor } from './tokens';

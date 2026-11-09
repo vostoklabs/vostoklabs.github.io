@@ -13,22 +13,24 @@ export interface PlateDef {
   details: string;
   /** Plate body size in mm (measured off the mesh, tab excluded). */
   size: [number, number];
+  /** How tall the printers on this plate build, mm. */
+  height: number;
   mesh: PlateMesh;
 }
 
-function def(id: PlateId, name: string, printers: string): PlateDef {
+function def(id: PlateId, name: string, printers: string, height: number): PlateDef {
   const mesh = PLATE_MESHES[id];
   if (!mesh) throw new Error(`no mesh generated for plate "${id}" . Run pnpm --filter @vostok/plates build-meshes`);
   const size: [number, number] = [mesh.width, mesh.depth];
   const dims = `${Math.round(size[0])} × ${Math.round(size[1])} mm`;
-  return { id, name, details: printers ? `${dims} · ${printers}` : dims, size, mesh };
+  return { id, name, details: printers ? `${dims} · ${printers}` : dims, size, height, mesh };
 }
 
 /** Order matters: this is the order the picker lists them in. */
 export const PLATES: PlateDef[] = [
-  def('a1', 'Plate: A1, P/X series', 'A1, P1 Series, X1 Series, X2D, P2S'),
-  def('a1mini', 'Plate: A1 mini', ''),
-  def('h2d', 'Plate: H series', 'H2D, H2C'),
+  def('a1', 'Plate: A1, P/X series', 'A1, P1 Series, X1 Series, X2D, P2S', 256),
+  def('a1mini', 'Plate: A1 mini', '', 180),
+  def('h2d', 'Plate: H series', 'H2D, H2C', 325),
 ];
 
 /** The A1's 256 x 256 plate — the one most people are printing on. */

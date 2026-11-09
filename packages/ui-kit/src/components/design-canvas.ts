@@ -22,12 +22,13 @@ import {
   type DesignBox,
   type DesignChange,
   type DesignShape,
+  type FitPadding,
   type HandleSpec,
   type Pt,
   type View,
 } from './design-canvas-math';
 
-export type { DesignBox, DesignChange, DesignBounds, DesignShape } from './design-canvas-math';
+export type { DesignBox, DesignChange, DesignBounds, DesignShape, FitPadding } from './design-canvas-math';
 
 /*
   A true-scale view from above where the parts of a design are objects: press one to pick it and
@@ -76,7 +77,13 @@ export interface DesignObject {
   /** Which takes a press where objects overlap: higher wins, then the one later in the list.
    *  Default 0. */
   z?: number;
+  /** The pointer over it and while it is dragged: 'col-resize' for a line dragged across, say.
+   *  Default 'move', or 'pointer' when it does not move. */
+  cursor?: DesignCursor;
 }
+
+/** The pointers an object can ask for (each one styled in design-canvas.css). */
+export type DesignCursor = 'move' | 'pointer' | 'col-resize' | 'row-resize';
 
 export interface DesignCanvasOptions {
   /** The canvas's accessible name. */
@@ -105,6 +112,9 @@ export interface DesignCanvasOptions {
   onZoom?(zoom: number): void;
   /** A click on empty space (not a pan), in mm. It also lets the selection go. */
   onBackground?(x: number, y: number): void;
+  /** The view moved: a pan, a zoom, a fit or a new canvas size. For whatever the app places over
+   *  the canvas in pixels (`toScreen`), so it follows the drawing. Called after the drawing. */
+  onView?(): void;
 }
 
 export interface DesignCanvasHandle {
@@ -116,15 +126,31 @@ export interface DesignCanvasHandle {
    * group flips y, so text drawn here needs its own `scale(1 -1)`.
    */
   content: SVGGElement;
+  /**
+   * Where the app draws in canvas pixels, +y down, over its drawing and under the selection: words
+   * and dimension lines that keep their size at any zoom. Place them with `toScreen`, again in
+   * `onView`. Made the first time it is asked for, so a canvas that never asks has none.
+   */
+  readonly overlay: SVGGElement;
+  /** A point in the model, mm, on the canvas: px from its top-left corner. The inverse of `toModel`
+   *  less the page offset. */
+  toScreen(x: number, y: number): [number, number];
+  /**
+   * Hold one of the app's own controls (a kit button) over the canvas, centred on a model point,
+   * mm, following every pan and zoom; null takes it off. A press or a key on it is the control's
+   * own: the canvas neither pans nor picks under it.
+   */
+  place(node: HTMLElement, at: readonly [number, number] | null): void;
   /** Replace the objects. The selection is kept by id; an object being dragged keeps the canvas's
    *  own box until its 'end'. Fires nothing. */
   setObjects(objects: DesignObject[]): void;
   /** Pick an object, or none. Fires nothing. */
   select(id: string | null): void;
   selected(): string | null;
-  /** Show these bounds whole, `paddingPx` clear of the edges (default 24): zoom 1 is this view.
-   *  A canvas nobody has panned or zoomed since stays fitted when it changes size. */
-  fit(bounds: DesignBounds, paddingPx?: number): void;
+  /** Show these bounds whole, `paddingPx` clear of the edges (default 24; or each side its own,
+   *  to keep clear of the stage's own overlays): zoom 1 is this view. A canvas nobody has panned
+   *  or zoomed since stays fitted when it changes size. */
+  fit(bounds: DesignBounds, paddingPx?: FitPadding): void;
   /** Zoom by a factor about the middle of the canvas. */
   zoomBy(factor: number): void;
   /** Move the view so the drawing moves (dx, dy) mm on screen, +y up, drawn at once: for an app
@@ -237,13 +263,22 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
   /** The scale of the fitted view: zoom 1. */
   let fitScale = 1;
   let size = { w: 0, h: 0 };
-  let framing: { bounds: DesignBounds; padding: number } = { bounds: { minX: -50, minY: -50, maxX: 50, maxY: 50 }, padding: 24 };
+  let framing: { bounds: DesignBounds; padding: FitPadding } = { bounds: { minX: -50, minY: -50, maxX: 50, maxY: 50 }, padding: 24 };
   /** The view has been panned or zoomed since it was fitted. */
   let moved = false;
   let spaceHeld = false;
   let over = false;
   /** Set while the canvas moves focus itself, so the focus does not read as a pick. */
   let quiet = false;
+  /** The view and size `onView` last heard about. */
+  let viewSeen = '';
+  /** The app's pixel layer, once it has asked for it. */
+  let marks: SVGGElement | null = null;
+  /** The app's controls held over the canvas, and the model point each is centred on. */
+  let controlLayer: HTMLElement | null = null;
+  const placed = new Map<HTMLElement, Pt>();
+  /** A press or a key that belongs to one of those controls. */
+  const onControl = (e: Event) => !!controlLayer && controlLayer.contains(e.target as Node);
   /** Touch pointers that are down, on the canvas. */
   const touches = new Map<number, Pt>();
   const proxies = new Map<string, SVGPathElement>();
@@ -353,6 +388,19 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
     }
 
     for (const o of objects) proxies.get(o.id)?.setAttribute('d', outlinePath(view, boxOf(o), o.shape));
+    for (const [node, at] of placed) {
+      const [x, y] = modelToCanvas(view, at[0], at[1]);
+      node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+
+    // The drawing made while the canvas is being built moves nothing: the app does not hold the
+    // canvas yet, so it is not told.
+    const seen = `${view.s} ${view.ox} ${view.oy} ${size.w} ${size.h}`;
+    if (seen !== viewSeen) {
+      const first = !viewSeen;
+      viewSeen = seen;
+      if (!first) opts.onView?.();
+    }
   }
 
   /* Pointer work draws once a frame, and a drag's 'live' change goes out in the same frame as its
@@ -484,7 +532,7 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
     const g = gesture;
     let c = '';
     if (g?.type === 'pan' || g?.type === 'pinch') c = 'grabbing';
-    else if (g?.type === 'drag') c = g.kind === 'move' ? 'move' : g.kind === 'rotate' ? 'grabbing' : cornerCursor(g.box, g.corner);
+    else if (g?.type === 'drag') c = g.kind === 'move' ? find(g.id)?.cursor ?? 'move' : g.kind === 'rotate' ? 'grabbing' : cornerCursor(g.box, g.corner);
     else if (spaceHeld) c = 'grab';
     setCursor(c);
   };
@@ -504,7 +552,7 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
       const [x, y] = canvasToModel(view, px, py);
       const o = hitObject(objects, x, y, bandFor(pointerType) / view.s);
       next = o?.id ?? null;
-      if (o) c = o.move === false ? 'pointer' : 'move';
+      if (o) c = o.cursor ?? (o.move === false ? 'pointer' : 'move');
     }
     setCursor(c);
     if (next !== hover) {
@@ -539,6 +587,7 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
   };
 
   root.addEventListener('pointerdown', (e) => {
+    if (onControl(e)) return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     measure();
     const [px, py] = local(e.clientX, e.clientY);
@@ -681,7 +730,7 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
 
   // ------------------------------------------------------------------------------ keys --
   root.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || gesture) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || gesture || onControl(e)) return;
     const o = find(selected);
     if (!o) return;
     if (e.key === 'Escape') {
@@ -756,6 +805,34 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
   return {
     root,
     content,
+    get overlay() {
+      if (!marks) {
+        marks = svgNode('g', { class: 'vl-design-canvas__marks', 'aria-hidden': 'true' });
+        svg.insertBefore(marks, proxyLayer);
+      }
+      return marks;
+    },
+    toScreen(x, y) {
+      measure();
+      return modelToCanvas(view, x, y);
+    },
+    place(node, at) {
+      if (!at) {
+        placed.delete(node);
+        node.remove();
+        return;
+      }
+      if (!controlLayer) {
+        controlLayer = el('div', { className: 'vl-design-canvas__controls' });
+        root.insertBefore(controlLayer, pill);
+      }
+      if (node.parentNode !== controlLayer) {
+        node.classList.add('vl-design-canvas__placed');
+        controlLayer.append(node);
+      }
+      placed.set(node, [at[0], at[1]]);
+      draw();
+    },
     setObjects(next) {
       objects = next.slice();
       if (selected !== null && !find(selected)) selected = null;

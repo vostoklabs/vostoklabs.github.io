@@ -135,6 +135,24 @@ test('one problem is shown as itself; notes stay in the list and the line reads 
   assert(root.textContent === 'Ready · 2 parts' && root.className === 'vl-stage-status', 'nothing found reads the app’s text');
 });
 
+test('every: each error and warning on a line of its own with its fix, errors first, in the worst colour', () => {
+  const status = stageStatus('', { every: true });
+  const root = made(status.root);
+  status.setDiagnostics([THIN, SWAP, OFF_PLATE, HOLE], 'Ready');
+  const lines = root.textContent.split('\n');
+  assert(lines.length === 3, `three problems, three lines: "${root.textContent}"`);
+  assert(lines[0] === `${OFF_PLATE.message} ${OFF_PLATE.fix}` && lines[1]!.startsWith(THIN.message) && lines[2]!.startsWith(HOLE.message), `errors first, each with its fix: ${JSON.stringify(lines)}`);
+  assert(root.className.includes('vl-stage-status--error') && root.className.includes('vl-stage-status--every'), `class "${root.className}"`);
+  status.setDiagnostics([SWAP], 'Ready');
+  assert(root.textContent === 'Ready' && !root.className.includes('--warn'), 'notes alone leave the app’s own text');
+});
+
+test('every: off by default, the line is what it always was', () => {
+  const status = stageStatus('');
+  status.setDiagnostics([THIN, OFF_PLATE, HOLE], 'Ready');
+  assert(!made(status.root).className.includes('--every') && made(status.root).textContent.startsWith('3 problems · '), 'default unchanged');
+});
+
 test('an empty list hides the block, and a list with something in it shows it again', () => {
   const list = diagnosticsList();
   const root = made(list.root);

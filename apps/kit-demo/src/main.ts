@@ -92,6 +92,7 @@ import {
   previewCard,
   zoomControl,
   designCanvas,
+  dimensionLine,
   lengthUnits,
   diagnosticsList,
   buildLoop,
@@ -1863,6 +1864,22 @@ app.append(
       el('div', { className: 'kit-stage' }, [designView.root, designLine.root, designZoom.root]),
       buttonRow(button({ label: 'Reset', onClick: resetDesign })),
     ),
+  ),
+);
+
+/* ---------- Dimension line ---------- */
+/* One size, drawn in pixels in an SVG of the caller's: the 3D size arrows and a flat plan's sizes
+   are made of these. */
+const dimDemo = svgNode('svg', { width: 320, height: 90, viewBox: '0 0 320 90', 'aria-hidden': 'true' });
+dimensionLine(dimDemo).set({ a: [30, 54], b: [290, 54], ext: [[[30, 16], [30, 62]], [[290, 16], [290, 62]]], label: '48.9 mm' });
+app.append(
+  entry(
+    'dimensionLine()',
+    'Dimension line',
+    'A size the way a drawing shows it: arrowheads pointing out to the extension lines and the ' +
+      'size in words at the middle, with a halo of the page colour where it crosses the line. ' +
+      'The same weight at any zoom.',
+    dimDemo,
   ),
 );
 

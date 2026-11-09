@@ -5956,7 +5956,7 @@
       "id": "ui-icons/kit",
       "kind": "ui-icons",
       "files": {
-        "packages/ui-kit/src/icons.ts": "f0580bc06453b84ed22b93871be09bc0a0931ff438d2fa1708cecc9bd9be79d5"
+        "packages/ui-kit/src/icons.ts": "489bc41c360e3e2eb8c1b2bd2ce419f49a279aa457093f63f02c599d07971316"
       },
       "licence": "ISC AND MIT",
       "copyright": "Lucide Contributors; Cole Bemis (Feather); GitHub, Inc. (the GitHub mark, from Octicons)",

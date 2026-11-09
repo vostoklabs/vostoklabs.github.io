@@ -29,11 +29,35 @@
 .vl-design-canvas[data-cursor='grabbing'] { cursor: grabbing; }
 .vl-design-canvas[data-cursor='nwse'] { cursor: nwse-resize; }
 .vl-design-canvas[data-cursor='nesw'] { cursor: nesw-resize; }
+/* An object's own (`DesignObject.cursor`): a line dragged across, or up and down. */
+.vl-design-canvas[data-cursor='col-resize'] { cursor: col-resize; }
+.vl-design-canvas[data-cursor='row-resize'] { cursor: row-resize; }
 
 /* Nothing drawn here takes a press: what a press grabs is the canvas's own hit test, so an outline
-   or a handle can never sit in the way of the drawing under it. */
+   or a handle can never sit in the way of the drawing under it. The app's pixel layer (`overlay`)
+   is the same. */
 .vl-design-canvas__overlay,
+.vl-design-canvas__marks,
 .vl-design-canvas__proxies { pointer-events: none; }
+
+/* The app's own controls held over the drawing (`place()`): each centred on its point, placed by
+   transform through the CSSOM. Only the controls take a press, never the layer between them. On
+   a touch screen an icon button there is at least a fingertip wide. */
+.vl-design-canvas__controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.vl-design-canvas__placed {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+  pointer-events: auto;
+}
+@media (pointer: coarse) {
+  .vl-design-canvas__placed.vl-btn--icon { width: 44px; height: 44px; }
+}
 
 /* An object under the pointer: a faint outline. */
 .vl-design-canvas__hover {

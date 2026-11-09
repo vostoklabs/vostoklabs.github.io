@@ -10,11 +10,10 @@ import { iconButton, buttonRow, type ButtonHandle } from './button';
   is the whole failure mode CLAUDE.md describes one level down: two apps, two answers, and
   nothing to keep them in step. So the control is here and both apps call it.
 
-  What it deliberately does NOT own is the history itself. A snapshot stack is a handful of
-  lines and every app keeps its own state differently (the clicker snapshots a store, the
-  carabiner `JSON.stringify`s one settings object); a kit component that tried to hold both
-  would have to know what a "setting" is. This is the row of buttons and the enabled state,
-  which is the part that was being re-derived.
+  What it does NOT own is the history itself: that is `undoHistory()` (undo-history.ts), which
+  hands this row its enabled state through `onState`. Each app still says what a step is (the
+  clicker snapshots a store, the carabiner `JSON.stringify`s one settings object), because
+  only the app knows what a "setting" is. This is the row of buttons and the enabled state.
 */
 
 export interface HistoryControlsOptions {

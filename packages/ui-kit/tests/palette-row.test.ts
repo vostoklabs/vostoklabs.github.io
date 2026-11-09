@@ -113,5 +113,24 @@ miniDocument.body.replaceChildren();
   miniDocument.body.replaceChildren();
 }
 
+// stepperRow().setBounds: a count that may go only as high as there is room for. Until it is
+// called the row keeps the range it was made with.
+{
+  const said: number[] = [];
+  const row = stepperRow({ label: 'Columns', min: 1, max: 8, value: 3, onInput: (v) => said.push(v) });
+  const node = mini(row);
+  const [minus, plus] = node.querySelectorAll('button');
+  plus!.dispatchEvent({ type: 'click' });
+  check('stepper bounds: the range it was made with, until told another', row.getValue() === 4 && said.join() === '4');
+  row.setBounds(1, 4);
+  check('stepper bounds: at the new top, + shows it cannot go further', row.getValue() === 4 && plus!.disabled && !minus!.disabled);
+  plus!.dispatchEvent({ type: 'click' });
+  check('stepper bounds: and a press there changes nothing', row.getValue() === 4 && said.join() === '4,4');
+  row.setBounds(1, 2);
+  check('stepper bounds: a value past the new top is held to it, silently', row.getValue() === 2 && said.join() === '4,4' && plus!.disabled);
+  row.setBounds(1, 8);
+  check('stepper bounds: room again, + comes back', !plus!.disabled && row.getValue() === 2);
+}
+
 console.log(`\npalette row: ${pass} passed, ${fails.length} failed`);
 if (fails.length) process.exit(1);
