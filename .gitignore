@@ -111,6 +111,7 @@ apps/foldbox/README.internal.md
 apps/ornament-studio/tests/*
 !apps/ornament-studio/tests/*.test.mts
 !apps/ornament-studio/tests/flat-samples.ts
+!apps/ornament-studio/tests/no-vite.mts
 !apps/ornament-studio/tests/plates/
 apps/ornament-studio/tests/plates/*
 !apps/ornament-studio/tests/plates/plate-lib.mts
