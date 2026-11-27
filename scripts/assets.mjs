@@ -213,6 +213,21 @@ const RULES = [
     }),
   },
   {
+    // @vostok/symbols' own drawings (vostok: ids): drawn in this repo by its vostok-art script and
+    // stored by fetch-symbols, dedicated to the public domain.
+    match: (p) => /^packages\/symbols\/data\/vostok-symbols(?:\.outlines)?\.json$/.test(p),
+    id: () => 'symbols/vostok-symbols',
+    describe: () => ({
+      kind: 'symbols',
+      licence: 'CC0-1.0',
+      copyright: 'Vostok Labs',
+      shipsAs: 'original',
+      source: { url: 'packages/symbols/scripts/vostok-art.mjs', commit: null },
+      licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/legalcode',
+      notice: ['packages/symbols/data/vostok-symbols.LICENSE.txt'],
+    }),
+  },
+  {
     match: (p) => /^packages\/patterns\/data\/pattern-monster(?:-index)?\.json$/.test(p),
     id: () => 'patterns/pattern-monster',
     describe: () => ({

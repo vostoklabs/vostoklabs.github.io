@@ -180,6 +180,13 @@ export const ICONS = {
   rotate3d: stroke('<path d="m15.194 13.707 3.814 1.86-1.86 3.814"/><path d="M16.47214 7.52786 A 5 10 0 1 0 13 21.79796"/><path d="M21.79796 11 A 10 5 0 1 0 19 15.57071"/>', 18),
   // A tall frame over a wide one: the shape of a picture. Lucide's `ratio`.
   ratio: stroke('<rect width="12" height="20" x="6" y="2" rx="2"/><rect width="20" height="12" x="2" y="6" rx="2"/>', 18),
+  // A ball with a band round it, a cap and a loop on top: a round shape that hangs. The band is
+  // what keeps it from reading as a ring with a stone. Our own drawing.
+  bauble: stroke('<circle cx="12" cy="15" r="7"/><rect x="9.5" y="6" width="5" height="2" rx=".5"/><circle cx="12" cy="3.8" r="1.8"/><path d="m5.5 15 2.2-1.5 2.1 1.5 2.2-1.5 2.2 1.5 2.1-1.5 2.2 1.5"/>', 18),
+  // A ring on a threaded stub, a screw eye: the part a thing hangs from. Our own drawing.
+  hanger: stroke('<circle cx="12" cy="7" r="5"/><path d="M12 12v9.5"/><path d="m9.5 15 5-1.5"/><path d="m9.5 18 5-1.5"/><path d="m10.25 20.75 3.5-1"/>', 18),
+  // A die showing five: a random pick, "Surprise me". Our own drawing.
+  dice: stroke('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="16" cy="8" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="8" cy="16" r="1.1" fill="currentColor"/><circle cx="16" cy="16" r="1.1" fill="currentColor"/>', 18),
 } as const;
 
 /** Parse a raw SVG string into an element. */

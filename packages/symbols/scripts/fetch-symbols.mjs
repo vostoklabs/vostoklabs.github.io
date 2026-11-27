@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /*
-  pnpm --filter @vostok/symbols fetch-symbols              the two drawn sets, then Material
+  pnpm --filter @vostok/symbols fetch-symbols              the two drawn sets, ours, then Material
   pnpm --filter @vostok/symbols fetch-symbols --material   Material only (no network)
+  pnpm --filter @vostok/symbols fetch-symbols --vostok     our own drawings only (no network)
 
   Writes the library's data:
 
@@ -10,6 +11,9 @@
     data/fluent-emoji-high-contrast.json      the same for Fluent Emoji, High Contrast style
     data/fluent-emoji-high-contrast.outlines.json
     data/tabler-icons.LICENSE.txt, data/fluent-emoji.LICENSE.txt   read from upstream at the pin
+    data/vostok-symbols.json, data/vostok-symbols.outlines.json      the same for the drawings
+                                              of scripts/vostok-art.mjs, our own
+    data/vostok-symbols.LICENSE.txt           their dedication to the public domain (CC0-1.0)
     data/material-symbols-rounded.outlines.json   every Material glyph's outline, from the icon font
     src/material-solid.ts                     which Material glyphs print as one solid blob
 
@@ -38,10 +42,12 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { VOSTOK_LICENCE, vostokArt as vostokArtOf } from './vostok-art.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
 const pkg = `${here}..`;
 const MATERIAL_ONLY = process.argv.includes('--material');
+const VOSTOK_ONLY = process.argv.includes('--vostok');
 
 const TABLER = { repo: 'tabler/tabler-icons', commit: 'bbed884d15354b5cebf2493371f20dc2d5e83eaf', tag: 'v3.49.0' };
 const FLUENT = { repo: 'microsoft/fluentui-emoji', commit: '1ffb34c752ecf5d402f04cfb4b392c77f57c54bc' };
@@ -120,8 +126,9 @@ function indexJson(head, fields, rows) {
   return `${top},\n  "fields": ${JSON.stringify(fields)},\n  "symbols": [\n${rows.map((r) => `    ${JSON.stringify(r)}`).join(',\n')}\n  ]\n}\n`;
 }
 
-if (!MATERIAL_ONLY) await drawnSets();
-await material();
+if (!MATERIAL_ONLY && !VOSTOK_ONLY) await drawnSets();
+if (!MATERIAL_ONLY) vostokSet();
+if (!VOSTOK_ONLY) await material();
 
 // ───────────────────────────── Tabler and Fluent ─────────────────────────────
 
@@ -231,8 +238,12 @@ function silhouette(wasm, svg, what) {
     const cs = new wasm.CrossSection(up, a('fill-rule') === 'evenodd' ? 'EvenOdd' : 'NonZero');
     acc = acc ? (white ? acc.subtract(cs) : acc.add(cs)) : white ? null : cs;
   }
-  if (!acc) return [];
-  return acc.decompose().map((part) => {
+  return acc ? islandsOf(acc) : [];
+}
+
+/** A cross-section's islands: each piece's largest ring, then the rest of its rings. */
+function islandsOf(cs) {
+  return cs.decompose().map((part) => {
     const rings = part.toPolygons().map((r) => r.map((p) => [p[0], p[1]]));
     const areas = rings.map((r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)));
     const outer = areas.indexOf(Math.max(...areas));
@@ -424,6 +435,40 @@ function arc(out, x1, y1, rx, ry, phiDeg, fa, fs, x2, y2, tol) {
     const t = t1 + (dt * k) / n, px = rx * Math.cos(t), py = ry * Math.sin(t);
     out.push([c * px - s * py + ccx, s * px + c * py + ccy]);
   }
+}
+
+// ───────────────────────────── Our own drawings ─────────────────────────────
+
+/** The `vostok:` set: the drawings of scripts/vostok-art.mjs (a 100-unit box, Y down), stored
+ *  like the drawn sets. Every one has to fit the box, near enough: the rounding its drawing
+ *  ends with is sized for it (see vostok-art.mjs). */
+function vostokSet() {
+  const art = vostokArtOf(wasm, (d) => pathRings(d, 0.02));
+  const rows = [];
+  const outlines = {};
+  for (const a of art) {
+    if (outlines[a.name]) throw new Error(`vostok:${a.name} is drawn twice`);
+    const cs = a.draw();
+    const { min, max } = cs.bounds();
+    const side = Math.max(max[0] - min[0], max[1] - min[1]);
+    if (side > 110) throw new Error(`vostok:${a.name} is ${side.toFixed(1)} units across: draw it in the 100-unit box`);
+    const shapes = lib.toSymbolFrame(islandsOf(cs.mirror([0, 1])));
+    const d = onGrid(simplify(shapes, 0.0005), `vostok:${a.name}`);
+    outlines[a.name] = d;
+    rows.push([a.name, a.label, a.group, terms(a.label, [a.terms]), lib.isSolidShape(lib.decodeOutline(d)) ? 1 : 0]);
+  }
+  writeFileSync(`${pkg}/data/vostok-symbols.LICENSE.txt`, VOSTOK_LICENCE);
+  const head = {
+    $comment: 'Written by packages/symbols/scripts/fetch-symbols.mjs from the drawings of scripts/vostok-art.mjs; do not edit by hand.',
+    licence: 'CC0-1.0',
+    set: 'vostok',
+    label: 'Vostok Labs',
+    source: { script: 'packages/symbols/scripts/vostok-art.mjs' },
+  };
+  writeFileSync(`${pkg}/data/vostok-symbols.json`, indexJson(head, ['name', 'label', 'group', 'terms', 'solid'], rows));
+  writeFileSync(`${pkg}/data/vostok-symbols.outlines.json`, `${JSON.stringify({ licence: 'CC0-1.0', box: 1000, outlines }, null, 0)}
+`);
+  console.log(`vostok-symbols: ${rows.length} symbols, ${rows.filter((r) => r[4]).length} solid, outlines ${JSON.stringify(outlines).length} bytes`);
 }
 
 // ───────────────────────────── Material ─────────────────────────────

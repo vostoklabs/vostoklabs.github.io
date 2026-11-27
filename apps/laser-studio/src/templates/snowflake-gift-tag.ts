@@ -37,9 +37,9 @@
 // flake centred on the edge at 0.95 of the width, the half above it cut out and the half below
 // hanging, the cut-outs ≥ 2.5 mm inside the outline, hole wall, the name inside its free area,
 // old saves, a batch of 8, zero warnings at the defaults).
-import { bboxOf, type Pt, type Shapes } from '@vostok/laser';
+import { bboxOf, type Shapes } from '@vostok/laser';
 import { applyCase, textLayer } from '../engine/text';
-import { FLAKES, flakeId, flakeThumb, JOIN, joins, placeFlake, snowflake, type FlakeId } from '../engine/snowflake';
+import { FLAKES, flakeId, flakeThumb, giftTagRing, JOIN, joins, placeFlake, snowflake, type FlakeId } from '../engine/snowflake';
 import type { DesignLayer, KeyringSpec } from '../engine/types';
 import { readSymbols } from '../symbols/model';
 import { hangHoleFields, NO_KEYRING } from './keyring';
@@ -49,10 +49,6 @@ import { bool, lines, num, str, type TemplateDef, type Values } from './types';
 /** The tag at its defaults, mm — the photos' 1.6 : 1. */
 const WIDTH = 50;
 const HEIGHT = 80;
-/** Each top corner is scooped out by a quarter circle this share of the width in radius. */
-const NOTCH = 0.19;
-/** A soft corner on every convex corner, mm: crisp to the eye, no knife point to chip. */
-const CORNER = 1;
 /** The flake across its arm tips, as a share of the tag's width. */
 const FLAKE = 0.95;
 /** The flake is drawn at this size and scaled to the tag, so its lines grow with it: the photos'
@@ -75,41 +71,8 @@ const TEXT_INSET = 3;
  *  at the default size and its thinnest engraved stroke measured ≥ 0.4 mm. */
 const TAG_FONTS = ['sacramento', 'allura', 'great-vibes', 'parisienne', 'cinzel', 'playfair-display'];
 
-/** Points on the circle round `c`, radius `r`, from `a0` to `a1` degrees in that direction. */
-function arcPts(c: Pt, r: number, a0: number, a1: number): Pt[] {
-  const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / 6));
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
-    return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)] as Pt;
-  });
-}
-
-const deg = (y: number, x: number) => (Math.atan2(y, x) * 180) / Math.PI;
-
-/**
- * The tag: `w` × `h`, its origin the middle of the bottom edge (where the flake's centre sits),
- * the top corners scooped out by quarter circles `NOTCH·w` in radius and every convex corner
- * rounded to `CORNER` — where a straight edge meets a scoop, by the circle that touches the edge
- * from inside the tag and the scoop from outside it. CCW.
- */
-export function giftTagRing(w: number, h: number): Pt[] {
-  const n = NOTCH * w, c = CORNER, hw = w / 2;
-  // How far from a scoop's centre, along the edge it meets, the corner's circle sits.
-  const reach = Math.sqrt(n * n + 2 * n * c);
-  const a = deg(reach, c), d = deg(c, reach);
-  const pts = [
-    ...arcPts([-hw + c, c], c, 180, 270),
-    ...arcPts([hw - c, c], c, 270, 360),
-    ...arcPts([hw - c, h - reach], c, 0, a),
-    ...arcPts([hw, h], n, a - 180, -90 - a),
-    ...arcPts([hw - reach, h - c], c, d, 90),
-    ...arcPts([-hw + reach, h - c], c, 90, 180 - d),
-    ...arcPts([-hw, h], n, -d, -a),
-    ...arcPts([-hw + c, h - reach], c, 180 - a, 180),
-  ];
-  // Each arc ends where the next begins: keep that point once.
-  return pts.filter((p, i) => Math.hypot(p[0] - pts[(i + 1) % pts.length]![0], p[1] - pts[(i + 1) % pts.length]![1]) > 1e-9);
-}
+/** The tag's outline (the shelf's "Gift tag outline"), handed on for the tests that measure it. */
+export { giftTagRing };
 
 /** The design this tag carries: the one picked, or — in a batch with "Mix designs" on — the one
  *  `i` steps after it, `i` being this copy's place in the run (`__batchIndex`, which the editor

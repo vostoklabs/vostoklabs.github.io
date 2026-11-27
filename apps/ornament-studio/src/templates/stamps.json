@@ -1,0 +1,26 @@
+{
+ "family": {
+  "state": "54ad54c7b9aa5253",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "gingerbread": {
+  "state": "2aef3080faf1d6bf",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "merry": {
+  "state": "314a24295be99563",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "name-gold": {
+  "state": "695ab0161e5aa8dc",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "ring": {
+  "state": "2715cce95175c539",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "tree": {
+  "state": "ddb4081ee37b0933",
+  "engine": "41bf4bd7daff2f4f"
+ }
+}

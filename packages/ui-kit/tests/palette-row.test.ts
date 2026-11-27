@@ -122,6 +122,13 @@ miniDocument.body.replaceChildren();
   check('stepper setBounds: + stops at the new top', plus.disabled === true && minus.disabled === false);
   row.setBounds(1, 12);
   check('stepper setBounds: widening leaves the value and frees +', row.getValue() === 5 && plus.disabled === false);
+  const before = html(row);
+  row.setBounds(1, 12);
+  check('stepper setBounds: no label leaves the caption and the buttons as they were', html(row) === before);
+  row.setBounds(2, 12, 'Blades each way');
+  const caption = html(row).match(/<span id="[^"]*">([^<]*)<\/span>/)?.[1];
+  check('stepper setBounds label: renames the caption', caption === 'Blades each way', String(caption));
+  check('stepper setBounds label: and the buttons', minus.getAttribute('aria-label') === 'Decrease Blades each way' && plus.getAttribute('aria-label') === 'Increase Blades each way');
 }
 
 // colorChip({ menu }): off, the plain swatch it always was; on, a caret inside it that reads on

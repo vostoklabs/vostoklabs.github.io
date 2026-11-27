@@ -242,6 +242,14 @@ export interface SampleGridOptions {
    * one of its tiles, so the loaded sample is never hidden in a closed group.
    */
   fold?: 'open' | 'closed';
+  /**
+   * The pictures are renders on a clear ground (a 3D model shot on a transparent background), so
+   * they sit straight on the tile's own colour, in either theme. Default false: each picture gets
+   * the light backing that line art needs, as before.
+   */
+  bare?: boolean;
+  /** Smallest tile width before the grid drops a column, in px, as `thumbGrid`'s. Default 70. */
+  minPx?: number;
 }
 
 export type SampleGridHandle = HTMLDivElement & {
@@ -378,7 +386,8 @@ export function sampleGrid(opts: SampleGridOptions): SampleGridHandle {
   const wrap = el('div') as SampleGridHandle;
   const folds = !!opts.fold && !!opts.heading;
   if (opts.heading && !folds) wrap.append(el('span', { className: 'vl-samples__heading', text: opts.heading }));
-  const grid = el('div', { className: 'vl-samples' });
+  const grid = el('div', { className: opts.bare ? 'vl-samples vl-samples--bare' : 'vl-samples' });
+  if (opts.minPx) grid.style.setProperty('--sample-min', `${opts.minPx}px`);
   // Keyed by id rather than index: items across several grids (one per pack, plus the
   // bundled-sample grid) share nothing but their ids, and `setSelected` is called once with
   // whatever is loaded — each grid has to work out on its own whether that is one of its tiles.

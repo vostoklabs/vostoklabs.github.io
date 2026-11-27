@@ -268,6 +268,8 @@ export interface Page {
   pendingFrames(): number;
   /** Set `<html data-theme>`, and tell the observers, as the page does. */
   setTheme(theme: 'light' | 'dark'): void;
+  /** Set `<html data-motion>`, or take it away with null, and tell the observers. */
+  setMotion(motion: 'full' | 'reduced' | null): void;
   /** A pointer event on the canvas, at stage coordinates. */
   pointer(type: string, x: number, y: number, extra?: Record<string, unknown>): void;
   /** The listeners on the window, for checking that dispose() takes its own away. */
@@ -365,6 +367,11 @@ export function installPage(): Page {
     setTheme(theme) {
       html.setAttribute('data-theme', theme);
       for (const o of [...observers]) o.cb([{ attributeName: 'data-theme' }]);
+    },
+    setMotion(motion) {
+      if (motion === null) html.attributes.delete('data-motion');
+      else html.setAttribute('data-motion', motion);
+      for (const o of [...observers]) o.cb([{ attributeName: 'data-motion' }]);
     },
     pointer(type, x, y, extra = {}) {
       glCanvas().dispatchEvent({ type, clientX: x, clientY: y, button: 0, buttons: 0, pointerId: 1, pointerType: 'mouse', shiftKey: false, preventDefault() {}, stopPropagation() {}, ...extra });

@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { themeColorHex } from '@vostok/ui-kit';
+import { effectiveMotion, themeColorHex } from '@vostok/ui-kit';
 import { createBuildPlate, type BuildPlate } from '@vostok/plates/three';
 import { loadPlateChoice, type PlateChoice } from '@vostok/plates';
 import {
@@ -19,6 +19,7 @@ import {
   presetDirection, presetPosition, seatOf, type ViewPreset,
 } from './framing';
 import { partGeometry } from './mesh';
+import { snowfall, type Snowfall } from './snow';
 
 // `setPlate` takes this, so an app that calls it needs to be able to name it without
 // taking its own dependency on @vostok/plates just for a type.
@@ -62,6 +63,34 @@ export interface ViewerPart {
    * made: make it with `imageOrientation: 'flipY'`. Default: none, the part is its colour.
    */
   texture?: HTMLCanvasElement | HTMLImageElement | ImageBitmap;
+  /**
+   * What the part's surface is like. 'gloss': glossy filament, a clear coat that the light and the
+   * environment shine in. 'metal': metallic filament, gold or silver. Both reflect the viewer's
+   * environment (`ViewerOptions.environment`), and are lit by the lights alone where it has none.
+   * Default: none, the matte material every part has always had.
+   */
+  finish?: 'gloss' | 'metal';
+  /**
+   * Shade the part by its own relief, in any look, so fine grooves and ridges read at any light
+   * and from any side: where the surface dips below the surface around it (a groove) it is darker,
+   * by up to 55 % at 0.9 mm below, and where it stands above it (a crest) lighter, by up to 18 %
+   * at 0.9 mm above. The surface around a vertex reaches a few triangles out from it. Worked out
+   * from the part's triangles once, as its geometry is built (about 50 to 120 ms for 300,000
+   * triangles), and across the vertices they share: a mesh whose triangles share none is not
+   * shaded. Default false.
+   */
+  cavity?: boolean;
+  /**
+   * The part's normals, 3 floats a vertex, worked out ahead: given, the triangles are drawn as
+   * they are with these normals, and nothing is creased or shaded on the page (`cavity` is not
+   * read). `creasedSurface` (`@vostok/viewer/surface`, which a worker can run) makes them, with
+   * the `positions`, `indices`, `uv` and `shade` that go with them. Default: none, the viewer
+   * creases the part's own triangles.
+   */
+  normals?: Float32Array;
+  /** With `normals`: the relief's shading as `cavity` makes it, a grey of 3 floats a vertex
+   *  multiplied into the part's colour (`creasedSurface` with `cavity`). Default: none. */
+  shade?: Float32Array;
 }
 
 export interface ViewerOptions {
@@ -81,8 +110,22 @@ export interface ViewerOptions {
    * The light. 'studio' (the default): a room environment, a key light and ACES tone mapping.
    * 'soft': a sky light from above, a white key over the front right and a cool fill from behind
    * on the left, with no environment and no tone mapping: even light, and no reflections.
+   * 'relief': for matte parts whose surface relief has to read. A key light rakes across them from
+   * the viewer's upper left, a little in front, and a rim light comes from behind on the right,
+   * both turning with the camera, so the relief is lit the same from every side and in every
+   * picture. The key casts soft shadows the parts throw on themselves and on each other (not on
+   * the build plate), so a groove's walls shade its floor. A dim sky; the room environment, which
+   * matte parts reflect faintly and a `finish` fully; and neutral tone mapping, which keeps
+   * filament colours true.
    */
-  look?: 'studio' | 'soft';
+  look?: 'studio' | 'soft' | 'relief';
+  /**
+   * What the parts reflect. 'room': three.js's own room, drawn once into the scene's environment
+   * when the viewer is made, from no file and no network: the one 'studio' always has, and an
+   * addition to 'soft'. A part with a `finish` shines in it. It is the same in either theme.
+   * Default: none beyond the look's own, so 'soft' reflects nothing.
+   */
+  environment?: 'room';
   /** Ask the context for a stencil buffer, which a section view's caps are drawn through.
    *  Default false. `hasStencil` says whether the context gave one. */
   stencil?: boolean;
@@ -108,6 +151,33 @@ export interface ViewerOptions {
    *  everything else, on the part itself, so they move, turn and hide with it. Default false:
    *  the glow alone. */
   outline?: boolean;
+  /**
+   * Snow: a few soft flakes falling slowly down the view, behind the model and round it, never in
+   * front of it, for a model that hangs in the air. They fall at the pace of the kit's
+   * `--dur-ambient` tier, in the theme's lightest colour, and follow the theme. None while the page
+   * asks for reduced motion (`<html data-motion>`, else the system's setting), which is read again
+   * whenever either changes; none on a page without the kit's stylesheet to read the tier from; and
+   * never in a picture (`renderToPng`, `renderCoverPng`, `renderThumbnail`). Nothing is drawn or
+   * done for it while it is off. `setSnow` turns it on and off. Default false.
+   */
+  snow?: boolean;
+  /**
+   * Draw a frame only when there is something new to show: the camera moved (an orbit, its
+   * easing out, a view), the parts or anything about them changed, the plate, the theme, the
+   * stage's size, a hover or a selection; every frame while the snow falls or an `onFrame` hook is
+   * set. The relief look's shadows are drawn again only when the parts, the camera or the light
+   * have moved. An app that changes the scene itself asks for a frame with `requestFrame`. Default
+   * false: every animation frame is drawn, shadows and all.
+   */
+  onDemand?: boolean;
+  /** Let go of a rebuild's old materials only once the new ones have been drawn, so the shader
+   *  programs they share are kept rather than compiled again for every model that lands.
+   *  Default false: the old materials go as the new parts are made. */
+  keepPrograms?: boolean;
+  /** Start with the build plate hidden, and make nothing for it (its mesh, its speckle) until
+   *  `setPlateVisible(true)` first shows it: for a stage whose model hangs in the air. Default
+   *  false: the plate is made and shown. */
+  plateHidden?: boolean;
 }
 
 /** How a cover is shot (`renderCoverPng`). */
@@ -151,9 +221,9 @@ export interface Viewer {
   /** Recolour one part in place, without rebuilding its geometry. */
   setPartColor(index: number, color: RGB): void;
   /** Replace one part's shape (and its `uv`, for one showing a picture), without rebuilding the
-   *  others or moving the camera: its colour, its place in the list and any offset or pose it
-   *  has stay. */
-  setPartGeometry(index: number, part: Pick<ViewerPart, 'positions' | 'indices' | 'stride' | 'uv'>): void;
+   *  others or moving the camera: its colour, its place in the list, any offset or pose it has,
+   *  and its `cavity` shading, worked out again for the new shape, stay. */
+  setPartGeometry(index: number, part: Pick<ViewerPart, 'positions' | 'indices' | 'stride' | 'uv' | 'normals' | 'shade'>): void;
   /** Show or hide one part. A hidden part is not picked, and a cover or a thumbnail is framed
    *  without it; so is a part in a layer the app has hidden. */
   setPartVisible(index: number, on: boolean): void;
@@ -173,6 +243,11 @@ export interface Viewer {
   /** Where the pointer's ray meets an axis-aligned plane (`axis` = `value`), in model
    *  coordinates — what a drag reads once the pointer has left the part it picked up. */
   pickOnPlane(clientX: number, clientY: number, value: number, axis?: 'z' | 'y'): [number, number, number] | null;
+  /** The pointer's ray in model coordinates (as `pickPoint` gives them): where it starts, at the
+   *  camera, and its direction, of length 1. For a drag across a curved surface the app can
+   *  describe better than the meshes (a surface of revolution), which goes on past the model's edge
+   *  where no mesh is under the pointer. */
+  pickRay(clientX: number, clientY: number): { origin: [number, number, number]; direction: [number, number, number] };
   /** Slide one part without rebuilding it — how a drag stays smooth. Cleared by `setParts`. */
   setPartOffset(index: number, offset: [number, number, number]): void;
   /** Place one part: a translation and a rotation about the Y axis, in model coordinates —
@@ -193,8 +268,14 @@ export interface Viewer {
   /** Stop drawing while something covers the stage, and start again. A disposed viewer stays
    *  stopped. */
   setPaused(paused: boolean): void;
-  /** Show or hide the build plate. */
+  /** Show or hide the build plate. A hidden plate stays hidden through `setPlate` and theme
+   *  changes, until it is shown again. */
   setPlateVisible(on: boolean): void;
+  /** Start or stop the snow (`ViewerOptions.snow`). */
+  setSnow(on: boolean): void;
+  /** Draw a frame at the next chance, with `onDemand`: after changing the scene, the camera or
+   *  the parts' meshes directly. Without it every frame is drawn anyway. */
+  requestFrame(): void;
   /** Hand the viewer a hierarchy it did not build — a fold rig, a linkage, anything
    *  whose parts are parented to each other rather than sitting flat on the root.
    *
@@ -264,15 +345,78 @@ function readTheme(): string {
  *  the chrome behind it. Fallbacks are the values these files used to hardcode. */
 const sceneBg = () => themeColorHex('--bg', readTheme() === 'light' ? 0xf3f4f6 : 0x15171c);
 
+/** The kit's ambient motion tier (`--dur-ambient`), in milliseconds: how long a flake of snow
+ *  takes to fall across the stage. 0 on a page without the kit's stylesheet, which has no snow. */
+function ambientPeriod(): number {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--dur-ambient').trim();
+  const m = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(raw);
+  return m ? Number(m[1]) * (m[2] === 's' ? 1000 : 1) : 0;
+}
+
+/** Call `changed` whenever the page's motion setting may have changed: `<html data-motion>`, or
+ *  the system's reduced-motion setting, which `effectiveMotion` falls back to. Returns a function
+ *  that stops listening. */
+function watchMotion(changed: () => void): () => void {
+  const attribute = new MutationObserver(changed);
+  attribute.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
+  const system = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  system?.addEventListener('change', changed);
+  return () => {
+    attribute.disconnect();
+    system?.removeEventListener('change', changed);
+  };
+}
+
 function toColor(rgb: RGB): THREE.Color {
   return new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
 }
 
+/** A glossy part (`ViewerPart.finish`): the matte part under a smooth clear coat, which gives the
+ *  sharp highlights a glossy print has. The coat is the only surface that reflects: a second,
+ *  rougher reflection from the colour beneath washed a red out to pink. */
+const GLOSS = { metalness: 0, roughness: 0.5, specularIntensity: 0, clearcoat: 1, clearcoatRoughness: 0.06 } as const;
+/** A metallic part, gold or silver: mostly metal, rough enough that it is satin rather than a
+ *  mirror. With no environment to reflect, a metal shows almost nothing but its highlights, so it
+ *  is less of one there, and the lights show its colour. */
+const METAL = { metalness: 0.9, roughness: 0.32 } as const;
+const METAL_UNREFLECTED = { metalness: 0.45, roughness: 0.38 } as const;
+
+/** The relief look's lights that turn with the camera: where each shines from, seen from the
+ *  model, in the camera's own frame (x to the right of the view, y up it, z back towards the
+ *  viewer). The key comes from the camera's side, in front, a little to the left and above, so
+ *  whatever faces the camera is well lit. The rake is weaker and low from the left, across the
+ *  surface, and casts the shadows that show the relief. The rim comes from behind, on the right
+ *  and above. */
+const RELIEF_KEY = new THREE.Vector3(-0.35, 0.5, 0.8).normalize();
+const RELIEF_RAKE = new THREE.Vector3(-0.85, 0.3, 0.2).normalize();
+const RELIEF_RIM = new THREE.Vector3(0.6, 0.45, -0.65).normalize();
+/** How much of the room a matte part reflects in the relief look: a hint, so the light's
+ *  direction is what shapes the relief. A part with a `finish` reflects it fully. */
+const RELIEF_MATTE_REFLECTION = 0.22;
+/** The shadow map (the rake's in the relief look), pixels a side, and how far (in those pixels) a surface looks up its own
+ *  shadow off itself along its normal: enough to keep a dense curved mesh from shadowing itself
+ *  in stripes, little enough that a groove still shadows its own floor. About 0.15 mm for a model
+ *  in a 70 mm cube. */
+const RELIEF_SHADOW_MAP = 2048;
+const RELIEF_NORMAL_BIAS = 2.5;
+
 /** The material a part is drawn with, on the stage and in a thumbnail alike: both sides of every
  *  face, so a mesh with a face wound the wrong way still reads as solid. A part showing a picture
- *  (`map`) is white under it, so the picture keeps its own colours. */
-function partMaterial(color: RGB, map: THREE.Texture | null = null, opacity = 1): THREE.MeshStandardMaterial {
+ *  (`map`) is white under it, so the picture keeps its own colours. With no `finish`, the matte
+ *  material every part has always had; `reflected` says whether the scene has an environment for
+ *  a finish to shine in. */
+function partMaterial(color: RGB, map: THREE.Texture | null = null, opacity = 1, finish?: ViewerPart['finish'], reflected = true): THREE.MeshStandardMaterial {
   const seeThrough = opacity < 1;
+  if (finish === 'gloss' || finish === 'metal') {
+    const surface = {
+      ...(map ? { color: 0xffffff, map } : { color: toColor(color) }),
+      side: THREE.DoubleSide,
+      ...(seeThrough ? { transparent: true, opacity, depthWrite: false } : {}),
+    };
+    return finish === 'gloss'
+      ? new THREE.MeshPhysicalMaterial({ ...surface, ...GLOSS })
+      : new THREE.MeshStandardMaterial({ ...surface, ...(reflected ? METAL : METAL_UNREFLECTED) });
+  }
   return new THREE.MeshStandardMaterial({
     ...(map ? { color: 0xffffff, map } : { color: toColor(color) }),
     metalness: 0, roughness: 0.5, side: THREE.DoubleSide,
@@ -284,6 +428,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
   const FRAME_MUL = opts.frameMul ?? 2.2;
   const FRAME_PAD = opts.framePad ?? 15;
   const soft = opts.look === 'soft';
+  const relief = opts.look === 'relief';
 
   // Only what an app asked for is passed: the parameters the renderer has always been made
   // with are the parameters it is made with.
@@ -294,7 +439,17 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
   const renderer = new THREE.WebGLRenderer(params);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
-  if (!soft) renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  if (relief) {
+    // Neutral keeps a filament's colour as it is; ACES turns a red towards pink.
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // On demand, the shadows are drawn again only when what casts them has moved (`aimFollowing`).
+    if (opts.onDemand) renderer.shadowMap.autoUpdate = false;
+  } else if (!soft) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  }
   if (opts.localClipping) renderer.localClippingEnabled = true;
   if (!opts.canvas) container.appendChild(renderer.domElement);
   const hasStencil = !!opts.stencil && renderer.getContext().getContextAttributes()?.stencil === true;
@@ -308,7 +463,37 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
   camera.position.set(60, -60, 45);
 
   let pmrem: THREE.PMREMGenerator | null = null;
-  if (soft) {
+  /** The room the environment is drawn from, and the environment itself: both are held until
+   *  dispose, which lets go of them and of their copies on the GPU. */
+  let room: RoomEnvironment | null = null;
+  let roomTarget: THREE.WebGLRenderTarget | null = null;
+  function roomEnvironment() {
+    pmrem = new THREE.PMREMGenerator(renderer);
+    room = new RoomEnvironment();
+    roomTarget = pmrem.fromScene(room, 0.04);
+    scene.environment = roomTarget.texture;
+  }
+  /** The relief look's lights that turn with the camera, each with where it shines from in the
+   *  camera's frame, the one that casts the shadows first; aimed as every frame starts
+   *  (`aimFollowing`). */
+  const following: [THREE.DirectionalLight, THREE.Vector3][] = [];
+  if (relief) {
+    roomEnvironment();
+
+    const sky = new THREE.HemisphereLight(0xdfe8ff, 0x2a2018, 0.3);
+    sky.position.set(0, 0, 1);
+    scene.add(sky);
+    const rake = new THREE.DirectionalLight(0xfff4e8, 1.3);
+    rake.castShadow = true;
+    rake.shadow.mapSize.set(RELIEF_SHADOW_MAP, RELIEF_SHADOW_MAP);
+    rake.shadow.bias = -0.0002;
+    const key = new THREE.DirectionalLight(0xfff8f0, 2.4);
+    const rim = new THREE.DirectionalLight(0xcfe0ff, 1.3);
+    scene.add(key, rake, rim);
+    following.push([rake, RELIEF_RAKE], [key, RELIEF_KEY], [rim, RELIEF_RIM]);
+    // Every frame drawn, the stage's and each picture's, from whichever angle it is drawn.
+    scene.onBeforeRender = (_renderer, _scene, cam) => aimFollowing(cam);
+  } else if (soft) {
     // Sky from above, a white key over the front right shoulder, a cool fill from behind on
     // the left.
     const sky = new THREE.HemisphereLight(0xffffff, 0x404654, 1.05);
@@ -320,9 +505,9 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     const fill = new THREE.DirectionalLight(0x9fb6ff, 0.5);
     fill.position.set(-18, 14, 10);
     scene.add(fill);
+    if (opts.environment === 'room') roomEnvironment();
   } else {
-    pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    roomEnvironment();
 
     const key = new THREE.DirectionalLight(0xffffff, 1.8);
     key.position.set(40, -30, 70);
@@ -331,7 +516,8 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
   }
 
   let floorZ = -FLOOR_GAP;
-  const buildPlate: BuildPlate = createBuildPlate(THREE, { theme, topZ: floorZ });
+  // Only what an app asked for is passed, as for the renderer.
+  const buildPlate: BuildPlate = createBuildPlate(THREE, opts.plateHidden ? { theme, topZ: floorZ, lazy: true } : { theme, topZ: floorZ });
   buildPlate.setChoice(loadPlateChoice());
   scene.add(buildPlate.object);
 
@@ -358,6 +544,17 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
   const frameHooks = new Set<() => void>();
   /** Frame hooks that have thrown, logged the first time only: a hook runs every frame. */
   const brokenHooks = new WeakSet<() => void>();
+  /** Scratch for `pictureBox`, made before the first frame is drawn: the relief look's lights
+   *  measure the model by it as every frame starts (`aimFollowing`). */
+  const partBox = new THREE.Box3();
+  /** While a thumbnail is drawn of parts the stage is not showing, those parts. */
+  let pictured: THREE.Group | null = null;
+  const litBox = new THREE.Box3();
+  const litSphere = new THREE.Sphere();
+  const turn = new THREE.Quaternion();
+  /** On demand: what the shadow map was last drawn for, the light's turn and reach and every part
+   *  that casts a shadow as it stood (`shadowIfMoved`). */
+  let shadowDrawnFor: number[] = [];
 
   // Radius the camera was last framed for. A rebuild only re-frames when the
   // model grew or shrank enough to leave the view — otherwise dragging a slider
@@ -386,12 +583,12 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
 
   function disposeMesh(mesh: THREE.Mesh) {
     mesh.geometry.dispose();
-    (mesh.material as THREE.Material).dispose();
+    retire(mesh.material as THREE.Material);
   }
 
   /** A part's material: its picture, when it has one and the `uv` to lay it on, else its colour. */
   function materialOf(p: ViewerPart): THREE.MeshStandardMaterial {
-    if (!p.uv || !p.texture) return partMaterial(p.color, null, p.opacity);
+    if (!p.uv || !p.texture) return partMaterial(p.color, null, p.opacity, p.finish, !!roomTarget);
     let map = pictures.get(p.texture);
     if (!map) {
       map = new THREE.Texture(p.texture);
@@ -399,7 +596,30 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
       map.needsUpdate = true;
       pictures.set(p.texture, map);
     }
-    return partMaterial(p.color, map, p.opacity);
+    return partMaterial(p.color, map, p.opacity, p.finish, !!roomTarget);
+  }
+
+  /** A part as it is drawn, on the stage (with the material `materialOf` made it) and in a
+   *  thumbnail alike: its geometry and material, and what `cavity` and the relief look add. */
+  function partMesh(p: ViewerPart, material?: THREE.MeshStandardMaterial): THREE.Mesh {
+    const geometry = partGeometry(p);
+    const mat = material ?? materialOf(p);
+    if (p.normals ? !!p.shade : p.cavity) mat.vertexColors = true;
+    if (!relief) return new THREE.Mesh(geometry, mat);
+    // Back faces into the shadow map, so no face shadows itself: on a dense curved mesh drawn both
+    // sides, that is stripes. The parts are closed, so whatever a front face shades, a back one does.
+    mat.shadowSide = THREE.BackSide;
+    if (!p.finish && roomTarget) {
+      // The room on the material itself: only then is the material's own intensity used. The
+      // scene's environment goes in at the scene's intensity.
+      mat.envMap = roomTarget.texture;
+      mat.envMapIntensity = RELIEF_MATTE_REFLECTION;
+    }
+    const mesh = new THREE.Mesh(geometry, mat);
+    // A see-through part is not part of the model: it throws no shadow.
+    mesh.castShadow = (p.opacity ?? 1) >= 1;
+    mesh.receiveShadow = true;
+    return mesh;
   }
 
   /** Let go of every picture no part on the stage shows, and of its copy on the GPU. A material's
@@ -429,11 +649,27 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
       root.remove(child);
       if (child instanceof THREE.Mesh) {
         child.geometry.dispose();
-        (child.material as THREE.Material).dispose();
+        retire(child.material as THREE.Material);
       }
     }
     materials.length = 0;
     partMeshes.length = 0;
+  }
+
+  /** With `keepPrograms`, the materials a rebuild replaced, let go of once a frame has drawn the
+   *  new ones (`draw`): by then the new ones hold the programs the old ones shared. */
+  const retired: THREE.Material[] = [];
+  function retire(m: THREE.Material) {
+    if (opts.keepPrograms) retired.push(m);
+    else m.dispose();
+  }
+  function releaseRetired() {
+    for (const m of retired.splice(0)) m.dispose();
+  }
+  /** Every frame the viewer draws, the stage's and each picture's, goes through here. */
+  function draw() {
+    renderer.render(scene, camera);
+    if (retired.length) releaseRetired();
   }
 
   function layer(name: string): THREE.Group {
@@ -482,6 +718,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
    *  last frame's lift cannot compound into this one. */
   function settleFoldRig(): void {
     if (!rig.children.length) return;
+    wantFrame();
     const prev = rig.position.z;
     rig.position.z = 0;
     rig.updateMatrixWorld(true);
@@ -496,6 +733,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
   }
 
   function setFoldRig(next: THREE.Object3D | null, refit = false) {
+    wantFrame();
     for (const child of [...rig.children]) {
       rig.remove(child);
       disposeSubtree(child);
@@ -537,12 +775,13 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
 
   function buildParts(parts: ViewerPart[], refit: boolean, anchor?: [number, number, number]) {
     clearParts();
+    wantFrame();
 
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i]!;
       const mat = materialOf(p);
       materials.push(mat);
-      const mesh = new THREE.Mesh(partGeometry(p), mat);
+      const mesh = partMesh(p, mat);
       mesh.userData.partIndex = i;
       mesh.userData.partName = p.name;
       partMeshes.push(mesh);
@@ -619,6 +858,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
 
   /** Point the camera at the model from a preset angle, at a fitting distance. */
   function setView(preset: ViewPreset) {
+    wantFrame();
     const radius = Math.max(lastSize.x, lastSize.y, lastSize.z);
     if (opts.frame) camera.position.copy(lastCentre).addScaledVector(presetDirection(preset), distanceFor(radius, lastSize));
     else presetPosition(preset, lastCentre, lastSize, frameDistance(radius, FRAME_MUL, FRAME_PAD), camera.position);
@@ -653,6 +893,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
   }
 
   function applyHighlight() {
+    wantFrame();
     for (let i = 0; i < materials.length; i++) {
       const m = materials[i]!;
       const on = selected.includes(i) || hoveredIndex === i;
@@ -726,6 +967,12 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     return [p.x - root.position.x, p.y - root.position.y, p.z - root.position.z];
   }
 
+  function pickRay(clientX: number, clientY: number): { origin: [number, number, number]; direction: [number, number, number] } {
+    aimAt(clientX, clientY);
+    const { origin: o, direction: d } = raycaster.ray;
+    return { origin: [o.x - root.position.x, o.y - root.position.y, o.z - root.position.z], direction: [d.x, d.y, d.z] };
+  }
+
   const onPointerMove = (e: PointerEvent) => {
     if (e.buttons !== 0) return;
     const idx = pickIndexAt(e.clientX, e.clientY);
@@ -777,12 +1024,24 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    wantFrame();
   }
   window.addEventListener('resize', onResize);
   const resizeObserver = new ResizeObserver(() => onResize());
   resizeObserver.observe(container);
 
   let raf = 0;
+  /** With `onDemand`: whether the next animation frame has something new to draw. Set by
+   *  everything that changes what the stage shows (`wantFrame`), cleared when a frame is drawn. */
+  let frameWanted = true;
+  /** Whether snow is falling: every frame is drawn then. */
+  let snowFalling = false;
+  /** Something the stage shows has changed: draw the next frame. */
+  function wantFrame() {
+    frameWanted = true;
+  }
+  // The camera moved: an orbit, a zoom, its easing out, a view.
+  if (opts.onDemand) controls.addEventListener('change', wantFrame);
   /** Set by `dispose`: nothing starts the loop again after it. */
   let disposed = false;
   /** True while `renderCoverPng` owns the canvas. The self-heal below would otherwise
@@ -822,10 +1081,12 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     if (Math.abs(wantFloor - floorZ) > 1e-3) {
       floorZ = wantFloor;
       buildPlate.setTopZ(floorZ);
+      wantFrame();
     }
     // From below, a solid plate would sit between the camera and the model —
     // ghost it rather than hiding it, so it never pops as you orbit past level.
     buildPlate.setGhosted(camera.position.z <= floorZ);
+    if (frameHooks.size || snowFalling) frameWanted = true;
     // Each hook on its own: one that throws costs its own work, never the frame or the others.
     for (const cb of [...frameHooks]) {
       try {
@@ -837,7 +1098,9 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
         }
       }
     }
-    renderer.render(scene, camera);
+    if (opts.onDemand && !frameWanted) return;
+    frameWanted = false;
+    draw();
   }
   animate();
 
@@ -849,21 +1112,86 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
       cancelAnimationFrame(raf);
       raf = 0;
     } else if (!raf) {
+      wantFrame();
       animate();
+    }
+  }
+
+  // ---- snow ----
+  /** Whether the app asked for snow (`ViewerOptions.snow`, `setSnow`). It falls only while the
+   *  page allows motion too. */
+  let snowWanted = false;
+  /** The flakes, while they fall: made when they start and let go of when they stop, so snow
+   *  that is off costs nothing at all. */
+  let snow: Snowfall | null = null;
+  /** Stops listening for the page's motion setting: set while snow is wanted. */
+  let unwatchMotion: (() => void) | null = null;
+
+  /** What the snow falls behind: the model, as a picture frames it. */
+  function snowAround(out: THREE.Sphere): THREE.Sphere {
+    const box = pictureBox();
+    return box.isEmpty() ? out.set(lastCentre, 1) : box.getBoundingSphere(out);
+  }
+
+  /** Start the snow, stop it or recolour it, from what the app asked for, the page's motion
+   *  setting and the theme's colours. */
+  function refreshSnow() {
+    const period = snowWanted && !disposed && effectiveMotion() === 'full' ? ambientPeriod() : 0;
+    // Flakes in the theme's own colours: its text (light on a dark theme) and its panels (light
+    // on a light one), over its background. -1 is a token the page does not have.
+    const colours = [themeColorHex('--text', -1), themeColorHex('--panel', -1), themeColorHex('--bg', -1)] as const;
+    if (period > 0 && !colours.includes(-1)) {
+      if (!snow) {
+        snow = snowfall({ period, around: snowAround });
+        scene.add(snow.object);
+      }
+      snow.paint(...colours);
+    } else if (snow) {
+      snow.dispose();
+      snow = null;
+    }
+    snowFalling = !!snow;
+    wantFrame();
+  }
+
+  function setSnow(on: boolean) {
+    if (disposed) return;
+    snowWanted = on;
+    if (on && !unwatchMotion) unwatchMotion = watchMotion(refreshSnow);
+    if (!on && unwatchMotion) {
+      unwatchMotion();
+      unwatchMotion = null;
+    }
+    refreshSnow();
+  }
+
+  /** `draw` with the snow out of the frame: a picture is of the model, never of the stage's
+   *  weather. */
+  function withoutSnow<T>(draw: () => T): T {
+    const flakes = snow?.object;
+    if (!flakes?.visible) return draw();
+    flakes.visible = false;
+    try {
+      return draw();
+    } finally {
+      flakes.visible = true;
     }
   }
 
   // ---- theme ----
   function setTheme(next: string) {
+    wantFrame();
     theme = next === 'light' ? 'light' : 'dark';
     scene.background = new THREE.Color(sceneBg());
     buildPlate.setTheme(theme);
+    if (snowWanted) refreshSnow();
   }
   const themeObserver =
     opts.observeTheme === false
       ? null
       : new MutationObserver(() => setTheme(readTheme()));
   themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (opts.snow) setSnow(true);
 
   /** Draw a picture's frame: `draw` runs with the pointer's business cleared (no hover, no
    *  selection, no outline) and every layer in its place, and the stage gets both back the moment
@@ -876,7 +1204,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     selected = [];
     applyHighlight();
     try {
-      return withLayersInPlace(draw);
+      return withoutSnow(() => withLayersInPlace(draw));
     } finally {
       hoveredIndex = hovered;
       selected = chosen;
@@ -884,7 +1212,6 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     }
   }
 
-  const partBox = new THREE.Box3();
   /** What a picture frames: every part that is drawn (`drawn`: one hidden with setPartVisible,
    *  or in a hidden layer, is not) and the fold rig. Read once `root` and `rig` have their world
    *  matrices; each part is measured as Box3.expandByObject measures it, without its outline. */
@@ -898,6 +1225,51 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     }
     if (rig.children.length) box.expandByObject(rig);
     return box;
+  }
+
+  /** Aim the lights that turn with the camera (the relief look) for a frame drawn from `cam`, as it
+   *  starts: each shines on the middle of what the frame shows from its own side of the view, and
+   *  the key's shadow covers what the frame shows and no more, so every pixel of its shadow map is
+   *  spent on the model. The scene's matrices are up to date by then; the lights' are brought up
+   *  to date here. */
+  function aimFollowing(cam: THREE.Camera) {
+    const box = pictured ? litBox.makeEmpty().expandByObject(pictured) : pictureBox();
+    const sphere = box.isEmpty() ? litSphere.set(lastCentre, 1) : box.getBoundingSphere(litSphere);
+    // A little room round the model, so the shadow's edge never lies on it.
+    const r = Math.max(sphere.radius, 1) * 1.02;
+    cam.getWorldQuaternion(turn);
+    for (const [light, from] of following) {
+      light.position.copy(from).applyQuaternion(turn).multiplyScalar(2 * r).add(sphere.center);
+      light.target.position.copy(sphere.center);
+      light.updateMatrixWorld();
+      light.target.updateMatrixWorld();
+    }
+    const shadow = following[0]![0].shadow;
+    const view = shadow.camera;
+    view.left = view.bottom = -r;
+    view.right = view.top = r;
+    // The light stands 2r from the middle: the model lies between r and 3r from it.
+    view.near = r;
+    view.far = 3 * r;
+    view.updateProjectionMatrix();
+    shadow.normalBias = (RELIEF_NORMAL_BIAS * 2 * r) / RELIEF_SHADOW_MAP;
+    if (opts.onDemand) shadowIfMoved(sphere.center, r, pictured ? [pictured] : [root, rig]);
+  }
+
+  /** Draw the shadow map with this frame if anything it was drawn for has changed. */
+  function shadowIfMoved(centre: THREE.Vector3, r: number, casters: THREE.Object3D[]) {
+    const now = [turn.x, turn.y, turn.z, turn.w, centre.x, centre.y, centre.z, r];
+    for (const group of casters) {
+      if (!drawn(group)) continue;
+      group.traverseVisible((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh && mesh.castShadow) now.push(mesh.id, mesh.geometry.id, ...mesh.matrixWorld.elements);
+      });
+    }
+    // Within a hair: the controls aim the camera afresh every frame, and its turn's last bits wander.
+    if (now.length === shadowDrawnFor.length && now.every((x, i) => Math.abs(x - shadowDrawnFor[i]!) <= 1e-7 * (1 + Math.abs(x)))) return;
+    shadowDrawnFor = now;
+    renderer.shadowMap.needsUpdate = true;
   }
 
   /**
@@ -955,7 +1327,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
         // screen does not, so nothing flickers while the shot is taken.
         renderer.setPixelRatio(1);
         renderer.setSize(edge, edge, false);
-        renderer.render(scene, camera);
+        draw();
       });
       return await new Promise<Blob | null>((res) => renderer.domElement.toBlob((b) => res(b), 'image/png'));
     } finally {
@@ -967,7 +1339,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
       controls.target.copy(prevTarget);
       controls.update(); // re-aims the camera at the user's own orbit target
       buildPlate.object.visible = plateWasVisible;
-      renderer.render(scene, camera); // put the user's frame back before they can see this one
+      draw(); // put the user's frame back before they can see this one
       capturing = false;
     }
   }
@@ -997,8 +1369,9 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
         const box = new THREE.Box3();
         if (parts) {
           shot = new THREE.Group();
-          for (const p of parts) if ((p.opacity ?? 1) >= 1) shot.add(new THREE.Mesh(partGeometry(p), materialOf(p)));
+          for (const p of parts) if ((p.opacity ?? 1) >= 1) shot.add(partMesh(p));
           scene.add(shot);
+          pictured = shot;
           root.visible = false;
           rig.visible = false;
           shot.updateMatrixWorld(true);
@@ -1025,7 +1398,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
         }
         renderer.setPixelRatio(1);
         renderer.setSize(edge, high, false);
-        renderer.render(scene, camera);
+        draw();
         try {
           url = renderer.domElement.toDataURL('image/png');
         } catch {
@@ -1033,6 +1406,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
         }
       });
     } finally {
+      pictured = null;
       if (shot) {
         scene.remove(shot);
         disposeSubtree(shot);
@@ -1049,7 +1423,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
       camera.position.copy(prevPos);
       controls.update(); // re-aims the camera at the untouched orbit target
       buildPlate.object.visible = plateWasVisible;
-      renderer.render(scene, camera);
+      draw();
     }
     return url;
   }
@@ -1059,10 +1433,15 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     const h = container.clientHeight;
     const prevRatio = renderer.getPixelRatio();
     renderer.setPixelRatio(Math.min(prevRatio * 2, 4));
-    renderer.render(scene, camera);
-    const blob = await new Promise<Blob | null>((res) => renderer.domElement.toBlob((b) => res(b), 'image/png'));
+    // The canvas is copied as toBlob is called, so the snow is back before the next frame.
+    const blob = await new Promise<Blob | null>((res) => withoutSnow(() => {
+      draw();
+      renderer.domElement.toBlob((b) => res(b), 'image/png');
+    }));
     renderer.setPixelRatio(prevRatio);
     renderer.setSize(w, h);
+    // Resizing the canvas cleared it.
+    wantFrame();
     return blob;
   }
 
@@ -1071,6 +1450,10 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     cancelAnimationFrame(raf);
     raf = 0;
     themeObserver?.disconnect();
+    unwatchMotion?.();
+    unwatchMotion = null;
+    snow?.dispose();
+    snow = null;
     window.removeEventListener('resize', onResize);
     resizeObserver.disconnect();
     renderer.domElement.removeEventListener('pointermove', onPointerMove);
@@ -1084,6 +1467,9 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     buildPlate.dispose();
     controls.dispose();
     pmrem?.dispose();
+    roomTarget?.dispose();
+    room?.dispose();
+    for (const [light] of following) light.dispose(); // the key's shadow map
     partsSetHooks.clear();
     frameHooks.clear();
     renderer.dispose();
@@ -1098,17 +1484,21 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     setPartColor(index, color) {
       const m = materials[index];
       if (m) m.color = toColor(color);
+      wantFrame();
     },
     setPartGeometry(index, part) {
       const mesh = partMeshes[index];
       if (!mesh) return;
+      wantFrame();
       mesh.geometry.dispose();
-      mesh.geometry = partGeometry(part);
+      // A part shaded by its relief (`cavity`) stays shaded: its material draws the new shape's.
+      mesh.geometry = partGeometry({ ...part, cavity: (mesh.material as THREE.Material).vertexColors });
       if (outlineMaterial) applyHighlight();
     },
     setPartVisible(index, on) {
       const mesh = partMeshes[index];
       if (mesh) mesh.visible = on;
+      wantFrame();
     },
     onPartPick(cb) {
       pickCb = cb;
@@ -1130,18 +1520,24 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     pickPoint,
     pickPart: pickIndexAt,
     pickOnPlane,
+    pickRay,
     setPartOffset(index, offset) {
       const m = partMeshes[index];
       if (m) m.position.set(offset[0], offset[1], offset[2]);
+      wantFrame();
     },
     setPlateVisible(on) {
-      buildPlate.object.visible = on;
+      buildPlate.setVisible(on);
+      wantFrame();
     },
+    setSnow,
+    requestFrame: wantFrame,
     setPartPose(index, position, rotationY) {
       const m = partMeshes[index];
       if (!m) return;
       m.position.set(position[0], position[1], position[2]);
       m.rotation.set(0, rotationY, 0);
+      wantFrame();
     },
     layer,
     partMeshes: () => partMeshes.slice(),
@@ -1156,7 +1552,10 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     setPaused,
     setFoldRig,
     settleFoldRig,
-    setPlate: (choice) => buildPlate.setChoice(choice),
+    setPlate: (choice) => {
+      buildPlate.setChoice(choice);
+      wantFrame();
+    },
     setTheme,
     setOrbitEnabled: (on) => {
       controls.enabled = on;
@@ -1171,5 +1570,114 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     renderer,
     hasStencil,
     dispose,
+  };
+}
+
+/* ------------------------------------------------------------------ thumbnail painter */
+
+/** How a thumbnail painter takes its pictures (`thumbnailPainter`). */
+export interface ThumbnailPainterOptions {
+  /** Pixels wide, and tall unless `how.height` says otherwise. Default 160. */
+  edge?: number;
+  /** Pictures kept; past that, the one asked for longest ago goes. Default 160. */
+  keep?: number;
+  /** Milliseconds after the last picture drawn that the viewer drawing them is disposed, and its
+   *  WebGL context handed back. The next picture makes a new one. Default 4000. */
+  idleMs?: number;
+  /** The light, as the stage's (`ViewerOptions.look`). Default 'studio'. */
+  look?: ViewerOptions['look'];
+  /** What the parts reflect, as the stage's (`ViewerOptions.environment`), so a part's `finish`
+   *  looks in its picture as it does on the stage. Default: none beyond the look's own. */
+  environment?: ViewerOptions['environment'];
+  /** How every picture is shot, unless `paint` says otherwise. Default: square, from the cover's
+   *  three-quarter angle. */
+  how?: ThumbnailOptions;
+}
+
+export interface ThumbnailPainter {
+  /**
+   * A picture of `parts` on a transparent background, as a PNG data URL, kept under `key`. A key
+   * asked for again is handed back without building or drawing anything, so the key names
+   * everything the picture shows. `parts` may be a function, called only when the picture has to
+   * be drawn. Null when it cannot be drawn (no WebGL, a canvas that cannot be read); nothing is
+   * kept then.
+   */
+  paint(key: string, parts: ViewerPart[] | (() => ViewerPart[]), how?: ThumbnailOptions): string | null;
+  /** Drop pictures kept: every one, or those whose key starts with `prefix`. */
+  forget(prefix?: string): void;
+  /** Let go of everything now: the viewer, its WebGL context and every picture kept. A later
+   *  `paint` starts again. */
+  dispose(): void;
+}
+
+/**
+ * Pictures of models for tiles and cards, drawn from the real geometry, so a picture can never
+ * drift from what the model is. One viewer that is never on the page draws them, made when the
+ * first picture is asked for and disposed `idleMs` after the last, so a painter left alone holds
+ * no WebGL context. Its frame loop is stopped: it draws only when asked.
+ */
+export function thumbnailPainter(o: ThumbnailPainterOptions = {}): ThumbnailPainter {
+  const edge = o.edge ?? 160;
+  const keep = o.keep ?? 160;
+  const idleMs = o.idleMs ?? 4000;
+  /** Key -> picture, the one asked for longest ago first. */
+  const kept = new Map<string, string>();
+  let shooter: Viewer | null = null;
+  /** Set when a viewer could not be made: no WebGL here, so none is tried again. */
+  let noWebGL = false;
+  let idle: ReturnType<typeof setTimeout> | undefined;
+
+  function release() {
+    clearTimeout(idle);
+    idle = undefined;
+    shooter?.dispose();
+    shooter = null;
+  }
+
+  function viewer(): Viewer | null {
+    if (shooter || noWebGL) return shooter;
+    try {
+      // A container of its own that is never on the page: the canvas draws without one.
+      shooter = createViewer(document.createElement('div'), { alpha: true, observeTheme: false, forceContextLoss: true, look: o.look, environment: o.environment });
+      shooter.setPaused(true);
+    } catch {
+      noWebGL = true;
+    }
+    return shooter;
+  }
+
+  return {
+    paint(key, parts, how) {
+      const hit = kept.get(key);
+      if (hit !== undefined) {
+        kept.delete(key);
+        kept.set(key, hit);
+        return hit;
+      }
+      const v = viewer();
+      if (!v) return null;
+      clearTimeout(idle);
+      let url: string | null;
+      try {
+        url = v.renderThumbnail(edge, typeof parts === 'function' ? parts() : parts, { ...o.how, ...how });
+      } finally {
+        idle = setTimeout(release, idleMs);
+      }
+      if (url === null) return null;
+      kept.set(key, url);
+      while (kept.size > keep) kept.delete(kept.keys().next().value!);
+      return url;
+    },
+    forget(prefix) {
+      if (prefix === undefined) {
+        kept.clear();
+        return;
+      }
+      for (const key of [...kept.keys()]) if (key.startsWith(prefix)) kept.delete(key);
+    },
+    dispose() {
+      release();
+      kept.clear();
+    },
   };
 }

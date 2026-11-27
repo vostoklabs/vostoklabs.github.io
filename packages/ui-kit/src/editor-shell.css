@@ -272,6 +272,9 @@
 .vl-settings-rail__panels { min-width: 0; min-height: 0; overflow-y: auto; padding: var(--space-4); scrollbar-width: thin; }
 .vl-settings-rail__panels > .vl-section { border-top: 0; padding-top: 0; }
 .vl-settings-rail__panels .vl-section__body { gap: 18px; }
+/* A category's own Reset (`SettingsRailItem.reset`): at its foot, set apart from the last row, its
+   ghost button's padding pulled back so its icon lines up with the rows' left edge. */
+.vl-settings-rail__reset { margin-top: var(--space-4); margin-inline-start: calc(-1 * var(--control-pad-x)); }
 /* A `fill` category is open: it takes the panel's height and scrolls inside itself. */
 .vl-settings-rail__panels:has(> .vl-section--fill:not([hidden])) { display: flex; flex-direction: column; overflow-y: hidden; }
 /* Font cards in a category: two a row in the rail's panel (below), where the panel's usual

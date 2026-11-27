@@ -435,8 +435,11 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
 }
 
 .vl-samples {
+  /* The smallest tile before a column drops; `sampleGrid({ minPx })` sets it. Declared here, as
+     `--thumb-min` is on `.vl-thumb-grid`, so a stylesheet can see where it comes from. */
+  --sample-min: 70px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--sample-min), 1fr));
   gap: 8px;
 }
 
@@ -482,6 +485,9 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
      themes — not var(--panel), which would swallow them in light mode. */
   background: #fff;
 }
+
+/* Renders on a clear ground (`sampleGrid({ bare: true })`): no backing, the tile shows through. */
+.vl-samples--bare .vl-sample img { background: transparent; }
 
 .vl-sample span {
   font-size: 11px;
@@ -1320,6 +1326,30 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
 }
 :root[data-motion='reduced'] .vl-busy,
 :root[data-motion='reduced'] .vl-busy__spinner { animation: none; }
+
+/* busyChip({ place: 'middle' }): over the middle of the stage, on the model it frames. It never
+   takes the pointer (an orbit or a drag starting under it reaches the stage), except its Cancel.
+   With reduced motion it keeps its delay, so a quick build still never flashes it, and appears
+   by opacity alone: the movement goes, the wait and the mark stay. */
+.vl-busy--middle {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation-name: vl-busy-in-middle;
+}
+.vl-busy--middle .vl-busy__cancel { pointer-events: auto; }
+@keyframes vl-busy-in-middle {
+  from { opacity: 0; transform: translate(-50%, calc(-50% - 4px)); }
+  to   { opacity: 1; transform: translate(-50%, -50%); }
+}
+@keyframes vl-busy-show {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vl-busy--middle { animation: vl-busy-show 1ms var(--ease-linear) both; }
+}
+:root[data-motion='reduced'] .vl-busy--middle { animation: vl-busy-show 1ms var(--ease-linear) both; }
 
 /* ------------------------------------------------------------- panel credit --
 

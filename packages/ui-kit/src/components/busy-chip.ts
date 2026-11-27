@@ -29,8 +29,16 @@ export interface BusyChipOptions {
    * every keystroke: a build that finishes inside the delay never flashes a chip, one that
    * does not gets one. It is a CSS animation delay, not a timer, so it still appears while a
    * long synchronous build has the main thread (a JS timer would not fire until it was over).
+   * `'wait'` takes the motion layer's wait tier (`--dur-wait`) instead of a number.
    */
-  delay?: number;
+  delay?: number | 'wait';
+  /**
+   * Where the chip floats. Default `'top'`: the stage's top centre. `'middle'`: over the middle
+   * of the stage, on the model it frames, the last model left in view beneath it; it never takes
+   * the pointer (an orbit or a drag that starts under it still reaches the stage), and with
+   * reduced motion it keeps its delay and drops only the movement.
+   */
+  place?: 'top' | 'middle';
 }
 
 export type BusyChipHandle = HTMLElement & {
@@ -54,7 +62,7 @@ export function busyChip(opts: BusyChipOptions = {}): BusyChipHandle {
   const cancelSlot = el('span', { className: 'vl-busy__cancel' });
 
   const root = el('div', {
-    className: 'vl-busy',
+    className: opts.place === 'middle' ? 'vl-busy vl-busy--middle' : 'vl-busy',
     attrs: { hidden: '', role: 'status', 'aria-live': 'polite' },
   }, [
     el('span', { className: 'vl-busy__spinner', attrs: { 'aria-hidden': 'true' } }),
@@ -62,7 +70,7 @@ export function busyChip(opts: BusyChipOptions = {}): BusyChipHandle {
     cancelSlot,
   ]) as unknown as BusyChipHandle;
   if (opts.delay) {
-    root.style.animationDelay = `${opts.delay}ms`;
+    root.style.animationDelay = opts.delay === 'wait' ? 'var(--dur-wait)' : `${opts.delay}ms`;
     root.style.animationFillMode = 'both';
   }
 

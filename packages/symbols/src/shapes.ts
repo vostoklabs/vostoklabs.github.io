@@ -16,6 +16,7 @@ const OUTLINES: Record<SymbolSetId, () => Promise<Record<string, string>>> = {
   material: () => import('../data/material-symbols-rounded.outlines.json').then((m) => m.default.outlines as Record<string, string>),
   tabler: () => import('../data/tabler-icons-filled.outlines.json').then((m) => m.default.outlines as Record<string, string>),
   fluent: () => import('../data/fluent-emoji-high-contrast.outlines.json').then((m) => m.default.outlines as Record<string, string>),
+  vostok: () => import('../data/vostok-symbols.outlines.json').then((m) => m.default.outlines as Record<string, string>),
 };
 
 const loaded = new Map<string, Promise<Record<string, string>>>();

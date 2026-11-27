@@ -1,0 +1,122 @@
+{
+ "hanger-type/hole": {
+  "state": "fcddbc16bc0b34d4",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "hanger-type/loop": {
+  "state": "687feca683e536c4",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "hanger-type/screw": {
+  "state": "204bcd32e50cac4d",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "kind/bauble": {
+  "state": "dd7e06016b22eb5e",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "kind/crossword": {
+  "state": "cce71efc8f629754",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "kind/flat": {
+  "state": "924db94b2bc99712",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "kind/ring": {
+  "state": "2715cce95175c539",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "kind/tree": {
+  "state": "54ad54c7b9aa5253",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/beads": {
+  "state": "89abb3494b9f7894",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/chevron": {
+  "state": "e7ad2ba1972f8a9b",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/custom": {
+  "state": "a345df65e7b8d7ff",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/diamonds": {
+  "state": "4d236358ece8113c",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/flutes": {
+  "state": "cc1d8dd4e8f3298b",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/honeycomb": {
+  "state": "017788d133376f88",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/knit": {
+  "state": "7b792a587ca65838",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/lobes": {
+  "state": "f56667598c310a2e",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/ridges": {
+  "state": "116c5294ee0bdf2e",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/smooth": {
+  "state": "4e5fb35b5ec98f9e",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "pattern/twist": {
+  "state": "46c2ceb91a410528",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/bell": {
+  "state": "b0cf1efc58fbc290",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/classic": {
+  "state": "4e5fb35b5ec98f9e",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/drop": {
+  "state": "22667b68ca3a4b24",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/egg": {
+  "state": "bf8b681abc104d5b",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/icicle": {
+  "state": "2a2158b6bf7aed01",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/onion": {
+  "state": "693c0c0a4fdb4624",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/open-bell": {
+  "state": "9955b42dbddd9507",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/sleigh-bell": {
+  "state": "bde8ab7f7159b7ba",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/snowman": {
+  "state": "47adcd52956f2e43",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/spindle": {
+  "state": "23d22198a88a694d",
+  "engine": "41bf4bd7daff2f4f"
+ },
+ "style/tree": {
+  "state": "6bf0c7c5d239c389",
+  "engine": "41bf4bd7daff2f4f"
+ }
+}

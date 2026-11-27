@@ -95,6 +95,8 @@ import {
   designCanvas,
   cropBox,
   type CropRect,
+  profileEditor,
+  type ProfileValue,
   lengthUnits,
   diagnosticsList,
   buildLoop,
@@ -1407,6 +1409,14 @@ const chooseMineButton = button({
       onPick: showChoice,
     }),
 });
+/* Opened on a collection: Christmas comes first, ahead of every category, and the window opens
+   on it. */
+const chooseChristmasButton = button({
+  label: 'Choose, Christmas first',
+  icon: ICONS.plus,
+  emphasis: 'secondary',
+  onClick: () => openSymbolChooser({ anchor: chooseChristmasButton, featured: 'christmas', onPick: showChoice }),
+});
 
 /* Symbols in a line of text: the field, the library and the inspector together. The page keeps
    which drawing each symbol character stands for and how it is placed; the three blocks own none
@@ -1542,7 +1552,7 @@ app.append(
       'across, ready to scale, cut or extrude, and the tiles are drawn from those same shapes. With ' +
       'myIcons, the SVGs a customer imports are kept in their browser (40 at most) and offered again ' +
       'under My icons; the import itself runs through the app as before.',
-    panel(row(chooseSymbolButton, chooseMineButton), el('div', { className: 'kit-chosen' }, [chosenArt, chosenText])),
+    panel(row(chooseSymbolButton, chooseMineButton, chooseChristmasButton), el('div', { className: 'kit-chosen' }, [chosenArt, chosenText])),
   ),
   entry(
     'symbolTextField() · openSymbolLibrary() · symbolInspector()',
@@ -1976,6 +1986,67 @@ app.append(
     el('div', { className: 'kit-crop' }, [cropDemo]),
     cropLine,
     buttonRow(cropReset),
+  ),
+);
+
+/* ---------- Profile editor ---------- */
+/* One rib of a pattern at settings-column width, with the kit's own switch for Round under it, as
+   an app pairs them. The line under it is what the app hears: every move while dragging, and once
+   on release, when an app would build in full. */
+const profileSaid = (v: ProfileValue, when: string) =>
+  `${when}: ${v.points.length} points, deepest ${Math.round(Math.max(...v.points.map((p) => p[1])) * 100)} %`;
+const profileLine = el('p', { className: 'vl-hint', text: 'Drag a point to shape the rib.' });
+const profileDemo = profileEditor({
+  label: 'Rib shape',
+  help: 'Drag a point; double-click to add or take one away.',
+  points: [[0, 0.15], [0.3, 0.3], [0.5, 0.85], [0.7, 0.3], [1, 0.15]],
+  onInput: (v) => { profileLine.textContent = profileSaid(v, 'Dragging'); },
+  onCommit: (v) => { profileLine.textContent = profileSaid(v, 'Let go'); },
+});
+const profileRound = toggleSwitch({
+  label: 'Round',
+  onChange: (round) => profileDemo.setValue({ ...profileDemo.getValue(), round }),
+});
+app.append(
+  entry(
+    'profileEditor()',
+    'Profile editor',
+    'One repeat of a repeating cross-section, with half of the next repeat faint on each side so ' +
+      'the joins show. Drag a point; the two ends are the joins and move together, up and down ' +
+      'only. Double-click to add a point on the curve, or on a point to take it away (Delete too); ' +
+      'three to nine points. Tab reaches each point; arrows move it 1 % (Shift 5 %). onInput while ' +
+      'dragging, onCommit on release. Round is the app’s own switch, passed in with setValue().',
+    el('div', { className: 'kit-sidebar-frame' }, [profileDemo, profileRound, profileLine]),
+  ),
+);
+
+/* The same editor on a turned shape's half outline, in mm. The demo's "maker" adds a 7 mm neck
+   over the last point and hands that back as the trace, the way an app hands back the shape it
+   will build; an app would also smooth the curve and hold it to its print rules. */
+const outlineNeck = (pts: ProfileValue['points']): [number, number][] => [...pts, [7.25, pts[pts.length - 1]![1] + 7]];
+const outlineLine = el('p', { className: 'vl-hint', text: 'Drag a point to shape the outline.' });
+const outlineDemo = profileEditor({
+  label: 'Outline',
+  help: 'Drag the points; double-click adds or removes one; Shift drags without snapping.',
+  points: [[13, 0], [28, 12], [35, 32], [29, 52], [7.25, 70]],
+  outline: { width: 45, height: 95, step: 1, grid: 10, minPoints: 4, maxPoints: 10, neck: { radius: 7.25, height: 7 } },
+  onInput: (v) => {
+    outlineDemo.setTrace(outlineNeck(v.points));
+    outlineLine.textContent = `Dragging: ${v.points.length} points, ${Math.round(2 * Math.max(...v.points.map((p) => p[0])))} mm across`;
+  },
+  onCommit: (v) => { outlineLine.textContent = `Let go: ${v.points.length} points, ${Math.round(2 * Math.max(...v.points.map((p) => p[0])))} mm across`; },
+});
+outlineDemo.setTrace(outlineNeck(outlineDemo.getValue().points));
+app.append(
+  entry(
+    'profileEditor({ outline })',
+    'Profile editor: outline',
+    'The half outline of a turned shape, true to scale in mm: the mirror faint across the dashed ' +
+      'axis, heights up the side. A drag snaps to 1 mm; Shift drags free. The first point stays on ' +
+      'the floor and moves across; the last stays out to the neck. Double-click adds a point on the ' +
+      'outline at that height, or takes one away; four to ten points. Arrows move a point 1 mm ' +
+      '(Shift 5). setTrace() draws the shape as it will be made; setFrame() changes the frame.',
+    el('div', { className: 'kit-sidebar-frame' }, [outlineDemo, outlineLine]),
   ),
 );
 
@@ -2464,7 +2535,8 @@ const stagePlaceholder = (icon: string, title: string, body: string) => el('div'
 const rail = settingsRail({
   label: 'Keychain settings',
   items: [
-    { id: 'shape', label: 'Shape', icon: ICONS.box, body: [outlineTabs('Outline'), mmSlider('Width', 30, 90, 56), mmSlider('Corner radius', 0, 10, 3)] },
+    // `reset`: the category's own Reset at its foot, for its settings only.
+    { id: 'shape', label: 'Shape', icon: ICONS.box, body: [outlineTabs('Outline'), mmSlider('Width', 30, 90, 56), mmSlider('Corner radius', 0, 10, 3)], reset: { label: 'Reset shape', onReset: () => toast('Shape reset', { kind: 'ok' }) } },
     { id: 'text', label: 'Text', icon: ICONS.text, body: [textField({ label: 'Name', value: 'Max' }), mmSlider('Letter size', 6, 20, 12)] },
     { id: 'colour', label: 'Colour', icon: ICONS.droplet, body: [paletteRow({ label: 'Body', value: '#2f6fde' }), paletteRow({ label: 'Letters', value: '#f7f7f5' })] },
     { id: 'hole', label: 'Hole', icon: ICONS.target, divider: true, body: [toggleSwitch({ label: 'Hanging hole', checked: true }), mmSlider('Hole size', 3, 8, 5)] },

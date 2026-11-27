@@ -26,13 +26,12 @@
 //   tile      = the crossword filling 0.70 of the window (the geometric mean of the two
 //               sides), or the largest that fits inside it tile by tile — whichever is smaller
 
-import { bboxOf, blankById, blankSilhouette, circleRing, roundedRectRing, type Shapes } from '@vostok/laser';
-import type { CutRing } from '@vostok/export';
+import { bboxOf, blankById, blankSilhouette, type Shapes } from '@vostok/laser';
 import { FONTS } from '@vostok/fonts';
 import { textLayer } from '../engine/text';
 import { TILE_WELD, boardTileLayers, tileLook } from '../engine/tiles';
-import { layoutCrossword, type CrosswordPrefer } from '../engine/crossword';
-import { bandChordWidth, circleBandRing, rimWidthFor, stripBandRing } from '../engine/frame';
+import { crosswordBoard, crosswordFrame, fitCrosswordBoard, layoutCrossword, type CrosswordFrame, type CrosswordFrameShape, type CrosswordPrefer } from '../engine/crossword';
+import { rimWidthFor } from '../engine/frame';
 import { readSymbols } from '../symbols/model';
 import type { DesignLayer, PartInput } from '../engine/types';
 import { keyringFields, keyringFrom } from './keyring';
@@ -51,9 +50,6 @@ const fmt = (n: number) => Number(n.toFixed(1)).toString();
  *  itself rather than only from the ring growth inside `boardTileLayers`. */
 const WELD = TILE_WELD;
 
-/** The square's corner radius as a share of its side. 5 % sits in the 4–12 % band at
- *  every size this design offers, and never reads as a pill. */
-const SQUARE_CORNER = 0.05;
 /** How deep the name band reaches into the window, as a share of the ornament's size. At Ø 100
  *  that is 14 mm of band under a 7 mm rim — 21 % of the height in light wood at the bottom,
  *  which reads as a band rather than a rim. */
@@ -69,12 +65,6 @@ const LETTER_HARD = 3.5;
  *  ornament carrying five names IS a 4–5 mm capital, and the engraved-text band starts at
  *  3 mm. */
 const LETTER_SOFT = 4.0;
-/** How much of the window the crossword fills, as the geometric mean of the two sides — the
- *  measure is symmetric, so the rule is the same whichever way round the interlock came out.
- *  Its real job is a ceiling: a two-name board would otherwise be blown up until it touched the
- *  frame. `FILL_MAX` is the same rule per side, for a board the mean cannot see. */
-const FILL = 0.7;
-const FILL_MAX = 0.85;
 /** Loop hole and the wall round it, as shares of the ornament's size. At Ø 100: a 4 mm hole in a
  *  14 mm tab (§5.3 of the laser reference — the neck is as wide as the tab, so the cross-section
  *  through the hole is the weakest point and nothing is necked down past it). */
@@ -113,91 +103,6 @@ function normaliseNames(rawLines: string[]): { names: string[]; warnings: string
 
 // ---------------------------------------------------------------------------- the frame --
 
-type Shape = 'round' | 'square';
-
-/** The circle's arc ABOVE `y`, closed by the chord — exactly the complement of
- *  `circleBandRing`, and the window a bottom band leaves in a round frame. Wound CCW: up the
- *  right side, over the top, down to the left chord end, and the chord closes it. */
-function circleCapRing(R: number, y: number, n = 96): CutRing {
-  const yy = clamp(y, -R, R);
-  const half = Math.sqrt(Math.max(0, R * R - yy * yy));
-  const start = Math.atan2(yy, half); // the right chord end
-  const end = Math.PI - start; // the left chord end, the long way over the top
-  const ring: CutRing = [];
-  const steps = Math.max(2, Math.round(n));
-  for (let i = 0; i <= steps; i++) {
-    const t = start + ((end - start) * i) / steps;
-    ring.push([R * Math.cos(t), R * Math.sin(t)]);
-  }
-  return ring;
-}
-
-const moveRing = (ring: CutRing, dy: number): CutRing => ring.map(([x, y]) => [x, y + dy] as [number, number]);
-
-interface Frame {
-  /** The silhouette. */
-  outer: CutRing;
-  /** The hole in the frame: the silhouette inset by the rim, less the band. */
-  window: CutRing;
-  /** The band's own region — where the family name and the year are engraved. */
-  band: Shapes;
-  /** How wide the band is at height `y`, mm. */
-  chordAt: (y: number) => number;
-  /** The band's vertical middle and its depth, mm. */
-  bandY: number;
-  bandDepth: number;
-  /** How far a point lies inside the window, mm — negative outside. In closed form, because the
-   *  crossword fit asks it tens of thousands of times a build (see `fitGrid`). */
-  clearance: (x: number, y: number) => number;
-}
-
-/**
- * The frame, in closed form. Both silhouettes are their own true offset — a circle's inset is a
- * concentric circle and a rounded square's is a rounded square with `corner − rim` — so this
- * needs no worker pass, which is what lets the window carry the band's bite out of it.
- */
-function frameOf(shape: Shape, D: number, rim: number, bandDepth: number): Frame {
-  if (shape === 'square') {
-    const C = SQUARE_CORNER * D;
-    const w = D - 2 * rim;
-    const h = D - 2 * rim;
-    const ci = Math.max(0, C - rim);
-    const bd = clamp(bandDepth, 0, 0.5 * h);
-    // The window is a rounded rectangle `w × (h − bd)` centred `bd / 2` up: minus its signed
-    // distance field is how deep a point sits inside it.
-    const hw = w / 2;
-    const hh = (h - bd) / 2;
-    const cr = Math.min(ci, hh);
-    return {
-      outer: roundedRectRing(D, D, C),
-      window: moveRing(roundedRectRing(w, h - bd, Math.min(ci, (h - bd) / 2)), bd / 2),
-      band: bd > 0 ? [[stripBandRing(w, h, 'bottom', bd)]] : [],
-      chordAt: () => w,
-      bandY: -h / 2 + bd / 2,
-      bandDepth: bd,
-      clearance: (x, y) => {
-        const qx = Math.abs(x) - (hw - cr);
-        const qy = Math.abs(y - bd / 2) - (hh - cr);
-        return cr - Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - Math.min(Math.max(qx, qy), 0);
-      },
-    };
-  }
-  const R = D / 2;
-  const Rw = R - rim;
-  const bd = clamp(bandDepth, 0, 0.5 * Rw);
-  const top = -Rw + bd;
-  return {
-    outer: circleRing(0, 0, R, 192),
-    window: bd > 0 ? circleCapRing(Rw, top) : circleRing(0, 0, Rw, 192),
-    band: bd > 0 ? [[circleBandRing(Rw, top, 64)]] : [],
-    chordAt: (y) => bandChordWidth(Rw, y),
-    bandY: -Rw + bd / 2,
-    bandDepth: bd,
-    // The window is the disc less everything under the band's chord: whichever edge is nearer.
-    clearance: (x, y) => Math.min(Rw - Math.hypot(x, y), bd > 0 ? y - top : Infinity),
-  };
-}
-
 // ------------------------------------------------------------------------- the name band --
 
 /** The em size to hand a text layer so the RENDERED cap height comes out at `capMm`, for
@@ -217,7 +122,7 @@ async function capRatio(font: string): Promise<number> {
  * chord at the top line's own height.
  */
 async function bandBlock(
-  f: Frame,
+  f: CrosswordFrame,
   rows: { text: string; rel: number; font?: string }[],
   base: { font: string; symbols: ReturnType<typeof readSymbols> },
   capOf: number,
@@ -258,139 +163,6 @@ async function bandBlock(
 // -------------------------------------------------------------------------- the crossword --
 
 const PREFERS: CrosswordPrefer[] = ['compact', 'wide', 'tall'];
-
-interface GridCell { row: number; col: number; char: string }
-
-/**
- * The crossword's own cells, plus a row under it for every name that could not be welded in.
- *
- * A name that shares no letter with the others has no legal crossing, and a name typed twice is
- * normalised away by the solver before it reaches the grid (§2.7, §5). Both get a blank row of
- * gap and then their own row of tiles under the board — the piece then comes off the bed in two
- * parts, which is honest, rather than the name disappearing with nothing said.
- *
- * Returned in grid units with row 0 and col 0 at the block's own top-left, so the caller can
- * scale the whole thing by a pitch without re-deriving anything.
- */
-function gridWithStrays(layout: ReturnType<typeof layoutCrossword>, names: string[]): {
-  cells: GridCell[]; cols: number; rows: number; strays: { word: string; repeat: boolean }[];
-} {
-  const seen = new Set<string>();
-  const repeats: string[] = [];
-  for (const w of names) { if (seen.has(w)) repeats.push(w); else seen.add(w); }
-  const strays = [
-    ...layout.unplaced.map((word) => ({ word, repeat: false })),
-    ...repeats.map((word) => ({ word, repeat: true })),
-  ];
-  const cells: GridCell[] = layout.cells.map((c) => ({ row: c.row, col: c.col, char: c.char }));
-  strays.forEach((s, i) => {
-    const col0 = Math.round((layout.cols - s.word.length) / 2);
-    const row = layout.rows + 1 + i * 2; // a blank row of gap, then this name's row
-    for (let j = 0; j < s.word.length; j++) cells.push({ row, col: col0 + j, char: s.word[j]! });
-  });
-  if (!cells.length) return { cells, cols: 0, rows: 0, strays };
-  const minCol = Math.min(...cells.map((c) => c.col));
-  const minRow = Math.min(...cells.map((c) => c.row));
-  const norm = cells.map((c) => ({ row: c.row - minRow, col: c.col - minCol, char: c.char }));
-  return {
-    cells: norm,
-    cols: Math.max(...norm.map((c) => c.col)) + 1,
-    rows: Math.max(...norm.map((c) => c.row)) + 1,
-    strays,
-  };
-}
-
-/**
- * How big the tiles are, and where the block sits.
- *
- * Two rules, and the smaller wins:
- *
- * 1. the crossword fills `FILL` of the window — the geometric mean of the two sides, and neither
- *    side past `FILL_MAX` of its own. A ceiling, because a two-name board would otherwise be
- *    blown up until it touched the frame;
- * 2. every TILE sits inside the real window with `margin` of material clear.
- *
- * Rule 2 is per tile and not per bounding box on purpose: a crossword's box corners are empty —
- * that is what a crossword looks like — and holding the box inside a round window costs a third
- * of the tile size for material that was never there. A typical five-name board would not fit
- * its own ornament under a box test.
- */
-function fitGrid(f: Frame, cells: GridCell[], cols: number, rows: number, margin: number): { tile: number; cy: number; skew: number } {
-  if (!cols || !rows || !cells.length) return { tile: 0, cy: 0, skew: Infinity };
-  const wb = bboxOf([[f.window]]);
-  const winW = wb.maxX - wb.minX;
-  const winH = wb.maxY - wb.minY;
-  const sideW = (t: number) => (cols - 1) * (t - WELD) + t;
-  const sideH = (t: number) => (rows - 1) * (t - WELD) + t;
-  // "Fills FILL of the window", measured as the geometric mean of the two sides so the rule is
-  // the same whichever way round the board came out — capping the longest side alone would let a
-  // tall board on a square window run to 84 % of its height while a wide one stopped at 70 %.
-  // Monotone in `t`, so bisection rather than a quadratic.
-  const target = FILL * Math.sqrt(winW * winH);
-  let ceiling = Math.max(winW, winH);
-  {
-    let lo = 0;
-    let hi = ceiling;
-    for (let i = 0; i < 14; i++) {
-      const mid = (lo + hi) / 2;
-      if (Math.sqrt(sideW(mid) * sideH(mid)) <= target) lo = mid;
-      else hi = mid;
-    }
-    // …and neither side alone past FILL_MAX of its own, which only bites the boards the mean
-    // cannot see: a 6 × 9 interlock in a square window came out at 89 % of its height.
-    const side = (win: number, n: number) => (FILL_MAX * win + (n - 1) * WELD) / n;
-    ceiling = Math.min(lo, side(winW, cols), side(winH, rows));
-  }
-
-  // A tile fits when its four CORNERS keep `margin` inside the window. Four points are exact,
-  // not a sample: both windows are convex (a disc cut by a chord, a rounded rectangle), and the
-  // distance to a convex region's edge is concave inside it, so over a square it is smallest at
-  // a corner.
-  //
-  // This used to be `fitBoxInside` per tile — nine points, a polygon walk each, and a ten-step
-  // bisection of its own for every tile that missed, when all this needs is yes or no. Nine
-  // boards × 21 heights × 10 halvings × every tile made it 2–4 SECONDS a build, on every
-  // keystroke, which made the editor lag. Closed-form
-  // corners take the whole fit to a few milliseconds.
-  const fits = (t: number, cy: number): boolean => {
-    const pitch = t - WELD;
-    const h = t / 2;
-    for (const c of cells) {
-      const x = (c.col - (cols - 1) / 2) * pitch;
-      const y = ((rows - 1) / 2 - c.row) * pitch + cy;
-      if (f.clearance(x - h, y - h) < margin || f.clearance(x + h, y - h) < margin
-        || f.clearance(x - h, y + h) < margin || f.clearance(x + h, y + h) < margin) return false;
-    }
-    return true;
-  };
-
-  // The optical centre sits a little above the geometric one, so among the
-  // heights that hold the same tile the one nearest that point wins.
-  const cyOptical = (wb.minY + wb.maxY) / 2 + 0.03 * winH;
-  let tile = 0;
-  let cy = cyOptical;
-  const SCANS = 21;
-  for (let s = 0; s < SCANS; s++) {
-    const at = wb.minY + 0.15 * winH + (s / (SCANS - 1)) * 0.7 * winH;
-    // The largest tile that fits at this height, halved in from the ceiling.
-    let lo = 0;
-    let hi = ceiling;
-    if (fits(hi, at)) lo = hi;
-    else for (let i = 0; i < 9; i++) {
-      const mid = (lo + hi) / 2;
-      if (fits(mid, at)) lo = mid;
-      else hi = mid;
-    }
-    if (lo > tile + 1e-6 || (Math.abs(lo - tile) <= 1e-6 && Math.abs(at - cyOptical) < Math.abs(cy - cyOptical))) {
-      tile = lo;
-      cy = at;
-    }
-  }
-  // How far this board's shape is from the window's own, in log aspect — the tie-break when two
-  // interlocks hold the same tile size.
-  const skew = tile > 0 ? Math.abs(Math.log((sideW(tile) / sideH(tile)) / (winW / winH))) : Infinity;
-  return { tile, cy, skew };
-}
 
 // ----------------------------------------------------------------------------- the form --
 
@@ -511,7 +283,7 @@ export const familyCrossword: TemplateDef = {
     const { names, warnings: wCount } = normaliseNames(lines(v, 'names'));
     const D = clamp(num(v, 'backerSize'), 40, 400);
     const savedShape = str(v, 'backer');
-    const shape: Shape = savedShape === 'square' ? 'square' : 'round';
+    const shape: CrosswordFrameShape = savedShape === 'square' ? 'square' : 'round';
     const font = str(v, 'font');
     const symbols = readSymbols(v);
     const raised = str(v, 'lightOp') !== 'engrave';
@@ -544,7 +316,7 @@ export const familyCrossword: TemplateDef = {
     const yearText = str(v, 'year');
     const wantBand = `${familyName}${yearText}`.trim() !== '';
     const innerShort = D - 2 * rim; // the window before the band bites, on both silhouettes
-    const f = frameOf(shape, D, rim, wantBand ? clamp(BAND_DEPTH * D, 9, 0.45 * innerShort) : 0);
+    const f = crosswordFrame(shape, D, rim, wantBand ? clamp(BAND_DEPTH * D, 9, 0.45 * innerShort) : 0);
     const ratio = await capRatio(font);
 
     const bandFont = str(v, 'bandFont') || font;
@@ -576,8 +348,8 @@ export const familyCrossword: TemplateDef = {
     const board = PREFERS
       .flatMap((prefer) => [3 * seed - 2, 3 * seed - 1, 3 * seed].map((s) => {
         const layout = layoutCrossword(names, { seed: s, prefer, tries: 120 });
-        const cells = gridWithStrays(layout, names);
-        return { ...cells, ...fitGrid(f, cells.cells, cells.cols, cells.rows, margin) };
+        const cells = crosswordBoard(layout, names);
+        return { ...cells, ...fitCrosswordBoard(f, cells.cells, cells.cols, cells.rows, margin, WELD) };
       }))
       // Names interlocked first — a board that leaves ELSIE out has fewer cells and therefore
       // bigger tiles, so ranking on size alone quietly prefers dropping a name. Then the biggest

@@ -1,5 +1,6 @@
 import { el } from '../dom';
-import { svgEl } from '../icons';
+import { ICONS, svgEl } from '../icons';
+import { button } from './button';
 import { section } from './section';
 import { toolRail } from './editor-shell';
 
@@ -33,6 +34,12 @@ export interface SettingsRailItem {
   /** A hairline above this category's button: the start of a group set apart from the ones
    *  before it. It goes when either side of it has nothing showing. */
   divider?: boolean;
+  /**
+   * A Reset at the foot of this category that puts back only its own settings, so resetting one
+   * thing never costs the whole design. `label` says what it resets ("Reset lettering"). It is
+   * not a row: a category whose rows are all hidden still leaves the rail. Default: none.
+   */
+  reset?: { label: string; onReset(): void };
 }
 
 export interface SettingsRailOptions {
@@ -96,6 +103,11 @@ export function settingsRail(opts: SettingsRailOptions): SettingsRailHandle {
     panel.classList.add('vl-settings-rail__panel');
     panel.id = `vl-settings-${id}-${i}`;
     panel.hidden = true;
+    // After the body, not in it: `shown()` counts the body's rows, and a Reset is not one.
+    if (item.reset) {
+      const { label, onReset } = item.reset;
+      panel.append(el('div', { className: 'vl-settings-rail__reset' }, [button({ label, icon: ICONS.rotateLeft, emphasis: 'ghost', onClick: () => onReset() })]));
+    }
     panels.append(panel);
     return { item, panel, body: panel.querySelector('.vl-section__body') as HTMLElement };
   });

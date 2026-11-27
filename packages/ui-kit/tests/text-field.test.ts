@@ -3,7 +3,7 @@
 
     pnpm --filter @vostok/ui-kit test
 */
-import { textField } from '../src/components/elements';
+import { textareaField, textField } from '../src/components/elements';
 import { syncControls } from '../src/components/controls';
 
 interface FakeNode {
@@ -61,5 +61,27 @@ field.setValue('Echo');
 check('after the load, the typist guard holds again', input.value === 'typing again');
 
 doc.activeElement = null;
+
+// One field that means something else in another mode of an app: its words change, its value
+// stays.
+type Kid = { tag: string; textContent: string; kids: unknown[]; attrs: Record<string, string> };
+const named = textField({ label: 'Line 1', value: 'Grandad' });
+const namedLabel = (named as unknown as Kid).kids[0] as Kid;
+named.setLabel('Centre name');
+check('setLabel says the new words above the field', namedLabel.textContent === 'Centre name');
+check('and leaves the value alone', named.getValue() === 'Grandad');
+const bare = textField({ placeholder: 'Name' });
+bare.setLabel('Family name');
+check('a field with no label takes it as its accessible name', (bare.field as unknown as Kid).attrs['aria-label'] === 'Family name');
+
+// A multi-line field is a ValueRow too: it sits in a controls map, and a load shows in it.
+const words = textareaField({ label: 'Words', value: 'Hello' });
+const area = words.field as unknown as FakeNode & { disabled: boolean };
+const loaded = { words: 'Merry\nChristmas' };
+check('textarea: syncControls shows a loaded value, line breaks and all', syncControls(loaded, { words }).length === 0 && area.value === 'Merry\nChristmas');
+check('textarea: getValue reads what it holds', (area.value = 'Hello\nworld', words.getValue() === 'Hello\nworld'));
+words.setDisabled(true);
+check('textarea: setDisabled stops it taking input', area.disabled === true && (words as unknown as Kid).attrs['aria-disabled'] === 'true');
+
 console.log(`\ntext field: ${pass} passed, ${fails.length} failed`);
 if (fails.length) process.exit(1);

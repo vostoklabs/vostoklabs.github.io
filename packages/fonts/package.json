@@ -9,6 +9,7 @@
     "./textLayout": "./src/textLayout.ts",
     "./metrics": "./src/metrics.ts",
     "./icons": "./src/icons.ts",
+    "./symbol-groups": "./src/symbolGroups.ts",
     "./registry": "./src/registry.ts",
     "./weights": "./src/weights.ts",
     "./icon-font": "./src/iconFont.ts",

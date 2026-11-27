@@ -269,6 +269,30 @@ option('settingsRail fitHeight', 'vl-settings-rail--fit', (on) => settingsRail({
   rail.setLabel('text', 'Text');
   check('settingsRail setLabel: without a title, the heading is the label', panel.querySelector('.vl-label')?.textContent === 'Text' && b.getAttribute('title') === 'Text');
 }
+{
+  // reset: a category's own Reset at its foot; none without the option; never counted as a row.
+  check('settingsRail reset: none without the option', !mini(settingsRail({ items: RAIL() })).querySelector('.vl-settings-rail__reset'));
+  let resets = 0;
+  const hideMe = el('p', { text: 'c' });
+  const rail = settingsRail({
+    items: [
+      { id: 'shape', label: 'Shape', icon: ICONS.box, body: [el('p', { text: 'a' })], reset: { label: 'Reset shape', onReset: () => resets++ } },
+      { id: 'text', label: 'Text', icon: ICONS.text, body: [hideMe], reset: { label: 'Reset text', onReset: () => resets++ } },
+    ],
+  });
+  const shapePanel = mini(rail.panel('shape'));
+  const foot = shapePanel.querySelector('.vl-settings-rail__reset');
+  const btn = foot?.querySelector('button');
+  check('settingsRail reset: a kit button saying what it resets, after the rows',
+    !!btn && btn.textContent?.trim() === 'Reset shape' && btn.classList.contains('vl-btn--ghost')
+      && !shapePanel.querySelector('.vl-section__body .vl-settings-rail__reset')
+      && (shapePanel.children[shapePanel.children.length - 1] as unknown) === (foot as unknown));
+  btn?.click();
+  check('settingsRail reset: a press calls only its own category', resets === 1);
+  hideMe.hidden = true;
+  rail.refresh();
+  check('settingsRail reset: a category with every row hidden still leaves the rail', mini(rail).querySelector('[data-tool="text"]')?.hidden === true);
+}
 
 const VIEWS = [
   { value: 'design', label: '2D Design' },

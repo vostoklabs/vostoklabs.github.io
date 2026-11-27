@@ -45,12 +45,23 @@
   /* The one spinner period. */
   --dur-spin: 1s;
 
+  /* A wait too short to remark on: a busy mark asked to wait this long (`busyChip({ delay:
+     'wait' })`) shows only for work that outlasts it, so a quick rebuild never flickers one. */
+  --dur-wait: 400ms;
+
   /* An attention sweep: slow, and slow on purpose. This is the tier for a thing that draws the
      eye on its own rather than answering a gesture, so it is an order of magnitude longer than
-     a hover and it is the only tier that repeats. One user of it today, the `cta` button's
-     sheen. Reduced motion removes it entirely rather than shortening it: an idle animation has
-     no feedback role to preserve, so there is nothing left to keep. */
+     a hover and it repeats, as only the ambient tier below also does. One user of it today, the
+     `cta` button's sheen. Reduced motion removes it entirely rather than shortening it: an idle
+     animation has no feedback role to preserve, so there is nothing left to keep. */
   --dur-attention: 6000ms;
+
+  /* Ambient motion: the slowest tier, for something that moves on its own behind the content and
+     must never pull the eye from it. One user of it today, the 3D viewer's snow: the time a flake
+     takes to fall across the stage. It repeats, and like the attention tier it is removed
+     entirely under reduced motion rather than shortened: its user reads `effectiveMotion()` and
+     stops. Read from JS, in milliseconds. */
+  --dur-ambient: 12000ms;
 
   /* ---------------------------------------------------------------------- easings */
 

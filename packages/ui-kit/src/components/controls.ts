@@ -631,7 +631,7 @@ export interface StepperRowOptions {
  * the call site, and nothing downstream (a sync pass, Load-project) can tell the
  * difference.
  */
-export function stepperRow(opts: StepperRowOptions): TaggedRow<number> & { setBounds(min: number, max: number): void } {
+export function stepperRow(opts: StepperRowOptions): TaggedRow<number> & { setBounds(min: number, max: number, label?: string): void } {
   const step = opts.step ?? 1;
   const fmt = opts.format ?? ((v: number) => (opts.unit ? `${v} ${opts.unit}` : String(v)));
   let lo = opts.min;
@@ -704,7 +704,7 @@ export function stepperRow(opts: StepperRowOptions): TaggedRow<number> & { setBo
   const row = el('div', { className: 'vl-slider-row' }, [
     head,
     el('div', { className: 'vl-stepper-bar' }, [minus, valFit, plus]),
-  ]) as unknown as TaggedRow<number> & { setBounds(min: number, max: number): void };
+  ]) as unknown as TaggedRow<number> & { setBounds(min: number, max: number, label?: string): void };
   // The head holds only the caption here (the box is in the bar below), so the tag ends it.
   row.setTag = tagSetter((slot) => head.append(slot));
 
@@ -716,10 +716,19 @@ export function stepperRow(opts: StepperRowOptions): TaggedRow<number> & { setBo
     minus.disabled = rowDisabled || current <= lo + 1e-9;
     plus.disabled = rowDisabled || current >= hi - 1e-9;
   };
-  /** New ends, for a range only known later. The value is pulled inside them, silently. */
-  row.setBounds = (min, max) => {
+  /** New ends, for a range only known later. The value is pulled inside them, silently. A
+   *  `label` renames the row as `sliderRow`'s does: its caption and its buttons' names, for one
+   *  row that serves several mutually-exclusive settings. */
+  row.setBounds = (min, max, label) => {
     lo = min;
     hi = Math.max(min, max);
+    if (label !== undefined && label !== cap.text.textContent) {
+      cap.text.textContent = label;
+      if (!opts.arrows) {
+        minus.setAttribute('aria-label', `Decrease ${label}`);
+        plus.setAttribute('aria-label', `Increase ${label}`);
+      }
+    }
     current = snap(current);
     showValue(fmt(current));
     paintBounds();

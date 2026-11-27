@@ -1,0 +1,66 @@
+/* App-specific styles only.
+
+   Everything structural already comes from @vostok/ui-kit/styles.css:
+     tokens.css       colours, spacing, radii, fonts   (var(--accent), …)
+     base.css         .vl-section .vl-label .vl-hint .vl-btn .vl-row
+     components.css   sliders, toggles, colour rows, dialogs, toasts, footer, topbar
+     font-picker.css  the font cards and the font library
+     patterns.css     stage overlays, status line, preview bar
+     editor-shell.css the settings rail
+     app-shell.css    the three-column layout and its panels
+   plus @vostok/plates/plates.css for the build-plate picker, and @vostok/fonts/fonts.css
+   for the font cards' previews.
+
+   If you find yourself restyling one of those, fix it in the ui-kit instead —
+   that is what keeps every generator looking like the same product. */
+
+/* The page frame — background, text colour, fonts, margin — comes from the kit's
+   root.css. A generator only adds this: it fills the viewport, so the page itself
+   never scrolls (the panels do). */
+body {
+  overflow: hidden;
+}
+
+/* The viewer mounts its canvas here; it fills the stage behind the overlays. */
+.os-stage-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.os-stage-canvas canvas {
+  display: block;
+}
+
+/* Over the bauble's words, a text or a symbol, and while one is dragged (bauble-drag.ts). The viewer
+   writes a pointer cursor on its canvas over any part, hence the weight. */
+.os-stage-canvas.is-over-item canvas {
+  cursor: grab !important;
+}
+
+.os-stage-canvas.is-dragging,
+.os-stage-canvas.is-dragging canvas {
+  cursor: grabbing !important;
+}
+
+/* An added text's field with its remove button beside it. */
+.os-line {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.os-line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The added texts' fields (texts-ui.ts): their rows sit in the Text section's own column, with
+   its gaps. `display: contents` outranks the UA stylesheet's [hidden] rule, so it is restated. */
+.os-texts {
+  display: contents;
+}
+
+.os-texts[hidden] {
+  display: none;
+}

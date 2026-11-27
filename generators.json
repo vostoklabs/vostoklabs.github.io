@@ -958,6 +958,77 @@
       ]
     },
     {
+      "id": "ornament-studio",
+      "name": "Ornament Studio",
+      "route": "app",
+      "status": "live",
+      "appUrl": "/ornament-studio/",
+      "blurb": "Christmas baubles and ornaments with your names on them. Pick a shape and a pattern, type a name, and the hanger screws into the neck. Flat ornaments, a family tree and a family ring too.",
+      "topics": [
+        "desk-home"
+      ],
+      "process": "3d-print",
+      "intro": "Ornament Studio makes Christmas ornaments with your names on them, printed on a Bambu Lab printer. Pick a bauble, type a name and download a 3MF.\n\nBaubles come in eleven shapes, from a classic ball to a drop, a tree, an icicle and a jingle bell, with deep relief patterns: twist, ridges, knit, diamonds, honeycomb and more, or draw your own rib. Your words wrap round the bauble in the font you like, with Christmas symbols or your own logo beside them, and you drag them where you want them. The hanger screws into the neck and prints on its own, or pick a built-in loop or a hole for a ribbon.\n\nThere are flat ornaments too: 27 outlines, from a star and a snow crystal to a stocking, a gingerbread man and a penguin, with your words raised on them. For the whole family, a family tree of names or a family ring with the names round its rim.\n\nPrint it with an AMS, in one colour, or with the letters on a plate of their own, glued into their slots afterwards, so no AMS is needed. An estimate of grams and time sits beside Download. Not sure where to start? Press Surprise me. Save your design and open it again next year.\n\nBaubles print upright with no supports.",
+      "features": [
+        [
+          "Eleven bauble shapes",
+          "Classic, drop, egg, onion, spindle, bell, open bell, jingle bell, snowman, tree and icicle, or draw your own curve."
+        ],
+        [
+          "Deep patterns",
+          "Twist, ridges, knit, diamonds, honeycomb and more, cut deep into the wall, or draw your own rib."
+        ],
+        [
+          "Your words, your way",
+          "Wrapped round the bauble in the font you like and dragged where you want them, with Christmas symbols or your own logo."
+        ],
+        [
+          "A hanger that screws in",
+          "It prints on its own plate and screws into the neck. Or a loop that grows out of the top, or a hole for a ribbon."
+        ],
+        [
+          "Flat and family ornaments",
+          "27 flat outlines with your words raised on them, a family tree of names and a family ring."
+        ],
+        [
+          "With or without an AMS",
+          "Each colour its own part, all in one colour, or the letters printed apart and glued into their slots."
+        ]
+      ],
+      "media": [
+        {
+          "type": "image",
+          "src": "/media/ornament-studio/emma-diamonds-drop.jpg",
+          "alt": "A white Diamonds drop with Emma in red script and a red snowflake"
+        },
+        {
+          "type": "image",
+          "src": "/media/ornament-studio/knit-diamonds-twist.jpg",
+          "alt": "Knit, Diamonds and Twist baubles, close up"
+        },
+        {
+          "type": "image",
+          "src": "/media/ornament-studio/bauble-and-screw-in-hanger.jpg",
+          "alt": "A bauble standing as it prints, its screw-in hanger beside it"
+        },
+        {
+          "type": "image",
+          "src": "/media/ornament-studio/app-1.jpg",
+          "alt": "The first screen: a red Twist bauble with John, and the designs to start from"
+        },
+        {
+          "type": "image",
+          "src": "/media/ornament-studio/app-2.jpg",
+          "alt": "A family tree of names under a gold star, with the year at its foot"
+        },
+        {
+          "type": "image",
+          "src": "/media/ornament-studio/app-3.jpg",
+          "alt": "A flat Snow crystal ornament with Alex"
+        }
+      ]
+    },
+    {
       "id": "large-box",
       "name": "Large Customizable Box",
       "route": "mw",

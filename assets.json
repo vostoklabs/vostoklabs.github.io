@@ -5683,6 +5683,26 @@
       "writtenBy": "scripts/assets.mjs"
     },
     {
+      "id": "symbols/vostok-symbols",
+      "kind": "symbols",
+      "files": {
+        "packages/symbols/data/vostok-symbols.json": "b154a5603aa483cc9c563dff41f6297a18de6412e4cfee8903c7b60bf27d1348",
+        "packages/symbols/data/vostok-symbols.outlines.json": "bb8b9b78f6e8d4283dd067ed8fd5f6d6b00d1fc8f0e5881543fc42c573bcce60"
+      },
+      "licence": "CC0-1.0",
+      "copyright": "Vostok Labs",
+      "shipsAs": "original",
+      "source": {
+        "url": "packages/symbols/scripts/vostok-art.mjs",
+        "commit": null
+      },
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+      "notice": [
+        "packages/symbols/data/vostok-symbols.LICENSE.txt"
+      ],
+      "writtenBy": "scripts/assets.mjs"
+    },
+    {
       "id": "typeface/droid-sans-bold",
       "kind": "typeface",
       "files": {
@@ -5976,7 +5996,7 @@
       "id": "ui-icons/kit",
       "kind": "ui-icons",
       "files": {
-        "packages/ui-kit/src/icons.ts": "1d5c619b269825c69fe80cebb7bb8483b2dfa47eb65becd2276bc12c0ba6ff42"
+        "packages/ui-kit/src/icons.ts": "0196ab336dba4b5e7837009239f71713197b517e238330681094445e7b2214dc"
       },
       "licence": "ISC AND MIT",
       "copyright": "Lucide Contributors; Cole Bemis (Feather); GitHub, Inc. (the GitHub mark, from Octicons)",

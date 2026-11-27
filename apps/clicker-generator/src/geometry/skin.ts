@@ -7,7 +7,7 @@
 // to be rounder than the push, or the surface folds over itself. The letter blocks round their own
 // outline before it gets here; `texturedWall` takes any outline and closes it until it is round
 // enough, or says it cannot.
-import { csOf, extrude, ringsOf } from '@vostok/manifold';
+import { csOf, extrude, ringsOf, solidFromMesh } from '@vostok/manifold';
 import { signedArea } from '@vostok/shapes';
 import { ShapeUtils, Vector2 } from 'three';
 import type { BlockTexture, Ring } from '../types';
@@ -335,26 +335,17 @@ export function skinMesh(ring: Ring, o: SkinOptions): { vert: Float32Array; tri:
  * `skinMesh` as a solid the caller owns and must `delete()`, or a throw saying why the wall did
  * not close.
  *
- * Made through manifold's own constructor rather than `Manifold.ofMesh`. The glue's `ofMesh`
- * throws on a mesh that is not manifold WITHOUT freeing the solid it has just made, and the
- * heap never gives memory back — a whole wall's worth every time, and `texturedWall` below meets
- * a wall that does not close as a normal step on its way up the closing ladder. The embind class
- * under the glue's wrapper is the constructor of the wrapper's prototype's prototype, the same
- * route `csOf` takes; if a later manifold moves it, this falls back to the glue: leaking on a
- * failure, never wrong.
+ * Through the shelf's `solidFromMesh`, which frees the half-made solid the glue's `ofMesh` leaves behind
+ * on a mesh that does not close: `texturedWall` below meets a wall that does not close as a
+ * normal step on its way up the closing ladder.
  */
 export function skinShell(wasm: Wasm, ring: Ring, o: SkinOptions): Solid {
   const m = skinMesh(ring, o);
-  const mesh = new wasm.Mesh({ numProp: 3, vertProperties: m.vert, triVerts: m.tri });
-  const proto = Object.getPrototypeOf(wasm.Manifold.prototype);
-  if (typeof proto?._GetMeshJS !== 'function') return wasm.Manifold.ofMesh(mesh);
-  const shell = new proto.constructor(mesh);
-  const status = typeof shell.status === 'function' ? shell.status() : 'NoError';
-  if (status !== 'NoError') {
-    shell.delete();
-    throw new Error(`Body wall did not close (${status}).`);
+  try {
+    return solidFromMesh(wasm, { numProp: 3, vertProperties: m.vert, triVerts: m.tri });
+  } catch (e) {
+    throw new Error(`Body wall did not close (${(e as { code?: string }).code ?? e}).`);
   }
-  return shell;
 }
 
 /*

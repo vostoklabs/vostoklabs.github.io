@@ -325,6 +325,150 @@ for (const [name, [parts, meta]] of Object.entries(CASES)) {
   check('three plates: plate 2 is beside plate 1', near(landsAt(bytes, '6', [three[1]!]), [216 + 90, 90]));
 }
 
+/* ------------------------------------------------------------------ plate names */
+
+// The option sets GOLDEN does not pin, written by the writer as it was before plate names existed:
+// pauses, three plates on the profile's own bed, and plates 1 and 3 (2 left empty) with groups, a
+// forced slot, a process, pauses, a cover and a plate size all at once. With GOLDEN, these are the
+// files that a name must leave as they were.
+const THREE_PLATES = TWO_GROUPS.map((p, i) => ({ ...p, group: `g${i}`, plate: i + 1 }));
+const UNNAMED_CASES: Record<string, [ExportPart[], ExportMeta]> = {
+  pauses: [ONE_GROUP, { ...META, pauseAt: [0.6, 1.2] }],
+  'three plates, profile bed': [THREE_PLATES, META],
+  'plates 1 and 3, everything': [
+    TWO_GROUPS.map((p) => (p.group === 'base' ? { ...p, plate: 3 } : p)),
+    { ...META, plateSize: [256, 256], process: { layer_height: '0.16' }, pauseAt: [1], cover: COVER, coverSmall: COVER_SMALL },
+  ],
+};
+const UNNAMED: Record<string, Record<string, string>> = {
+  pauses: {
+    '[Content_Types].xml': 'a1ed066344e85390',
+    '_rels/.rels': '465f67e7a55f044d',
+    '3D/3dmodel.model': '9515befff96b3351',
+    'Metadata/model_settings.config': '5b4bbbe9fe11f12d',
+    'Metadata/project_settings.config': '8bc45ad392059413',
+    'Metadata/custom_gcode_per_layer.xml': '152279c2bf4ce200',
+    'Metadata/vostok_labs.txt': 'a3cc714246fb7238',
+  },
+  'three plates, profile bed': {
+    '[Content_Types].xml': 'a1ed066344e85390',
+    '_rels/.rels': '465f67e7a55f044d',
+    '3D/3dmodel.model': 'd9fd6bfbb6f2ecee',
+    'Metadata/model_settings.config': '39366ee172a90764',
+    'Metadata/project_settings.config': 'e599fe61f0a327ba',
+    'Metadata/vostok_labs.txt': 'a3cc714246fb7238',
+  },
+  'plates 1 and 3, everything': {
+    '[Content_Types].xml': '0f6f00c642b1b578',
+    '_rels/.rels': '115a1c1124d2978f',
+    '3D/3dmodel.model': 'c28364c4ca6e0748',
+    'Metadata/model_settings.config': '73bc483e35594556',
+    'Metadata/project_settings.config': '64f69a5717d60664',
+    'Metadata/custom_gcode_per_layer.xml': 'da8a04268144c7c2',
+    'Metadata/vostok_labs.txt': 'a3cc714246fb7238',
+    'Metadata/plate_1.png': '7716abaa1eaf3e10',
+    'Metadata/plate_1_small.png': '2e8e9bd9bb9b39c0',
+  },
+};
+
+const unnamedActual: Record<string, Record<string, string>> = {};
+for (const [name, [parts, meta]] of Object.entries(UNNAMED_CASES)) {
+  unnamedActual[name] = entriesOf(buildThreeMF(parts, meta));
+  check(`plateNames: ${name}, without names, is the file it was`, same(unnamedActual[name]!, UNNAMED[name]));
+}
+
+// No names, or none for a plate the file has, writes the file as it was, for every case. A file of
+// one plate has no plate block, so a name for it changes nothing either.
+{
+  const all = { ...CASES, ...UNNAMED_CASES };
+  const pinned = { ...GOLDEN, ...UNNAMED };
+  for (const [name, [parts, meta]] of Object.entries(all)) {
+    const plates = Math.max(1, ...parts.map((p) => p.plate ?? 1));
+    // A name only past the last plate; every plate the file has is a hole or undefined.
+    const noneThatApply: string[] = [];
+    noneThatApply[1] = undefined as unknown as string;
+    noneThatApply[plates] = 'No such plate';
+    const variants: [string, ExportMeta][] = [
+      ['undefined', { ...meta, plateNames: undefined }],
+      ['[]', { ...meta, plateNames: [] }],
+      ['a name only past the last plate', { ...meta, plateNames: noneThatApply }],
+    ];
+    if (plates === 1) variants.push(['a name for the one plate', { ...meta, plateNames: ['Plate & <one>'] }]);
+    for (const [what, m] of variants) check(`plateNames: ${what} writes the same entries, ${name}`, same(entriesOf(buildThreeMF(parts, m)), pinned[name]));
+  }
+}
+
+// Named: each name, escaped, on its own plate, and nothing else in the file moves.
+{
+  /** Each plate block's name and object ids, in order. */
+  const namedPlates = (bytes: Uint8Array) =>
+    textOf(bytes, 'Metadata/model_settings.config')
+      .split('<plate>')
+      .slice(1)
+      .map((b) => ({
+        id: b.match(/<metadata key="plater_id" value="(\d+)"\/>/)?.[1],
+        name: b.match(/<metadata key="plater_name" value="([^"]*)"\/>/)?.[1],
+        objects: [...b.matchAll(/<metadata key="object_id" value="(\d+)"\/>/g)].map((m) => m[1]!).join(),
+      }));
+  const meta: ExportMeta = { ...META, plateSize: [180, 180] };
+  const plain = buildThreeMF(THREE_PLATES, meta);
+  const names: string[] = ['Body'];
+  names[2] = 'Cap & <"lid">';
+  const named = buildThreeMF(THREE_PLATES, { ...meta, plateNames: names });
+  check(
+    'plateNames: each name on its own plate, a plate without one left empty',
+    JSON.stringify(namedPlates(named)) ===
+      JSON.stringify([
+        { id: '1', name: 'Body', objects: '5' },
+        { id: '2', name: '', objects: '6' },
+        { id: '3', name: 'Cap &amp; &lt;&quot;lid&quot;&gt;', objects: '7' },
+      ]),
+  );
+  check('plateNames: the plates are otherwise as they were', JSON.stringify(namedPlates(plain).map((p) => ({ ...p, name: '' }))) === JSON.stringify(namedPlates(named).map((p) => ({ ...p, name: '' }))));
+  const before = entriesOf(plain);
+  const after = entriesOf(named);
+  check(
+    'plateNames: only model_settings.config changes',
+    JSON.stringify(Object.keys(before)) === JSON.stringify(Object.keys(after)) &&
+      Object.keys(before).every((e) => (e === 'Metadata/model_settings.config') === (before[e] !== after[e])),
+  );
+  check(
+    'plateNames: the names change nothing but the name',
+    textOf(named, 'Metadata/model_settings.config').replace(/plater_name" value="[^"]*"/g, 'plater_name" value=""') === textOf(plain, 'Metadata/model_settings.config'),
+  );
+}
+
+/* ------------------------------------------------------------------ an object's own settings */
+
+// Left out or empty, every pinned file is as it was; given, the object's block carries them (its
+// group's first part's), escaped, and nothing else in the file moves.
+{
+  const all = { ...CASES, ...UNNAMED_CASES };
+  const pinned = { ...GOLDEN, ...UNNAMED };
+  for (const [name, [parts, meta]] of Object.entries(all))
+    check(`settings: empty writes the same entries, ${name}`, same(entriesOf(buildThreeMF(parts.map((p) => ({ ...p, settings: {} })), meta)), pinned[name]));
+  const meta: ExportMeta = { ...META, plateSize: [180, 180] };
+  const plain = buildThreeMF(THREE_PLATES, meta);
+  const own = buildThreeMF(THREE_PLATES.map((p, i) => (i === 1 ? { ...p, settings: { brim_type: 'no_brim', 'a&b': '<1>' } } : p)), meta);
+  const cfg = textOf(own, 'Metadata/model_settings.config');
+  const objects = cfg.split('<object ').slice(1);
+  check(
+    'settings: written in its own object only, escaped',
+    objects.length === 3 &&
+      !objects[0]!.includes('brim_type') &&
+      objects[1]!.includes('<metadata key="extruder" value="1"/><metadata key="brim_type" value="no_brim"/><metadata key="a&amp;b" value="&lt;1&gt;"/><part ') &&
+      !objects[2]!.includes('brim_type'),
+  );
+  const before = entriesOf(plain);
+  const after = entriesOf(own);
+  check(
+    'settings: only model_settings.config changes',
+    JSON.stringify(Object.keys(before)) === JSON.stringify(Object.keys(after)) &&
+      Object.keys(before).every((e) => (e === 'Metadata/model_settings.config') === (before[e] !== after[e])),
+  );
+  check('settings: the settings change nothing else', cfg.replace(/<metadata key="brim_type" value="no_brim"\/><metadata key="a&amp;b" value="&lt;1&gt;"\/>/, '') === textOf(plain, 'Metadata/model_settings.config'));
+}
+
 /* ------------------------------------------------------------------ print pauses */
 
 const PAUSE_FILE = 'Metadata/custom_gcode_per_layer.xml';
@@ -471,5 +615,6 @@ console.log(`\nthree-mf: ${pass} passed, ${fails.length} failed`);
 if (fails.length) {
   console.log('\nThe writer now produces (paste over GOLDEN only if the change is deliberate):\n');
   console.log(`const GOLDEN: Record<string, Record<string, string>> = ${JSON.stringify(actual, null, 2)};`);
+  console.log(`const UNNAMED: Record<string, Record<string, string>> = ${JSON.stringify(unnamedActual, null, 2)};`);
   process.exit(1);
 }

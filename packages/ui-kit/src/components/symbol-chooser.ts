@@ -1,5 +1,6 @@
 import {
   SYMBOL_CATEGORIES,
+  SYMBOL_COLLECTIONS,
   SYMBOL_SETS,
   listSymbols,
   outlinePath,
@@ -22,8 +23,9 @@ export { keepMyIcon, readMyIcons, type MyIcon } from './my-icons';
 
 /*
   THE symbol picker: the symbol library window over every set the shelf has (Material Symbols,
-  Tabler Icons, Fluent Emoji), with its categories and its one search, handing back the symbol
-  as closed shapes ready to cut, engrave or extrude.
+  Tabler Icons, Fluent Emoji and our own drawings), with its categories and its one search,
+  handing back the symbol as closed shapes ready to cut, engrave or extrude. `featured` opens it
+  on a collection (Christmas) listed ahead of the categories.
 
   An app needs nothing else: no list of its own, no tracer, no font. The tile a customer clicks
   is drawn from the same shapes `onPick` receives, so what they pick is what they export. Shapes
@@ -52,8 +54,13 @@ export interface SymbolChooserOptions extends SymbolFilter {
   anchor?: HTMLElement;
   /** Default 'Symbols & icons'. */
   title?: string;
-  /** Default 'popular'. */
+  /** Default 'popular', or the `featured` collection when there is one. */
   initialCategory?: string;
+  /** A collection of the library (`SYMBOL_COLLECTIONS`, e.g. 'christmas') listed first, ahead of
+   *  every category, and opened on: a design with a theme starts on its symbols, and the rest of
+   *  the library is still one click or one search away. Default none. An id that is no
+   *  collection is ignored. */
+  featured?: string;
   /** An "Import your own SVG" button beside the search; the app traces the file and does with it
    *  what it does. With `myIcons`, the icon `onFile` resolves to (the traced file: its `label` and
    *  `shapes`, and an `id` if the app names it) is kept under My icons. Its shapes are in the
@@ -88,10 +95,11 @@ export async function symbolDrawing(symbol: string | Shapes): Promise<SVGSVGElem
 /** Open the symbol picker. */
 export function openSymbolChooser(opts: SymbolChooserOptions): SymbolLibraryHandle {
   const filter: SymbolFilter = { sets: opts.sets, solidOnly: opts.solidOnly };
+  const featured = SYMBOL_COLLECTIONS.find((c) => c.id === opts.featured);
   const library: SymbolLibraryOptions = {
     title: opts.title ?? 'Symbols & icons',
     categories: [...SYMBOL_CATEGORIES],
-    initialCategory: opts.initialCategory ?? 'popular',
+    initialCategory: opts.initialCategory ?? featured?.id ?? 'popular',
     list: (category) => listSymbols(category, filter).map(entryOf),
     search: (query) => searchSymbols(query, filter).map(entryOf),
     renderTile: (entry) => symbolDrawing(entry.id),
@@ -102,5 +110,7 @@ export function openSymbolChooser(opts: SymbolChooserOptions): SymbolLibraryHand
     anchor: opts.anchor,
     upload: opts.upload,
   };
-  return openSymbolLibrary(chooserWithMyIcons(library, opts.myIcons, (shapes) => drawn(outlinePath(shapes)), opts.onPick));
+  const woven = chooserWithMyIcons(library, opts.myIcons, (shapes) => drawn(outlinePath(shapes)), opts.onPick);
+  // The featured collection goes ahead of Popular, so My icons stays where it always is, after it.
+  return openSymbolLibrary(featured ? { ...woven, categories: [{ id: featured.id, label: featured.label }, ...woven.categories] } : woven);
 }

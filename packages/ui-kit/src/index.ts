@@ -254,6 +254,18 @@ export {
   type CropRect,
   type CropGrip,
 } from './components/crop-box';
+// One repeat of a repeating cross-section, or a turned shape's half outline, shaped by dragging
+// its points; the curve it draws.
+export {
+  profileEditor,
+  profileDepthAt,
+  type ProfileEditorOptions,
+  type ProfileEditorHandle,
+  type ProfileInput,
+  type ProfileOutlineOptions,
+  type ProfilePoint,
+  type ProfileValue,
+} from './components/profile-editor';
 export { ICONS, svgEl, svgPathEl } from './icons';
 export { el, svgNode } from './dom';
 export { themeColorHex, themeColor } from './tokens';

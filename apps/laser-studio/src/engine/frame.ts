@@ -12,7 +12,6 @@ import { buildBlank, type BlankDef, type BlankParams } from '@vostok/laser/blank
 import { offsetShapes, subtractShapes, unionShapes } from '@vostok/laser/csg2d';
 import { edgePoint } from '@vostok/laser/keyring';
 import type { Pt, Shapes } from '@vostok/shapes';
-import type { CutRing } from '@vostok/export';
 
 /** What `buildRim` found: the ring, and whether the rim swallowed the shape and fell back to
  *  the solid silhouette — the one thing the worker has to warn about. */
@@ -63,38 +62,9 @@ export function rimWidthFor(diameter: number): number {
   return Math.min(14, Math.max(5, 0.07 * diameter));
 }
 
-/** Chord width of a circle radius `R` at height `y` from its centre — the standard segment
- *  identity (sagitta h = R − |y|, chord = 2·√(h·(2R−h)) = 2·√(R² − y²)). How much room a name
- *  has across a band. */
-export function bandChordWidth(R: number, y: number): number {
-  return 2 * Math.sqrt(Math.max(0, R * R - y * y));
-}
-
-/** The circle's arc below `y = bandY`, closed by the chord: a true circular segment, wound CCW
- *  (left chord end → round the bottom → right chord end → the chord closes it). */
-export function circleBandRing(R: number, bandY: number, n = 48): CutRing {
-  const r = Math.max(0, R);
-  const y = Math.max(-r, Math.min(r, bandY));
-  const half = Math.sqrt(Math.max(0, r * r - y * y));
-  const end = Math.atan2(y, half); // the right chord end
-  const start = -Math.PI - end; // the left chord end, reached the long way round the bottom
-  const ring: CutRing = [];
-  const steps = Math.max(2, Math.round(n));
-  for (let i = 0; i <= steps; i++) {
-    const t = start + ((end - start) * i) / steps;
-    ring.push([r * Math.cos(t), r * Math.sin(t)]);
-  }
-  return ring;
-}
-
-/** The same half-plane clip on a rectangle: a strip `depth` mm deep, flush with one edge of a
- *  `w × h` box centred on the origin. Wound CCW. */
-export function stripBandRing(w: number, h: number, side: 'top' | 'bottom', depth: number): CutRing {
-  const d = Math.max(0, Math.min(h, depth));
-  const lo = side === 'top' ? h / 2 - d : -h / 2;
-  const hi = side === 'top' ? h / 2 : -h / 2 + d;
-  return [[-w / 2, lo], [w / 2, lo], [w / 2, hi], [-w / 2, hi]];
-}
+/** The band a name sits in — a circle's segment below a chord, a strip along a rectangle's edge,
+ *  and the chord's width at a height — is the shelf's ("Frame bands"). */
+export { bandChordWidth, circleBandRing, stripBandRing } from '@vostok/shapes';
 
 /** Where a frame's loop rests: the blank's own hole point when it names one (a tree's apex, a
  *  house's roof peak), else the top-centre point of its real outline — the ear, not the bbox. */

@@ -15,7 +15,13 @@
     "./ops": "./src/ops.ts",
     "./rings": "./src/rings.ts",
     "./burn": "./src/burn.ts",
-    "./keyring": "./src/keyring.ts"
+    "./keyring": "./src/keyring.ts",
+    "./family-tree": "./src/familyTree.ts",
+    "./spinner": "./src/spinner.ts",
+    "./christmas-shapes": "./src/christmasShapes.ts",
+    "./snowflake": "./src/snowflake.ts",
+    "./crossword": "./src/crossword.ts",
+    "./names-tree": "./src/namesTree.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

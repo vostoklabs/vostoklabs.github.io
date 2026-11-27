@@ -1,0 +1,137 @@
+/* ------------------------------------------------------------------ profile editor */
+/* `profileEditor()`: one repeat of a repeating cross-section in a wide, short box, the solid under
+   its surface line in the accent and the air over it the field's own ground, with half of the
+   next repeat faint on each side. The drawing stretches to the box and its lines keep one width;
+   the component places each grip in percent through the CSSOM.
+
+   What a press takes is decided by the component (the nearest grip within reach). The grip's
+   reach here carries the cursor, and on a touch screen it is what keeps a drag on a grip from
+   scrolling the page, while a swipe anywhere else on the box still scrolls it. */
+.vl-profile-editor {
+  --vl-profile-grip: var(--icon-inline);
+  --vl-profile-reach: 24px;
+}
+@media (pointer: coarse) {
+  .vl-profile-editor { --vl-profile-reach: 44px; }
+}
+.vl-profile-editor__box {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  aspect-ratio: 3 / 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--panel-2);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.vl-profile-editor__art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+.vl-profile-editor__solid { fill: color-mix(in srgb, var(--accent) 34%, var(--panel-2)); }
+.vl-profile-editor__solid--faint { fill: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); }
+.vl-profile-editor__surface {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.vl-profile-editor__surface--faint {
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--panel-2));
+  stroke-width: 1.5px;
+}
+
+/* A grip: a ring on a point of the repeat being edited. The one focused or dragged fills with the
+   accent, so the point the arrow keys move is always the one that shows it. */
+.vl-profile-editor__grip {
+  position: absolute;
+  box-sizing: border-box;
+  inline-size: var(--vl-profile-grip);
+  block-size: var(--vl-profile-grip);
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  background: var(--panel);
+  translate: -50% -50%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  transition:
+    background var(--dur-hover) var(--ease-standard),
+    border-color var(--dur-hover) var(--ease-standard),
+    box-shadow var(--dur-hover) var(--ease-standard);
+}
+/* The joins move only up and down, and say so. */
+.vl-profile-editor__grip--end { cursor: ns-resize; }
+.vl-profile-editor__grip::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  inline-size: var(--vl-profile-reach);
+  block-size: var(--vl-profile-reach);
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+.vl-profile-editor__grip:hover { border-color: var(--accent); }
+.vl-profile-editor__grip:focus {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.vl-profile-editor__grip:focus-visible { box-shadow: var(--ring); }
+
+/* Outline mode (`outline`): a half outline turned round a dashed axis, true to scale on a grid,
+   its mirror faint on the left. The box takes the frame's proportions from `--vl-profile-ratio`
+   (set by the component, width over height), centred and never taller than
+   `--vl-profile-outline-max`, so a tall frame does not push the rest of a panel out of sight. */
+.vl-profile-editor--outline { --vl-profile-outline-max: 22rem; }
+.vl-profile-editor--outline .vl-profile-editor__box {
+  --vl-profile-ratio: 1;
+  aspect-ratio: var(--vl-profile-ratio);
+  inline-size: min(100%, calc(var(--vl-profile-outline-max) * var(--vl-profile-ratio)));
+  margin-inline: auto;
+}
+.vl-profile-editor__grid {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.vl-profile-editor__floor {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.vl-profile-editor__axis {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+/* The heights up the left edge, over the mirror's side, on the box's own ground so a wide
+   mirror never runs through a number. */
+.vl-profile-editor__tick {
+  position: absolute;
+  inset-inline-start: 0;
+  translate: 0 -50%;
+  padding-inline: var(--space-1);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+/* The point on the floor moves across only, and says so. */
+.vl-profile-editor__grip--floor { cursor: ew-resize; }
+/* Here the grips sit on a large tinted solid: the focused one keeps the text-coloured ring round
+   its accent fill, so it stands out from the solid as well as from the other grips. */
+.vl-profile-editor--outline .vl-profile-editor__grip:focus { border-color: var(--text); }

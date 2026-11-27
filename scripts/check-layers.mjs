@@ -53,6 +53,7 @@ const LAYERS = [
   ['packages/qr/', 'core'], // a QR code as shapes
   ['packages/trace/', 'core'], // a picture or an SVG file into shapes
   ['packages/symbols/', 'core'],
+  ['packages/turned/', 'core'], // turned bodies, relief and the screw thread, in mm
   ['packages/laser/src/ops.ts', 'connector'],
   ['packages/laser/src/sheets.ts', 'connector'],
   ['packages/laser/src/burn.ts', 'connector'],
@@ -93,7 +94,6 @@ const KNOWN = new Set([
   'packages/fonts/tests/fallback.test.mts -> ../src/index',
   // Its stand-in is a build's glob and env, website or not (packages/fonts/tests/vite-glob-site.mts).
   'packages/fonts/tests/site-fonts-url.test.mts -> ../src/index',
-  'packages/fonts/tests/site-fonts-url.test.mts -> ../src/weights',
   'packages/fonts/tests/leave-out-fonts.entry.mts -> ../src/index',
   'packages/fonts/tests/leave-out-fonts.entry.mts -> ../src/fallback',
   // Meant: keycap's letter faces are the shelf's library read through the keycap's own text

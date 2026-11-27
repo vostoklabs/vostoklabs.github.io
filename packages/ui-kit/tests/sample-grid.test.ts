@@ -79,5 +79,16 @@ check(
     closed.querySelectorAll('[aria-pressed="false"]').length === 1,
 );
 
+// ---- bare: renders on a clear ground; off by default
+check('bare: off by default, the grid as before', plain.querySelector('.vl-samples')?.getAttribute('class') === 'vl-samples');
+const bare = sampleGrid({ items, onPick: noop, bare: true });
+check('bare: the grid says so, once', bare.querySelector('.vl-samples')?.getAttribute('class') === 'vl-samples vl-samples--bare');
+check('bare: the tiles are the same tiles', bare.querySelectorAll('.vl-sample').length === 2 && bare.querySelectorAll('img').length === 2);
+
+// ---- minPx: the column width, as thumbGrid's; nothing set without it
+check('minPx: no inline width by default', !(plain.querySelector('.vl-samples') as unknown as HTMLElement).style.getPropertyValue('--sample-min'));
+const narrow = sampleGrid({ items, onPick: noop, minPx: 56 });
+check('minPx: sets the smallest tile width', (narrow.querySelector('.vl-samples') as unknown as HTMLElement).style.getPropertyValue('--sample-min') === '56px');
+
 console.log(`\nsample-grid: ${pass} passed, ${fails.length} failed`);
 if (fails.length) process.exit(1);

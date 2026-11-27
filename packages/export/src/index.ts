@@ -23,6 +23,7 @@ import { BAMBU_BASE, BAMBU_FILAMENT, BAMBU_IDENTITY } from './bambuProfile.gener
 // The reader lives in its own module (also `@vostok/export/read`), so a worker that only reads
 // models does not carry the writers and the Bambu profile.
 export { readModel, modelFormatOf, type ModelFormat, type ModelMesh } from './read';
+export { estimatePrint, formatEstimate, type EstimatePart, type EstimateOptions, type PrintEstimate } from './estimate';
 
 export type RGB = [number, number, number];
 
@@ -49,6 +50,13 @@ export interface ExportPart<Positions extends ArrayLike<number> = Float32Array> 
    * is the single-plate file it always was, byte for byte.
    */
   plate?: number;
+  /**
+   * Slicer settings for this part's object alone, key to value as the project settings take them
+   * (e.g. `{ brim_type: 'no_brim' }` for small pieces that print face down). A group takes its
+   * first part's. Written in the object's block of `model_settings.config`, where the slicer keeps
+   * an object's own settings. Left out, the file is what it always was, byte for byte.
+   */
+  settings?: Record<string, string>;
 }
 
 /**
@@ -129,6 +137,17 @@ export interface ExportMeta {
    * Left out or empty, the file is byte for byte what it was before this option existed.
    */
   pauseAt?: number[];
+  /**
+   * What each build plate is called in the slicer: index 0 names plate 1 (`ExportPart.plate`).
+   * Written, escaped, as the plate's name in the plate block of `model_settings.config`.
+   *
+   * Names apply only when the file has more than one plate. A one-plate file has no plate block,
+   * and writing one for the sake of a name would change every one-plate file; its one plate keeps
+   * the slicer's own name. A plate with no entry (past the end, a hole, undefined) is left
+   * unnamed, as it always was. Left out, the file is byte for byte what it was before this option
+   * existed.
+   */
+  plateNames?: string[];
 }
 
 const VL_NS = 'https://vostoklabs.com/3mf/2026';
@@ -670,6 +689,9 @@ export function buildThreeMF(parts: ExportPart<ArrayLike<number>>[], meta: Expor
         `<object id="${wrapperIdFor(i)}">` +
         `<metadata key="name" value="${esc(g.name)}"/>` +
         `<metadata key="extruder" value="1"/>` +
+        Object.entries(parts[g.indices[0]!]!.settings ?? {})
+          .map(([k, v]) => `<metadata key="${esc(k)}" value="${esc(v)}"/>`)
+          .join('') +
         g.indices
           .map(
             (pi) =>
@@ -690,7 +712,7 @@ export function buildThreeMF(parts: ExportPart<ArrayLike<number>>[], meta: Expor
       : Array.from({ length: plateCount }, (_, k) =>
           `<plate>` +
           `<metadata key="plater_id" value="${k + 1}"/>` +
-          `<metadata key="plater_name" value=""/>` +
+          `<metadata key="plater_name" value="${esc(meta.plateNames?.[k] ?? '')}"/>` +
           `<metadata key="locked" value="false"/>` +
           groups
             .map((_, i) =>

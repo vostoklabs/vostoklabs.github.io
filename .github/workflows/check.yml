@@ -103,7 +103,8 @@ jobs:
         run: pnpm build:demo
 
   # The suites that build every design an app offers take minutes each, so they run beside the
-  # checks above, one job per app, rather than after them.
+  # checks above, one job per app (and one for the turned core, whose relief suite is as long),
+  # rather than after them.
   app-suites:
     runs-on: ubuntu-latest
     strategy:
@@ -112,6 +113,8 @@ jobs:
         app:
           - business-card
           - photo-frame
+          - ornament-studio
+          - '@vostok/turned'
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
