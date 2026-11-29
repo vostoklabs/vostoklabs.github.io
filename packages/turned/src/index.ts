@@ -10,5 +10,5 @@ export { CAGE, cagePlan, cageCutter } from './cage';
 export type { CageOptions, CageHole, CagePlan } from './cage';
 export { WRAP, wrapHome, wrapLayout, wrapPatches, wrapSolid, plateAround, plateDistance } from './wrap';
 export type { WrapLineMetrics, WrapLayoutOptions, WrapPatchOptions, WrapMask, WrapLine, WrapLayout, WrapPlate, Ring } from './wrap';
-export { GLUE, gluePieces, glueSolids, glueFloor, glueFrame, glueSagOf, localToBody, bodyToPrint } from './glue';
-export type { GluePiece, GluePlan, GlueOptions, GlueFrame, GlueSolids, Vec3 } from './glue';
+export { GLUE, gluePieces, glueSolids, glueFloor, glueFrame, glueSagOf, glueSplit, glueFits, localToBody, bodyToPrint } from './glue';
+export type { GluePiece, GluePlan, GlueOptions, GlueFrame, GlueSolids, GlueCut, Vec3 } from './glue';

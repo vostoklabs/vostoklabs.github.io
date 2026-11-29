@@ -359,25 +359,34 @@ const STYLE: Record<BodyStyle, (b: number, c: ShapeCtx) => Shape> = {
       return r;
     };
   },
-  // Point down, a true point (it prints standing on its neck: `BodyBase` 'point'). The outline
-  // drawn for it in the curve editor, a smooth curve through half-outline points (r, z) tip first:
-  // fullest a little above the middle, long and smooth to the tip, then a gentle taper that carries
-  // on at its last slope (b is where it would reach the axis) until it is 1.5 mm outside the neck,
-  // where a shoulder at the slope rule takes it in to the collar: under a neck it prints standing
-  // on, the cavity must stay wider than the thread's end over its deepest relief cut.
-  // The point 1.5 up keeps the last millimetre a needle at 0.2 mm a millimetre, so the printer's
-  // last layers are a point. Never narrower than the neck and 3.5 mm: a small Size is fuller.
+  // Point down, a true point (it prints standing on its neck: `BodyBase` 'point'). Fullest near
+  // the top, as a glass icicle is. From the point, a long even taper: straight over its lower half,
+  // then rounding into the widest (a parabola that meets the straight line at its own slope and is
+  // upright at the widest). Over the widest, a rounded shoulder: a quarter ellipse in to the neck's
+  // radius at b, which the slope rule turns into a 40° cone where it comes in to the collar. The
+  // widest is the neck's radius plus a tenth of the height, so the shoulder always stands well
+  // clear of the collar, a small Size is fuller for its height, and under the neck the cavity stays
+  // wider than the thread's end over the deepest relief cut. The last 1.5 mm is a needle at 0.2 mm
+  // a millimetre, so the printer's last layers are a point.
   icicle: (b, c) => {
-    const drawn: [number, number][] = [[0, 0], [0.3, 1.5], [6.8, 18.2], [10.9, 34], [12.7, 54], [10.9, 68], [7.8, 80.3]];
-    const [rl, zl] = drawn[drawn.length - 1]!;
-    const [rp, zp] = drawn[drawn.length - 2]!;
-    const lean = (rl - rp) / (zl - zp);
-    const k = b / (zl - rl / lean);
-    const [rw, zw] = drawn.reduce((m, p) => (p[0] > m[0] ? p : m));
-    const s = Math.max(1, (c.neckR + 3.5) / (rw * k));
-    const at = curveFn(drawn.map(([r, z]): [number, number] => [s * r * k, z * k]), true);
-    const outline = (z: number) => (z <= zl * k ? at(z) : s * (rl * k + lean * (z - zl * k)));
-    return (z) => (z > zw * k && outline(z) < c.neckR + 1.5 ? 0 : Math.max(BODY.tipR, outline(z)));
+    const zw = 0.78 * b;
+    const W = c.neckR + 0.1 * c.H;
+    // The needle: from `BODY.tipR` at the end out to `rn`, `zn` up.
+    const zn = 1.5;
+    const rn = BODY.tipR + 0.2 * zn;
+    // The taper, t from the needle (0) to the widest (1): s·t up to t0, then 1 − A(1 − t)², the same
+    // there in value and slope, and flat at t = 1.
+    const t0 = 0.5;
+    const s = 2 / (1 + t0);
+    const A = s / (2 * (1 - t0));
+    const taper = (t: number) => (t <= t0 ? s * t : 1 - A * (1 - t) ** 2);
+    return (z) => {
+      if (z <= zn) return BODY.tipR + ((rn - BODY.tipR) * z) / zn;
+      if (z <= zw) return rn + (W - rn) * taper((z - zn) / (zw - zn));
+      if (z >= b) return 0;
+      const u = (z - zw) / (b - zw);
+      return c.neckR + (W - c.neckR) * Math.sqrt(1 - u * u);
+    };
   },
   // The Bell with its mouth open (`BodyBase` 'mouth').
   'open-bell': (b, c) => STYLE.bell(b, c),

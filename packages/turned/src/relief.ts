@@ -1278,7 +1278,10 @@ const RAMP_SHARE = 0.7;
  * as it holds anything back; a column of it is one angle round the body, a meridian. It is kept
  * signed, running on below 0 inside the patch as the field does (the field times how fast the ramp
  * rises there), and is 0 where it is read below 0: so where the ramp starts is where the field
- * says the edge is, between the raster's points, never a step of its cells.
+ * says the edge is, between the raster's points, never a step of its cells. Inside the patch each
+ * point is its own field's value, never carried down from the rows above: the rule's slope changes
+ * with the height, and carried down through a tall patch it left the ramp starting a few tenths of
+ * a millimetre below the edge, a ledge the faces could only draw as steps.
  */
 function patchLimits(g: Grid, patches: readonly ReliefMask[], depth: number): PatchLimit[] {
   const rise = depth / patchBlendOf(depth);
@@ -1316,9 +1319,9 @@ function patchLimits(g: Grid, patches: readonly ReliefMask[], depth: number): Pa
       for (let i = 0; i < nx; i++) {
         const d = inField ? p.d[j * nx + i]! : Infinity;
         // Inside, the field run on at the slower of the two ramps, so the edge reads true from
-        // whichever side it is approached.
+        // whichever side it is approached, and only the field: nothing is carried through.
         const side = d <= 0 ? d * Math.min(rise, fall) : Math.min(NO_LIMIT, d * rise);
-        if (!prev) {
+        if (!prev || d <= 0) {
           row[i] = side;
           continue;
         }
@@ -1378,11 +1381,12 @@ function limitAt(lims: readonly PatchLimit[], s: number, theta: number): number 
  * pattern has its vertices 0.4 to 3 mm apart, and the patch's edge, where the smooth patch turns
  * into its steep ramp, would fall between them and be drawn as a staircase of grid cells. So the
  * triangles round the patch are split wherever the surface bends between their corners: at the
- * patch's edge, where the ramp runs into the pattern, and round its curves, until no edge of the
- * mesh strays more than `tol` from the surface. Every split point lies on an edge or a face of the
+ * patch's edge, where the ramp runs into the pattern, and round its curves (where two ramps meet,
+ * where the ramp bends), until no edge of the mesh strays more than `tol` from the surface, nor a
+ * crease more than a quarter of that. Every split point lies on an edge or a face of the
  * pattern's own mesh, where the pattern is what that face draws, so the pattern does not move;
  * only the ramp is added, and the edge is a curve as the field draws it. A face the splits leave
- * past the print rule gives up depth at its deepest carved corner (`hold`).
+ * past the print rule gives up depth at the carved corner that takes the least (`hold`).
  *
  * The grid's vertices keep their numbers; new ones come after them, and the new triangles after
  * the body's sides, before the neck's top. Returns the cut at each new vertex, mm.
@@ -1404,6 +1408,10 @@ function carvePatches(mesh: ReliefShell, g: Grid, X: Float64Array, patches: read
   }
   // Cuts shallower than this are as good as none, mm.
   const tol = full ? 0.04 : 0.1;
+  // A crease (the patch's edge, the ramp running into the pattern) is followed closer than that:
+  // the faces either side of it turn sharply, so a crease missed by even a little shows as a bead
+  // on the line where a smooth curve missed by as much does not.
+  const crease = tol / 4;
   // How steeply the limit can rise between two vertices, mm a mm (its ramp, or the print rule's).
   const lip = Math.max(2, (1.2 * depth) / patchBlendOf(depth));
   const dist = (a: number, b: number) => {
@@ -1512,15 +1520,25 @@ function carvePatches(mesh: ReliefShell, g: Grid, X: Float64Array, patches: read
     const P = at.P;
     return add(next++, s, th, cP, limitAt(lims, s, th), P[3 * u]! + t * (P[3 * v]! - P[3 * u]!), P[3 * u + 1]! + t * (P[3 * v + 1]! - P[3 * u + 1]!), P[3 * u + 2]! + t * (P[3 * v + 2]! - P[3 * u + 2]!), dx, dy, dz);
   };
-  /** Where edge u-v crosses a bend of the surface, as a new vertex there, or -1 when it crosses
-   *  none: the patch's edge (the field's 0), or where the ramp runs into the pattern (the limit
-   *  equal to the pattern's cut). Between them the ramp and the pattern are each smooth, and the
-   *  faces follow them; only a bend between two corners would be drawn as a step. */
+  /** Where edge u-v crosses a bend of the surface, as a new vertex there, or -1 when the edge
+   *  follows the surface within `tol`: the patch's edge (the field's 0), where the ramp runs into
+   *  the pattern (the limit equal to the pattern's cut), or else wherever the surface strays
+   *  furthest from the edge between its corners (where two ramps meet, round a curve). A bend
+   *  between two corners would be drawn as a step. */
   const splitAt = (u: number, v: number): number => {
-    if (length(u, v) < 0.06) return -1;
+    const len = length(u, v);
+    if (len < 0.06) return -1;
+    // Nothing can bend along an edge the limit stays above the pattern all the way (it rises no
+    // faster than `lip`, a quarter more for the frame), nor along one deep inside the patch: the
+    // corners already lie on the surface there.
+    const reach = 1.25 * len;
+    if (Math.min(at.L[u]!, at.L[v]!) - 0.5 * lip * reach > Math.max(at.cP[u]!, at.cP[v]!) && at.cF[u] === at.cP[u] && at.cF[v] === at.cP[v]) return -1;
+    if (at.d[u]! < -reach && at.d[v]! < -reach && at.cF[u] === 0 && at.cF[v] === 0) return -1;
     const dth = wrapPi(at.th[v]! - at.th[u]!);
     const sAt = (t: number) => at.s[u]! + t * (at.s[v]! - at.s[u]!);
     const thAt = (t: number) => at.th[u]! + t * dth;
+    // How far the surface lies from the edge t of the way along it, mm of cut.
+    const off = (t: number) => Math.abs(Math.min(at.cP[u]! + t * (at.cP[v]! - at.cP[u]!), limitAt(lims, sAt(t), thAt(t))) - (at.cF[u]! + t * (at.cF[v]! - at.cF[u]!)));
     // The root of f between the ends, f(0) = f0 and f(1) = f1 of opposite signs: false position,
     // halving where f is not finite.
     const root = (f: (t: number) => number, f0: number, f1: number) => {
@@ -1542,16 +1560,56 @@ function carvePatches(mesh: ReliefShell, g: Grid, X: Float64Array, patches: read
     // A corner on a bend (the bend found to a hundred-thousandth) is on it: no crossing.
     const sign = (x: number) => (Math.abs(x) < 1e-4 ? 0 : x);
     let t = -1;
+    // A crossing the edge already follows closely enough (it crosses near a corner, or nothing
+    // bends there) is passed over for the next.
     const du = sign(at.d[u]!), dv = sign(at.d[v]!);
-    if (du * dv < 0) t = root((x) => patchDistance(patches, sAt(x), thAt(x)), du, dv);
-    else {
+    if (du * dv < 0) {
+      const r = root((x) => patchDistance(patches, sAt(x), thAt(x)), du, dv);
+      if (off(r) >= crease) t = r;
+    }
+    if (t < 0) {
       const gu = sign(at.cP[u]! - at.L[u]!), gv = sign(at.cP[v]! - at.L[v]!);
-      if (gu * gv < 0) t = root((x) => at.cP[u]! + x * (at.cP[v]! - at.cP[u]!) - limitAt(lims, sAt(x), thAt(x)), gu, gv);
+      if (gu * gv < 0) {
+        const r = root((x) => at.cP[u]! + x * (at.cP[v]! - at.cP[u]!) - limitAt(lims, sAt(x), thAt(x)), gu, gv);
+        if (off(r) >= crease) t = r;
+      }
+    }
+    if (t < 0) {
+      // Where the surface strays furthest: the edge looked at in eighths, then closed in on round
+      // the worst (golden section), so a bend is split where it is, not near it.
+      const K = 8;
+      let most = tol;
+      let at_ = -1;
+      for (let i = 1; i < K; i++) {
+        const o = off(i / K);
+        if (o > most) {
+          most = o;
+          at_ = i;
+        }
+      }
+      if (at_ < 0) return -1;
+      let lo = (at_ - 1) / K, hi = (at_ + 1) / K;
+      const g = 0.381966;
+      let m1 = lo + g * (hi - lo), m2 = hi - g * (hi - lo);
+      let o1 = off(m1), o2 = off(m2);
+      for (let it = 0; it < 12; it++) {
+        if (o1 < o2) {
+          lo = m1;
+          m1 = m2;
+          o1 = o2;
+          m2 = hi - g * (hi - lo);
+          o2 = off(m2);
+        } else {
+          hi = m2;
+          m2 = m1;
+          o2 = o1;
+          m1 = lo + g * (hi - lo);
+          o1 = off(m1);
+        }
+      }
+      t = (lo + hi) / 2;
     }
     if (t < 0) return -1;
-    // A bend the edge already follows closely enough (it crosses near a corner) is left.
-    const cP = at.cP[u]! + t * (at.cP[v]! - at.cP[u]!);
-    if (Math.abs(Math.min(cP, limitAt(lims, sAt(t), thAt(t))) - (at.cF[u]! + t * (at.cF[v]! - at.cF[u]!))) < tol) return -1;
     // Never so near an end that the faces either side become slivers, whose planes lean any way.
     return vertexAt(u, v, Math.min(0.85, Math.max(0.15, t)));
   };
@@ -1693,8 +1751,10 @@ function carvePatches(mesh: ReliefShell, g: Grid, X: Float64Array, patches: read
 
   // The print rule, on the faces as split. The limit leans out no more than the rule allows, with
   // room to spare (`RAMP_SHARE`), but a face is a plane through three points of it, and a few
-  // lean a little further: one past the rule gives up depth at its deepest corner that can (as
-  // holdTheRule), of those whose every face is here, as little as it takes.
+  // lean a little further: one past the rule gives up depth at one corner, of those whose every
+  // face is here, as little as it takes. The corner is the one that takes the least: on a long thin
+  // face the deepest corner may have to come up a long way where the one across from the long side
+  // needs a hundredth, and a corner brought up far tips the faces round it past the rule in turn.
   // A twentieth of a degree to spare: the mesh is kept in single precision.
   const limz = -Math.cos(rad(RELIEF.slopeMin + 0.05));
   const faceUp = (t: Tri) => {
@@ -1719,28 +1779,35 @@ function carvePatches(mesh: ReliefShell, g: Grid, X: Float64Array, patches: read
       for (const i of check) {
         const t = tris[i]!;
         if (faceUp(t) >= limz) continue;
-        // The deepest corner that can give and, given, holds the face. A corner that cannot hold
-        // it even at the surface is left as it was.
-        const order = [0, 1, 2].map((c) => t[c]!).filter((l) => free(l) && at.cF[l]! > 1e-9).sort((a, b) => at.cF[b]! - at.cF[a]!);
-        for (const l of order) {
+        // Each corner that can give: how far it must come up to hold the face (by bisection; a
+        // corner that cannot hold it even at the surface is passed over). The least is taken.
+        let best = -1;
+        let lift = Infinity;
+        let to = 0;
+        for (const l of [t[0], t[1], t[2]]) {
+          if (!free(l) || at.cF[l]! <= 1e-9) continue;
           const was = at.cF[l]!;
           at.cF[l] = 0;
-          if (faceUp(t) < limz) {
-            at.cF[l] = was;
-            continue;
+          if (faceUp(t) >= limz) {
+            let lo = 0;
+            let hi = was;
+            for (let it = 0; it < 12; it++) {
+              const mid = (lo + hi) / 2;
+              at.cF[l] = mid;
+              if (faceUp(t) >= limz) lo = mid;
+              else hi = mid;
+            }
+            if (was - lo < lift) {
+              lift = was - lo;
+              best = l;
+              to = lo;
+            }
           }
-          let lo = 0;
-          let hi = was;
-          for (let it = 0; it < 12; it++) {
-            const mid = (lo + hi) / 2;
-            at.cF[l] = mid;
-            if (faceUp(t) >= limz) lo = mid;
-            else hi = mid;
-          }
-          at.cF[l] = lo;
-          for (const j of touching[l]!) again.add(j);
-          break;
+          at.cF[l] = was;
         }
+        if (best < 0) continue;
+        at.cF[best] = to;
+        for (const j of touching[best]!) again.add(j);
       }
       check = [...again];
     }

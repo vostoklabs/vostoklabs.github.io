@@ -303,7 +303,10 @@ for (const [style, size] of runs) {
         }
         check(`${tag}: it ends on a clean line where the body narrows (none under ${RELIEF.endShare} of its width, cut where it is wider)`, narrow < 0.02 && full > 0.3 * plan.depth, `${f2(narrow)} mm where narrow, ${f2(full)} mm where wide`);
       } else if (!ends) {
-        const nearNeck = c.ringRange(ringAt(mesh, neck - 4));
+        // The most relief on any ring of the last 4 mm: one ring alone can fall in a tile's
+        // shallow row (Quilted on the Icicle, 4 mm under the neck).
+        let nearNeck = 0;
+        for (let k = ringAt(mesh, neck - 4); k < mesh.rings && mesh.s[k]! <= neck; k++) nearNeck = Math.max(nearNeck, c.ringRange(k));
         check(`${tag}: the pattern reaches within 4 mm of the neck`, nearNeck > 0.05, `${f2(nearNeck)} mm of relief there`);
       }
     }
