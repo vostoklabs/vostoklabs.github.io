@@ -1,32 +1,17 @@
 import type { Keyring } from '@vostok/laser';
-import { holeCentre } from '@vostok/laser/keyring';
-import { bboxOf, insideShapes, insideUnion, pointInRing, signedArea, type Box, type Shapes } from '@vostok/shapes';
+import { holeCentre, holdInside, holeTrack, nearestOutlinePoint, projectOnSegment } from '@vostok/laser/keyring';
+import { bboxOf, insideShapes, insideUnion, pointInRing, type Box, type Shapes } from '@vostok/shapes';
 // The scan line lives next door (it was written for the topper's word spaces and legs, and it is
 // the same primitive a bridge needs): every material interval a row or a column crosses.
 import { columnSpans, rowSpans, type Span } from './cake-topper-geom';
-import { subdivideShapes } from './warp';
 
 type Pt = [number, number];
 export type EditableKeyring = Keyring & { position?: number; rest?: [number, number]; restInside?: boolean };
 
-/** A continuous track around the actual outer contour, with outward vertex normals. */
-export function holeTrack(shapes: Shapes, k: EditableKeyring): Pt[] {
-  const ring = shapes.reduce<Pt[]>((a, island) => Math.abs(signedArea(island[0] ?? [])) > Math.abs(signedArea(a)) ? island[0]! : a, []);
-  const sign = signedArea(ring) >= 0 ? 1 : -1;
-  const distance = k.mode === 'inside' ? -(k.ring + k.dia / 2) : k.dia / 2 + k.ring / 2;
-  return ring.map((p, i) => {
-    const prev = ring[(i + ring.length - 1) % ring.length]!;
-    const next = ring[(i + 1) % ring.length]!;
-    const normal = (a: Pt, b: Pt): Pt => {
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      return [sign * (b[1] - a[1]) / len, -sign * (b[0] - a[0]) / len];
-    };
-    const a = normal(prev, p), b = normal(p, next);
-    const nx = a[0] + b[0], ny = a[1] + b[1];
-    const len = Math.hypot(nx, ny) || 1;
-    return [p[0] + distance * nx / len, p[1] + distance * ny / len];
-  });
-}
+// The ring's track, its snaps, the nearest point of the outline and the hold that keeps a hole's
+// border are the shelf's "Keyring lug" block, so every app drags a ring the same way; handed on
+// here under the names this engine's files import.
+export { holdInside, holeTrack, nearestOutlinePoint, snapRing, type RingSnap } from '@vostok/laser/keyring';
 
 /** The whole track's length, mm — one nudge step is a fraction of it. */
 export function trackLength(track: Pt[]): number {
@@ -238,82 +223,6 @@ export function finalHoleCentre(shapes: Shapes, k: EditableKeyring & { dx?: numb
   return { centre, anchor: nearestOutlinePoint(shapes, centre) };
 }
 
-/** Where a dragged ring snaps, and which of the design's centre lines it snapped to (null: not
- *  that one). `edge` says it also snapped onto the outline. */
-export interface RingSnap { at: Pt; x: number | null; y: number | null; edge: boolean }
-
-/**
- * The drag's snaps, in one place so node can hold them to their rules (2026-09-28): guides for
- * snapping to the x or y centre, and nothing more.
- *
- * First the design's two centre lines — the vertical and horizontal lines through the middle of
- * `box`, the body's bounding box: within `within` mm of one, the ring's centre goes onto it. Then
- * the outline, the snap the drag already had: within `within` of the edge, the centre goes ON it,
- * half the ring outside. Both at once — the top-centre of a tag, the middle of a bar's end — is
- * the point where the centre line crosses the outline, so the guide the preview draws runs
- * through the ring it is drawn for; on a slanted edge the plain nearest point would sit beside
- * it. A centre line that crosses no edge within reach lets go, and the edge snap wins.
- *
- * `within` is in mm: the preview passes a few screen pixels at the current zoom. The keyboard and
- * the nudge pad never come through here — a typed number is not a drag.
- */
-export function snapRing(p: Pt, body: Shapes, box: Box, within: number): RingSnap {
-  const cx = (box.minX + box.maxX) / 2;
-  const cy = (box.minY + box.maxY) / 2;
-  let x: number | null = Math.abs(p[0] - cx) <= within ? cx : null;
-  let y: number | null = Math.abs(p[1] - cy) <= within ? cy : null;
-  const lined: Pt = [x ?? p[0], y ?? p[1]];
-  const q = nearestOutlinePoint(body, lined);
-  if (!body.length || Math.hypot(q[0] - lined[0], q[1] - lined[1]) > within) return { at: lined, x, y, edge: false };
-  // On the edge. Keep a centre line only where it actually crosses the outline near here.
-  let at = q;
-  if (x !== null && Math.abs(q[0] - x) > 1e-6) {
-    const c = nearestCrossing(body, 'x', x, lined[1]);
-    if (c !== null && Math.abs(c - lined[1]) <= within) at = [x, c];
-    else x = null;
-  }
-  if (y !== null && Math.abs(at[1] - y) > 1e-6) {
-    const c = x === null ? nearestCrossing(body, 'y', y, lined[0]) : null;
-    if (c !== null && Math.abs(c - lined[0]) <= within) at = [c, y];
-    else y = null;
-  }
-  return { at, x, y, edge: true };
-}
-
-/** Where the line x = `at` (or y = `at`) crosses any outer ring, nearest to `near` along it; null
- *  when it crosses none. */
-function nearestCrossing(shapes: Shapes, axis: 'x' | 'y', at: number, near: number): number | null {
-  let best: number | null = null;
-  const u = axis === 'x' ? 0 : 1;
-  const v = 1 - u;
-  for (const island of shapes) {
-    const ring = island[0] ?? [];
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
-      if (a[u] === b[u] || at < Math.min(a[u], b[u]) || at > Math.max(a[u], b[u])) continue;
-      const c = a[v] + ((at - a[u]) / (b[u] - a[u])) * (b[v] - a[v]);
-      if (best === null || Math.abs(c - near) < Math.abs(best - near)) best = c;
-    }
-  }
-  return best;
-}
-
-/** The closest point on any outer ring's edges to a point — the edge itself, not a vertex,
- *  so a straight side answers with the point across from you, not its far corner. */
-export function nearestOutlinePoint(shapes: Shapes, p: Pt): Pt {
-  let best: Pt = p, d = Infinity;
-  for (const island of shapes) {
-    const ring = island[0] ?? [];
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
-      const q = projectOnSegment(p, a, b);
-      const dd = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (dd < d) { d = dd; best = q; }
-    }
-  }
-  return best;
-}
-
 export function distanceToOutline(shapes: Shapes, p: Pt): number {
   const q = nearestOutlinePoint(shapes, p);
   return Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -519,45 +428,6 @@ export function unionIndex(shapes: Shapes): UnionIndex {
       return Math.min(reach(rows, row(y), 1, y, x), reach(cols, col(x), 0, x, y));
     },
   };
-}
-
-function projectOnSegment(p: Pt, a: Pt, b: Pt): Pt {
-  const dx = b[0] - a[0], dy = b[1] - a[1];
-  const len2 = dx * dx + dy * dy;
-  const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
-  return [a[0] + t * dx, a[1] + t * dy];
-}
-
-/**
- * Keep a hole's centre where the part survives: inside the outline with `clearance` mm of
- * material all round. A centre that already is stays put; one that is not moves to the nearest
- * point on the hole's own track that IS legal.
- *
- * Nearest-legal rather than nearest-on-track, because the track is a vertex-normal offset: on a
- * wiggly hugging outline (letters, a star's arms) its points are not all `clearance` away from
- * every part of the edge, and snapping blindly put the hole through the border. The candidates
- * are sorted by how far they are from what was asked for and the first legal one wins, so the
- * hole lands where the pointer meant as closely as the shape allows.
- */
-export function holdInside(shapes: Shapes, centre: Pt, clearance: number, track: Pt[]): Pt {
-  const legal = (p: Pt) => insideShapes(shapes, p) && distanceToOutline(shapes, p) >= clearance - 0.05;
-  if (legal(centre)) return centre;
-  const byDistance = track
-    .map((p) => ({ p, d: Math.hypot(p[0] - centre[0], p[1] - centre[1]) }))
-    .sort((x, y) => x.d - y.d);
-  for (const { p } of byDistance.slice(0, 160)) if (legal(p)) return p;
-  // No VERTEX of the track is legal. The everyday case is a rounded rectangle whose corners are
-  // tighter than the clearance (the song keychain's 3 mm corners against 2 + 3 mm): its track
-  // has points only on the corner arcs, each nearer than `clearance` to the side beside it, while
-  // the straight stretch between two corners — legal along most of its length — has no vertices
-  // at all. So walk the track itself every 0.25 mm, nearest first.
-  const dense = subdivideShapes([[track]], 0.25)[0]![0]!
-    .map((p) => ({ p, d: Math.hypot(p[0] - centre[0], p[1] - centre[1]) }))
-    .sort((x, y) => x.d - y.d);
-  for (const { p } of dense) if (legal(p)) return p;
-  // Nowhere on the track fits (a hole bigger than the part): leave it where the maths put it
-  // and let the build's own warning say the part will not survive.
-  return byDistance[0]?.p ?? centre;
 }
 
 /**
