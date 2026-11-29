@@ -51,7 +51,10 @@ const onPick = (choice: SymbolChoice) => void picks.push(choice);
 
 /* ------------------------------------------------------------------------- featured */
 
-const christmas = listSymbols('christmas').map((e) => e.id);
+const christmasEntries = listSymbols('christmas');
+const christmas = christmasEntries.map((e) => e.id);
+// The collection's own first symbol, whatever it is: the order is the collection's to keep.
+const firstChristmas = christmasEntries[0]!;
 {
   const handle = openSymbolChooser({ onPick, featured: 'christmas' });
   await settle();
@@ -60,13 +63,13 @@ const christmas = listSymbols('christmas').map((e) => e.id);
   const shown = tiles();
   check(
     '…showing the collection, every symbol drawn, in its order',
-    shown.length === christmas.length && shown.every((t) => !!t.querySelector('svg')) && shown[0]!.getAttribute('aria-label') === 'Christmas tree',
+    shown.length === christmas.length && shown.every((t) => !!t.querySelector('svg')) && shown.every((t, i) => t.getAttribute('aria-label') === christmasEntries[i]!.label),
     `${shown.length} tiles of ${christmas.length}`,
   );
-  check('…each tile saying where it comes from', shown[0]!.getAttribute('title') === 'Christmas tree · Vostok Labs', shown[0]!.getAttribute('title') ?? '');
+  check('…each tile saying where it comes from', shown[0]!.getAttribute('title') === `${firstChristmas.label} · Vostok Labs`, shown[0]!.getAttribute('title') ?? '');
   shown[0]!.click();
   await settle();
-  check('…and a pick hands back the symbol, as shapes', !body.querySelector('.vl-symbol-library') && picks.length === 1 && picks[0]!.id === 'vostok:christmas-tree' && picks[0]!.set === 'vostok' && picks[0]!.shapes.length > 0, JSON.stringify(picks.map((p) => p.id)));
+  check('…and a pick hands back the symbol, as shapes', !body.querySelector('.vl-symbol-library') && picks.length === 1 && picks[0]!.id === firstChristmas.id && picks[0]!.set === 'vostok' && picks[0]!.shapes.length > 0, JSON.stringify(picks.map((p) => p.id)));
   void handle;
 }
 {
