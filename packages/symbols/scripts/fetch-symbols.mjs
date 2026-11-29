@@ -455,7 +455,8 @@ function vostokSet() {
     const shapes = lib.toSymbolFrame(islandsOf(cs.mirror([0, 1])));
     const d = onGrid(simplify(shapes, 0.0005), `vostok:${a.name}`);
     outlines[a.name] = d;
-    rows.push([a.name, a.label, a.group, terms(a.label, [a.terms]), lib.isSolidShape(lib.decodeOutline(d)) ? 1 : 0]);
+    // The smallest it prints at, in millimetres, only where that is more than the 12 the rest hold.
+    rows.push([a.name, a.label, a.group, terms(a.label, [a.terms]), lib.isSolidShape(lib.decodeOutline(d)) ? 1 : 0, ...(a.size ? [a.size] : [])]);
   }
   writeFileSync(`${pkg}/data/vostok-symbols.LICENSE.txt`, VOSTOK_LICENCE);
   const head = {
@@ -465,7 +466,7 @@ function vostokSet() {
     label: 'Vostok Labs',
     source: { script: 'packages/symbols/scripts/vostok-art.mjs' },
   };
-  writeFileSync(`${pkg}/data/vostok-symbols.json`, indexJson(head, ['name', 'label', 'group', 'terms', 'solid'], rows));
+  writeFileSync(`${pkg}/data/vostok-symbols.json`, indexJson(head, ['name', 'label', 'group', 'terms', 'solid', 'smallest'], rows));
   writeFileSync(`${pkg}/data/vostok-symbols.outlines.json`, `${JSON.stringify({ licence: 'CC0-1.0', box: 1000, outlines }, null, 0)}
 `);
   console.log(`vostok-symbols: ${rows.length} symbols, ${rows.filter((r) => r[4]).length} solid, outlines ${JSON.stringify(outlines).length} bytes`);

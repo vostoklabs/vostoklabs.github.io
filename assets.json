@@ -5686,8 +5686,8 @@
       "id": "symbols/vostok-symbols",
       "kind": "symbols",
       "files": {
-        "packages/symbols/data/vostok-symbols.json": "b154a5603aa483cc9c563dff41f6297a18de6412e4cfee8903c7b60bf27d1348",
-        "packages/symbols/data/vostok-symbols.outlines.json": "bb8b9b78f6e8d4283dd067ed8fd5f6d6b00d1fc8f0e5881543fc42c573bcce60"
+        "packages/symbols/data/vostok-symbols.json": "4957a4c530c82bbe62ec89eca0acdf3edf83548c073bc398e8b87398136f2b6b",
+        "packages/symbols/data/vostok-symbols.outlines.json": "7517c48ba3a529a73de9f302efda50ded5e925e3c2c6f4eb6b131dd8fe51158c"
       },
       "licence": "CC0-1.0",
       "copyright": "Vostok Labs",

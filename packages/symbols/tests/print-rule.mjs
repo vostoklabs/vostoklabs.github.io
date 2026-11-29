@@ -2,7 +2,8 @@
   The print rule for a symbol printed raised: what the Christmas collection, and every drawing of
   our own, is held to by symbols.test.mjs (and what scripts read when they draw a sheet of them).
 
-  Measured at 12 mm, the symbol's longest side, about as small as one is put on an ornament:
+  Measured at 12 mm, the symbol's longest side, about as small as one is put on an ornament, or
+  at a drawing's own smallest size where its detail is finer (SymbolEntry.smallest):
 
     - nothing narrower than 0.8 mm (two 0.4 mm nozzle lines) except at a tip: the material an
       opening by a 0.4 mm disc takes away comes off in pieces of 0.5 mm² at most, the rounding of
@@ -13,7 +14,7 @@
     - bold: its material covers at least a quarter of its bounding box, so it is a filled
       silhouette and not a line drawing.
 
-  `printReport(wasm, csOf, shapes)` takes the shapes at 12 mm (symbolShapes(id, 12)) and the
+  `printReport(wasm, csOf, shapes)` takes the shapes at that size (symbolShapes(id, 12)) and the
   manifold module, with @vostok/manifold's `csOf`, and frees what it makes.
 */
 

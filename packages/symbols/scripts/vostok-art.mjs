@@ -15,11 +15,140 @@
       drawn thinner than that disappears in the finish, so it shows on the sheet before it
       reaches a print.
 
-  tests/print-rule.mjs holds every one of them to the print rule at 12 mm.
+  tests/print-rule.mjs holds every one of them to the print rule at 12 mm, or at its own smallest
+  size where it has one (the sheet's, below).
 
   Each entry: [name, label, group, search words, draw]. The group is one of @vostok/fonts'
   symbol groups. Append only: a saved design names a symbol by its id.
 */
+
+import { SHEET_TRACES } from './vostok-sheet.mjs';
+
+/*
+  The sheet: silhouettes drawn for the set as a picture, ten rows of ten, traced by
+  scripts/trace-sheet.mjs into scripts/vostok-sheet.mjs and finished by `printable` below. Each
+  row: [name, label, group, search words, fix], in the sheet's order (the order the tracer names
+  its cells in). Append only, as above.
+
+  The fix is what the drawing's own detail needs (see `printable`). Most of all it is `size`, the
+  smallest it prints at, in millimetres: the drawings' lines and white details are finer than the
+  drawn set's, so where finishing them for 12 mm changes the drawing by more than an eighth
+  (faces lose their features, a snowflake on a mitten its arms) they are finished for 16 instead,
+  the size a symbol is first placed at, and stored with it; a needled branch for 24. `out` leaves
+  one out of the set, saying why.
+*/
+export const SHEET = [
+  // Stars, snowflakes and trees
+  ['star', 'Star', 'shapes', 'christmas xmas star five point topper', {}],
+  ['guiding-star', 'Guiding star', 'shapes', 'christmas xmas north star bethlehem eight point twinkle', { size: 16 }],
+  ['sparkle', 'Sparkle', 'shapes', 'christmas xmas sparkle twinkle shine star four point', {}],
+  ['sparkles', 'Sparkles', 'shapes', 'christmas xmas sparkles twinkle shine stars magic', {}],
+  ['snowflake-branch', 'Branching snowflake', 'nature', 'christmas xmas snowflake winter snow ice frost crystal', { size: 16 }],
+  ['snowflake-fern', 'Feathered snowflake', 'nature', 'christmas xmas snowflake winter snow ice frost crystal', { size: 16 }],
+  ['snowflake-crystal', 'Crystal snowflake', 'nature', 'christmas xmas snowflake winter snow ice frost crystal', { size: 16 }],
+  ['snowflake-dots', 'Dotted snowflake', 'nature', 'christmas xmas snowflake winter snow ice frost dots', { size: 16 }],
+  ['fir-tree', 'Fir tree', 'nature', 'christmas xmas christmas tree fir pine evergreen', {}],
+  ['snowy-tree', 'Snowy tree', 'nature', 'christmas xmas christmas tree fir pine evergreen snow', {}],
+  // Trees, houses and bells
+  ['decorated-tree', 'Decorated tree', 'holidays', 'christmas xmas christmas tree baubles star topper', {}],
+  ['spiral-tree', 'Spiral tree', 'holidays', 'christmas xmas christmas tree swirl garland star topper', { size: 16 }],
+  ['garland-tree', 'Garland tree', 'holidays', 'christmas xmas christmas tree lights baubles star topper', { size: 16 }],
+  ['forest', 'Forest', 'nature', 'christmas xmas trees woods fir pine evergreen', {}],
+  ['bare-tree', 'Bare tree', 'nature', 'christmas xmas winter tree branches oak', { size: 16 }],
+  ['snowy-house', 'Snowy house', 'travel', 'christmas xmas house home cottage snow roof', { size: 16 }],
+  ['church', 'Church', 'travel', 'christmas xmas church chapel steeple cross nativity', { size: 16 }],
+  ['cottage', 'Cottage', 'travel', 'christmas xmas house home chimney smoke snow', { size: 16 }],
+  ['christmas-bell', 'Christmas bell', 'holidays', 'christmas xmas bell jingle ring chime', {}],
+  ['bell-bow', 'Bell with bow', 'holidays', 'christmas xmas bell jingle ribbon bow chime', {}],
+  // Baubles and gifts
+  ['bauble-waves', 'Wavy bauble', 'holidays', 'christmas xmas bauble ornament ball decoration waves', { size: 16 }],
+  ['bauble-snowflake', 'Snowflake bauble', 'holidays', 'christmas xmas bauble ornament ball decoration snowflake', { size: 16 }],
+  ['bauble-star', 'Star bauble', 'holidays', 'christmas xmas bauble ornament ball decoration star', {}],
+  ['bauble-stripes', 'Striped bauble', 'holidays', 'christmas xmas bauble ornament ball decoration stripes', { size: 16 }],
+  ['bauble-tree', 'Tree bauble', 'holidays', 'christmas xmas bauble ornament ball decoration tree', {}],
+  ['bauble-finial', 'Pointed bauble', 'holidays', 'christmas xmas bauble ornament finial drop decoration', { size: 16 }],
+  ['bauble-diamonds', 'Diamond bauble', 'holidays', 'christmas xmas bauble ornament ball decoration diamonds', { size: 16 }],
+  ['gift', 'Gift', 'holidays', 'christmas xmas gift present box ribbon', { size: 16 }],
+  ['present', 'Present', 'holidays', 'christmas xmas gift present box ribbon bow', { size: 16 }],
+  ['ribbon-bow', 'Ribbon bow', 'holidays', 'christmas xmas bow ribbon gift present tie', {}],
+  // Sweets and winter wear
+  ['striped-candy-cane', 'Striped candy cane', 'food', 'christmas xmas candy cane sweet peppermint stick', { size: 16 }],
+  ['candy-canes', 'Candy canes', 'food', 'christmas xmas candy cane sweet peppermint bow', { size: 20 }],
+  ['lollipop', 'Lollipop', 'food', 'christmas xmas lollipop sweet candy swirl', { size: 16 }],
+  ['snowflake-stocking', 'Snowflake stocking', 'holidays', 'christmas xmas stocking sock hanging fireplace', { size: 16 }],
+  ['striped-stocking', 'Striped stocking', 'holidays', 'christmas xmas stocking sock hanging fireplace stripes', { size: 16 }],
+  ['snowflake-mitten', 'Snowflake mitten', 'holidays', 'christmas xmas mitten glove winter warm knit', { size: 16 }],
+  ['earmuffs', 'Earmuffs', 'holidays', 'christmas xmas earmuffs winter warm ears', { size: 16 }],
+  ['bobble-hat', 'Bobble hat', 'holidays', 'christmas xmas hat beanie bobble pompom winter knit', { size: 16 }],
+  ['santa-cap', 'Santa hat', 'holidays', 'christmas xmas santa father claus cap hat', { size: 16 }],
+  ['elf-hat', 'Elf hat', 'holidays', 'christmas xmas elf hat cap pointed', {}],
+  // Faces and figures
+  ['santa', 'Santa', 'people', 'christmas xmas santa father claus face beard', { size: 16 }],
+  ['mrs-claus', 'Mrs Claus', 'people', 'christmas xmas mrs claus santa face glasses', { size: 16 }],
+  ['elf', 'Elf', 'people', 'christmas xmas elf helper face ears', { size: 16 }],
+  ['jolly-snowman', 'Jolly snowman', 'holidays', 'christmas xmas snowman winter snow frosty top hat', { size: 16 }],
+  ['gingerbread-boy', 'Gingerbread boy', 'food', 'christmas xmas gingerbread man cookie biscuit', { size: 16 }],
+  ['gingerbread-girl', 'Gingerbread girl', 'food', 'christmas xmas gingerbread woman cookie biscuit', { size: 16 }],
+  ['nutcracker', 'Nutcracker', 'holidays', 'christmas xmas nutcracker soldier toy', { size: 16 }],
+  ['guardian-angel', 'Haloed angel', 'holidays', 'christmas xmas angel wings halo nativity', { size: 16 }],
+  ['trumpet-angel', 'Trumpet angel', 'holidays', 'christmas xmas angel wings halo trumpet herald', { size: 16 }],
+  ['angel-wings', 'Angel wings', 'holidays', 'christmas xmas angel wings feathers', { size: 16 }],
+  // Animals and toys
+  ['reindeer', 'Reindeer', 'animals', 'christmas xmas reindeer deer antlers leaping rudolph', { size: 16 }],
+  ['fawn', 'Fawn', 'animals', 'christmas xmas fawn deer spots woodland', { size: 16 }],
+  ['stag-head', 'Stag head', 'animals', 'christmas xmas stag deer reindeer antlers head', { size: 16 }],
+  ['santa-sleigh', 'Santa sleigh', 'holidays', 'christmas xmas sleigh sled sledge santa', { size: 16 }],
+  ['rocking-horse', 'Rocking horse', 'holidays', 'christmas xmas rocking horse toy child', {}],
+  ['toy-train', 'Toy train', 'holidays', 'christmas xmas train engine locomotive toy', {}],
+  ['drum', 'Drum', 'music', 'christmas xmas drum drummer toy sticks', { size: 16 }],
+  ['trumpet', 'Trumpet', 'music', 'christmas xmas trumpet horn herald music brass', { size: 16 }],
+  ['figure-skate', 'Figure skate', 'sport', 'christmas xmas ice skate skating boot winter', {}],
+  ['skis', 'Skis', 'sport', 'christmas xmas skis skiing poles winter snow', { size: 16 }],
+  // Snow globes, lights and drinks
+  ['house-snow-globe', 'House snow globe', 'holidays', 'christmas xmas snow globe house tree souvenir', { size: 16 }],
+  ['snowman-snow-globe', 'Snowman snow globe', 'holidays', 'christmas xmas snow globe snowman souvenir', { size: 16 }],
+  ['candle-lantern', 'Candle lantern', 'holidays', 'christmas xmas lantern lamp candle light', { size: 16 }],
+  ['candlestick', 'Candlestick', 'holidays', 'christmas xmas candle candlestick flame light wax', { size: 16 }],
+  ['three-candles', 'Three candles', 'holidays', 'christmas xmas candles advent flame light wax', { size: 16 }],
+  ['cocoa-cream', 'Cocoa with cream', 'food', 'christmas xmas hot cocoa chocolate mug cup cream drink', { size: 16 }],
+  ['marshmallow-cocoa', 'Marshmallow cocoa', 'food', 'christmas xmas hot cocoa chocolate mug cup heart marshmallow drink', {}],
+  ['steaming-mug', 'Steaming mug', 'food', 'christmas xmas mug cup tea coffee cocoa drink hot steam', { size: 16 }],
+  ['holly-sprig', 'Holly sprig', 'nature', 'christmas xmas holly leaves berries leaf plant', {}],
+  ['mistletoe', 'Mistletoe', 'nature', 'christmas xmas mistletoe kiss berries leaves bow', { size: 16 }],
+  // Greenery
+  ['bow-wreath', 'Wreath with bow', 'holidays', 'christmas xmas wreath door garland ring leaves bow', { size: 16 }],
+  ['poinsettia-flower', 'Poinsettia flower', 'nature', 'christmas xmas poinsettia flower star plant bloom', { size: 16, fill: 3 }],
+  ['pine-cone', 'Pine cone', 'nature', 'christmas xmas pine cone fir woodland autumn', { out: 'its scales are separate pieces, nineteen of them; joined, they print as a lumpy blob' }],
+  ['acorn', 'Acorn', 'nature', 'christmas xmas acorn oak nut woodland autumn', { size: 16 }],
+  ['pine-branch', 'Pine branch', 'nature', 'christmas xmas pine branch fir needles evergreen', { size: 24 }],
+  ['cone-branch', 'Branch with cones', 'nature', 'christmas xmas pine branch cones fir evergreen', { size: 24 }],
+  ['berry-sprig', 'Berry sprig', 'nature', 'christmas xmas berries sprig branch twig', { size: 16 }],
+  ['berry-branch', 'Berry branch', 'nature', 'christmas xmas berries branch twig', { size: 16 }],
+  ['leafy-sprig', 'Leafy sprig', 'nature', 'christmas xmas leaves sprig branch eucalyptus', { size: 16 }],
+  ['pine-and-berries', 'Pine and berries', 'nature', 'christmas xmas pine branch berries fir evergreen', { size: 24 }],
+  // Animals
+  ['robin-perched', 'Robin', 'animals', 'christmas xmas robin bird garden winter perched', {}],
+  ['cardinal', 'Cardinal', 'animals', 'christmas xmas cardinal bird crest winter', { size: 16 }],
+  ['little-owl', 'Little owl', 'animals', 'christmas xmas owl bird night wise', { size: 16 }],
+  ['rabbit', 'Rabbit', 'animals', 'christmas xmas rabbit bunny hare snow', {}],
+  ['curled-fox', 'Curled fox', 'animals', 'christmas xmas fox woodland tail sleeping', { size: 16 }],
+  ['walking-polar-bear', 'Walking polar bear', 'animals', 'christmas xmas polar bear arctic ice white', {}],
+  ['little-penguin', 'Little penguin', 'animals', 'christmas xmas penguin bird ice antarctic', {}],
+  ['seal', 'Seal', 'animals', 'christmas xmas seal pup arctic ice', {}],
+  ['paw-print', 'Paw print', 'animals', 'christmas xmas paw print pet dog cat footprint', {}],
+  ['heart', 'Heart', 'shapes', 'christmas xmas heart love', {}],
+  // Winter sky
+  ['crescent-moon', 'Crescent moon', 'nature', 'christmas xmas moon crescent night sky', {}],
+  ['snow-cloud', 'Snow cloud', 'nature', 'christmas xmas cloud snow weather winter snowflakes', {}],
+  ['wind', 'Wind', 'nature', 'christmas xmas wind breeze gust weather winter', { size: 16 }],
+  ['cold-thermometer', 'Cold thermometer', 'nature', 'christmas xmas thermometer cold frost temperature winter', { size: 20 }],
+  ['snowy-mountains', 'Snowy mountains', 'nature', 'christmas xmas mountains peaks snow alps winter', { size: 16 }],
+  ['icicles', 'Icicles', 'nature', 'christmas xmas icicles ice frost winter drip', {}],
+  ['snow-burst', 'Snow burst', 'nature', 'christmas xmas snowflake burst star frost', { size: 16 }],
+  ['fireworks', 'Fireworks', 'holidays', 'christmas xmas fireworks new year celebration burst', { out: 'fifteen separate sparks filling a sixth of its box: too many pieces and too little to stand on at any size' }],
+  ['starry-sky', 'Starry sky', 'shapes', 'christmas xmas stars night sky twinkle', { size: 16, fatten: 3, keep: 6 }],
+  ['fairy-lights', 'Fairy lights', 'holidays', 'christmas xmas fairy lights string bulbs garland', { size: 16 }],
+];
 
 /** The notice that travels with the set: data/vostok-symbols.LICENSE.txt. */
 export const VOSTOK_LICENCE = `Vostok Labs symbols: the vostok: set of @vostok/symbols
@@ -88,6 +217,49 @@ export function vostokArt(wasm, pathRings) {
   };
   /** Every inside corner filled and every outside corner rounded: nothing under 8 units. */
   const finish = (cs, inner = 4, outer = 4) => round(fillet(cs, inner), outer);
+  /** The pieces of `cs` larger than `min` square units, or null. */
+  const pieces = (cs, min) => {
+    const big = cs.decompose().filter((p) => p.area() > min);
+    return big.length ? union(big) : null;
+  };
+  /**
+   * A traced silhouette from the sheet made to print at `size` millimetres, in the 100-unit box.
+   * Two nozzle lines there are 2R units (7.2 at 12 mm, 5.4 at 16), and the drawing's lines and
+   * white details are 3 to 5:
+   *
+   *   - in steps of half a unit, up to 4 each side, a stroke still thinner than 2R thickens, but
+   *     not into a gap that is narrow too, and a gap still narrower than 2R (a white line, a
+   *     slot) widens, but not into a stroke that is thin too. So each grows only as far as it
+   *     needs to; where thin strokes and narrow gaps take turns (fine stripes) neither can, and
+   *     the finish fills them in: the detail merges rather than vanishing. A piece no bigger than
+   *     a corner's rounding is a corner, left to the finish;
+   *   - finished as the drawn set is, rounding to R: nothing under 2R is left;
+   *   - a piece too small to print on its own (2 mm² at `size`) is taken out: snow dots.
+   *
+   * The rest of `fix`, for one drawing's own detail: `fill` fills every gap narrower than it
+   * first (a ring of fine petals' veins), `fatten` grows the whole drawing by it first (stars too
+   * slight to fill their box), `keep` keeps only that many pieces, the largest.
+   */
+  const printable = (cs, { size = 12, fill = 0, fatten = 0, keep = 0 } = {}) => {
+    const R = (3.6 * 12) / size;
+    const STEP = 0.5;
+    let out = fatten ? grow(cs, fatten) : cs;
+    if (fill) out = fillet(out, fill / 2);
+    for (let n = 0; n * STEP < 4; n++) {
+      const thin = pieces(out.subtract(round(out, R)), 30);
+      const narrow = pieces(fillet(out, R).subtract(out), 30);
+      if (!thin && !narrow) break;
+      if (thin) out = out.add(narrow ? grow(thin, STEP).subtract(narrow) : grow(thin, STEP));
+      if (narrow) out = out.subtract(thin ? grow(narrow, STEP).subtract(thin) : grow(narrow, STEP));
+      out = out.simplify(0.02);
+    }
+    out = finish(out, R, R);
+    const { min, max } = out.bounds();
+    const side = Math.max(max[0] - min[0], max[1] - min[1]);
+    let parts = out.decompose().filter((p) => p.area() > 2 * (side / size) ** 2 * 1.1);
+    if (keep) parts = parts.sort((a, b) => b.area() - a.area()).slice(0, keep);
+    return union(parts);
+  };
 
   const art = [
     ['christmas-tree', 'Christmas tree', 'holidays', 'christmas xmas fir pine evergreen star topper', () => {
@@ -384,5 +556,10 @@ export function vostokArt(wasm, pathRings) {
       return finish(union([wire, bulb(18), bulb(50), bulb(82)]));
     }],
   ];
-  return art.map(([name, label, group, terms, draw]) => ({ name, label, group, terms, draw }));
+  const traced = (name) => {
+    if (!SHEET_TRACES[name]) throw new Error(`vostok:${name} is not traced: run scripts/trace-sheet.mjs`);
+    return new CS(pathRings(SHEET_TRACES[name]), 'EvenOdd').scale([0.1, 0.1]);
+  };
+  const sheet = SHEET.filter(([, , , , fix]) => !fix.out).map(([name, label, group, terms, fix]) => [name, label, group, terms, () => printable(traced(name), fix), fix.size]);
+  return [...art, ...sheet].map(([name, label, group, terms, draw, size]) => ({ name, label, group, terms, draw, ...(size > 12 && { size }) }));
 }

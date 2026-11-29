@@ -61,6 +61,9 @@ export interface SymbolEntry {
   solid: boolean;
   /** Material only: the icon font's character, for a symbol typed into text. */
   char?: string;
+  /** The smallest it prints raised at, in millimetres (its longest side), where that is more than
+   *  the 12 every other symbol holds: a drawing whose detail is finer (tests/print-rule.mjs). */
+  smallest?: number;
 }
 
 /** What a list or a search is narrowed to. */
@@ -75,9 +78,11 @@ interface Drawn extends SymbolEntry {
   group: string;
 }
 
-type Row = [name: string, label: string, group: string, terms: string, solid: number];
+type Row = [name: string, label: string, group: string, terms: string, solid: number, smallest?: number];
 const drawn = (set: SymbolSetId, rows: unknown): Drawn[] =>
-  (rows as Row[]).map(([name, label, group, terms, solid]) => ({ id: `${set}:${name}`, set, name, label, group, terms, solid: !!solid }));
+  (rows as Row[]).map(([name, label, group, terms, solid, smallest]) => ({
+    id: `${set}:${name}`, set, name, label, group, terms, solid: !!solid, ...(smallest ? { smallest } : {}),
+  }));
 
 let entries: { all: SymbolEntry[]; drawn: Drawn[]; byId: Map<string, SymbolEntry> } | null = null;
 /** Built on first use, so an import costs nothing until something asks. */

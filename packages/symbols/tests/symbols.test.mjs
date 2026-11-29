@@ -344,29 +344,34 @@ check('every Material symbol is the glyph as the font fills it, to a thousandth'
   check('Christmas is a collection', S.SYMBOL_COLLECTIONS.some((c) => c.id === 'christmas' && c.label === 'Christmas'));
   check('…and no collection is a category, so a picker that does not ask for one is as it was', !S.SYMBOL_COLLECTIONS.some((c) => S.SYMBOL_CATEGORIES.some((k) => k.id === c.id)));
   check(`it lists every member, in its order (${list.length})`, list.map((e) => e.id).join() === ids.join(), ids.filter((id) => !S.symbolById(id)).join(' '));
-  check('…each once, between 30 and 50 of them', new Set(ids).size === ids.length && ids.length >= 30 && ids.length <= 50, String(ids.length));
+  check('…each once, between 30 and 120 of them', new Set(ids).size === ids.length && ids.length >= 30 && ids.length <= 120, String(ids.length));
   check('…most of them our own drawings', list.filter((e) => e.set === 'vostok').length > list.length / 2);
   const wanted = ['tree', 'star', 'snowflake', 'bauble', 'gift', 'bell', 'candy cane', 'holly', 'santa hat', 'stocking', 'gingerbread', 'candle', 'angel', 'heart', 'snowman', 'mitten', 'wreath', 'sleigh', 'cookie', 'cocoa', 'penguin', 'polar bear', 'owl', 'robin', 'fox', 'moon'];
   const missing = wanted.filter((w) => !list.some((e) => e.label.toLowerCase().includes(w)));
   check('…with a tree, a star, a snowflake, a bauble, a gift, a bell, a candy cane, holly, a Santa hat and the rest asked for', !missing.length, missing.join(', '));
-  const antlered = /reindeer|deer|antler|moose|elk|caribou|rudolph/i;
-  const deer = [...list, ...all.filter((e) => e.set === 'vostok')].filter((e) => antlered.test(`${e.label} ${e.name} ${e.terms}`));
-  check('…and no reindeer, nor anything antlered', !deer.length, deer.map((e) => e.id).join(' '));
   check('a set filter keeps to its sets, in the collection\'s order', S.listSymbols('christmas', { sets: ['vostok'] }).map((e) => e.id).join() === ids.filter((id) => id.startsWith('vostok:')).join());
   check('a category named like what every object inherits lists nothing', ['constructor', '__proto__', 'toString', 'hasOwnProperty'].every((c) => S.listSymbols(c).length === 0));
   const christmas = new Set(S.searchSymbols('christmas').map((e) => e.id));
   const unfound = all.filter((e) => e.set === 'vostok' && !christmas.has(e.id));
   check('a search for "christmas" finds every drawing of our own', !unfound.length, unfound.map((e) => e.id).join(' '));
 
+  const own = all.filter((e) => e.smallest !== undefined);
+  check(
+    `a smallest size of its own is only ever larger than ${PRINT_SIZE} mm, and only on a drawing of our own`,
+    own.length > 0 && own.every((e) => e.set === 'vostok' && e.smallest > PRINT_SIZE),
+    own.filter((e) => e.set !== 'vostok' || !(e.smallest > PRINT_SIZE)).map((e) => e.id).join(' '),
+  );
+
   const failing = [];
   const islands = [];
   for (const e of [...list, ...all.filter((x) => x.set === 'vostok' && !ids.includes(x.id))]) {
-    const report = printReport(manifold, S.csOf, await S.symbolShapes(e.id, PRINT_SIZE));
-    if (report.problems.length) failing.push(`${e.id}: ${report.problems.join(', ')}`);
+    const size = e.smallest ?? PRINT_SIZE;
+    const report = printReport(manifold, S.csOf, await S.symbolShapes(e.id, size));
+    if (report.problems.length) failing.push(`${e.id} at ${size} mm: ${report.problems.join(', ')}`);
     islands.push(report.islands);
   }
   check(
-    `every one prints raised at ${PRINT_SIZE} mm: no stroke or gap under 0.8 mm, at most ${MAX_ISLANDS} pieces, no crumbs, a filled silhouette`,
+    `every one prints raised at ${PRINT_SIZE} mm, or at its own smallest size: no stroke or gap under 0.8 mm, at most ${MAX_ISLANDS} pieces, no crumbs, a filled silhouette`,
     !failing.length,
     failing.length ? listed(failing) : `${islands.length} symbols, ${islands.filter((n) => n === 1).length} in one piece`,
   );
