@@ -26,6 +26,10 @@ export const ENGINE_SOURCES = [
   'apps/ornament-studio/src/worker.ts',
 ];
 
+/** Files inside those folders that never draw a picture: the 3D gizmo is drag handles for editing,
+ *  its own subpath (`@vostok/viewer/gizmo`), which nothing here loads. */
+const LEFT_OUT = new Set(['packages/viewer/src/gizmo.ts']);
+
 function files(root, path) {
   const full = join(root, path);
   if (!statSync(full).isDirectory()) return [full];
@@ -55,6 +59,7 @@ function digestText(text) {
 
 /** The digest of the drawing code as it is on disk now. */
 export function engineStamp(root = HERE_ROOT) {
-  const all = ENGINE_SOURCES.flatMap((p) => files(root, p)).sort();
-  return digestText(all.map((f) => `${relative(root, f).replace(/\\/g, '/')}:${bare(readFileSync(f, 'utf8'))}`).join('|'));
+  const name = (f) => relative(root, f).replace(/\\/g, '/');
+  const all = ENGINE_SOURCES.flatMap((p) => files(root, p)).filter((f) => !LEFT_OUT.has(name(f))).sort();
+  return digestText(all.map((f) => `${name(f)}:${bare(readFileSync(f, 'utf8'))}`).join('|'));
 }
