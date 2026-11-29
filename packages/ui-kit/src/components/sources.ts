@@ -355,6 +355,13 @@ export interface ThumbGridOptions {
    * `'auto'` lets the content set the height.
    */
   aspect?: number | 'auto';
+  /**
+   * Show at most this many rows; the rest scroll inside the grid, half of the next row showing so
+   * it reads as more. For a long gallery in a side panel (a hundred symbols), where the rows under
+   * it must stay in reach. Measured from the tiles as drawn, so it follows the panel's width.
+   * Default: every row, as before.
+   */
+  rows?: number;
 }
 
 /**
@@ -377,6 +384,20 @@ export function thumbGrid(opts: ThumbGridOptions): HTMLElement {
   const grid = el('div', { className: 'vl-thumb-grid' }, opts.tiles);
   if (opts.minPx) grid.style.setProperty('--thumb-min', `${opts.minPx}px`);
   if (opts.aspect !== undefined) grid.style.setProperty('--thumb-aspect', String(opts.aspect));
+  if (opts.rows) {
+    grid.classList.add('vl-thumb-grid--rows');
+    const rows = opts.rows;
+    // The cap follows a tile's drawn height, which follows the panel's width. Until it is
+    // measured (or where nothing measures, a tab in the background) every row shows.
+    const fit = () => {
+      const first = grid.firstElementChild as HTMLElement | null;
+      const h = first?.getBoundingClientRect().height ?? 0;
+      if (!h) return;
+      const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+      grid.style.maxHeight = `${Math.round(rows * (h + gap) + h / 2)}px`;
+    };
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(grid);
+  }
   wrap.append(grid);
   return wrap;
 }

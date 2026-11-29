@@ -305,6 +305,20 @@ option('segmentedControl fit', 'vl-tabs--fit-content', (on) =>
 option('segmentedControl size', 'vl-tabs--compact', (on) =>
   segmentedControl({ options: VIEWS, value: 'three', ...(on ? { size: 'compact' as const } : {}) }),
 );
+// allowNone: clear() lights nothing until something is picked again; left out, clear() does nothing.
+{
+  const lit = (c: unknown) => (mini(c).querySelectorAll('[role=radio]') as unknown as MiniElement[]).filter((b) => b.getAttribute('aria-checked') === 'true').length;
+  const plain = segmentedControl({ options: VIEWS, value: 'three' });
+  const plainBefore = norm(plain);
+  plain.clear();
+  check('segmentedControl allowNone: left out, clear() changes nothing', norm(plain) === plainBefore && plain.getValue() === 'three' && lit(plain) === 1);
+  const picks = segmentedControl({ options: VIEWS, value: 'three', allowNone: true });
+  check('segmentedControl allowNone: built with a value, it is lit as before', norm(picks) === plainBefore && lit(picks) === 1);
+  picks.clear();
+  check('segmentedControl allowNone: clear() lights none', lit(picks) === 0 && picks.getValue() === null);
+  picks.setValue('file');
+  check('segmentedControl allowNone: setValue lights one again', lit(picks) === 1 && picks.getValue() === 'file');
+}
 {
   const both = segmentedControl({ options: VIEWS, value: 'design', fit: 'content', size: 'compact' });
   check('segmentedControl: fit and size together', has(both, 'vl-tabs--fit-content') && has(both, 'vl-tabs--compact'));

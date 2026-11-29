@@ -10,7 +10,7 @@
 */
 import './support/install-mini-dom';
 import { html } from './support/mini-dom';
-import { sampleGrid, type SampleItem } from '../src/components/sources';
+import { sampleGrid, thumbGrid, thumbTile, type SampleItem } from '../src/components/sources';
 
 let pass = 0;
 const fails: string[] = [];
@@ -89,6 +89,16 @@ check('bare: the tiles are the same tiles', bare.querySelectorAll('.vl-sample').
 check('minPx: no inline width by default', !(plain.querySelector('.vl-samples') as unknown as HTMLElement).style.getPropertyValue('--sample-min'));
 const narrow = sampleGrid({ items, onPick: noop, minPx: 56 });
 check('minPx: sets the smallest tile width', (narrow.querySelector('.vl-samples') as unknown as HTMLElement).style.getPropertyValue('--sample-min') === '56px');
+
+// ---- thumbGrid rows: a few rows, the rest scrolled to; left out, the grid as before
+{
+  const tiles = () => [thumbTile({ label: 'One' }), thumbTile({ label: 'Two' })];
+  const all = thumbGrid({ tiles: tiles() });
+  check('thumbGrid rows: left out, the grid as before', all.querySelector('.vl-thumb-grid')?.getAttribute('class') === 'vl-thumb-grid');
+  const capped = thumbGrid({ tiles: tiles(), rows: 3 });
+  check('thumbGrid rows: the grid scrolls past them', capped.querySelector('.vl-thumb-grid')?.getAttribute('class') === 'vl-thumb-grid vl-thumb-grid--rows');
+  check('thumbGrid rows: the same tiles', capped.querySelectorAll('.vl-thumb').length === 2);
+}
 
 console.log(`\nsample-grid: ${pass} passed, ${fails.length} failed`);
 if (fails.length) process.exit(1);

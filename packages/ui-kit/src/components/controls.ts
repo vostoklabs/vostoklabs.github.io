@@ -846,6 +846,13 @@ export interface SegmentedOptions<T extends string = string> {
    * (`label`) names the group itself and wins. Default: none.
    */
   ariaLabel?: string;
+  /**
+   * Let nothing be picked: `clear()` lights no option and the pill stands down, until a click or
+   * a `setValue` picks one again. For quick picks over a finer control (three sizes over a size
+   * slider), where a value between them is none of them. Default false: exactly one option is
+   * always lit, as before, and `clear()` does nothing.
+   */
+  allowNone?: boolean;
 }
 
 /** What `segmentedControl` returns: a `ValueRow` plus per-option visibility. */
@@ -871,6 +878,8 @@ export type SegmentedRow<T extends string = string> = TaggedRow<T> & {
    * is on screen, a Pro mark once the pack is owned.
    */
   setBadge(value: T, badge: string | null): void;
+  /** With `allowNone`: light no option (`getValue()` is then null). Without it, nothing. */
+  clear(): void;
 };
 
 /** A segmented (tab-style) picker. Exactly one option is active.
@@ -912,7 +921,8 @@ export function segmentedControl<T extends string = string>(
   const indicator = el('span', { className: 'vl-tabs__indicator', attrs: { 'aria-hidden': 'true' } });
   root.append(indicator);
 
-  let active = opts.value ?? opts.options[0]?.value;
+  // Null only with `allowNone`, once `clear()` has lit nothing.
+  let active: T | null | undefined = opts.value ?? opts.options[0]?.value;
   const buttons = new Map<T, HTMLButtonElement>();
   const picturesByValue = new Map<T, HTMLElement>();
   /** A picture, or the skeleton pulse while there is none yet. */
@@ -942,7 +952,11 @@ export function segmentedControl<T extends string = string>(
    */
   const place = (animate: boolean) => {
     const btn = buttons.get(active as T);
-    if (!btn) return;
+    if (!btn) {
+      // Nothing picked (`allowNone`): the pill stands down rather than staying on the last pick.
+      if (opts.allowNone) indicator.classList.remove('is-ready');
+      return;
+    }
     const box = btn.getBoundingClientRect();
     /* Zero width means the active tab is not being rendered — the control is still detached,
        sits in a `display: none` panel, or the active option has been hidden by
@@ -1095,6 +1109,11 @@ export function segmentedControl<T extends string = string>(
     active = value;
     paint();
     if (notify) opts.onChange?.(value);
+  };
+  row.clear = () => {
+    if (!opts.allowNone || active === null) return;
+    active = null;
+    paint();
   };
   withAccess(row, () => active, [...buttons.values()]);
 
