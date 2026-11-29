@@ -51,6 +51,9 @@ export interface PictureBase {
 export interface PrepareOptions {
   /** Strip a flat background first (default on). */
   removeBg?: boolean;
+  /** Where the background colour is taken: `'edge'` (default) only where it joins the border,
+   *  `'everywhere'` wherever it is (see `removeBackground`). */
+  background?: 'edge' | 'everywhere';
   edits?: readonly PictureEdit[];
   crop?: CropBox | null;
   /** Stop after the edits, before the crop and the clean-up, and always keep the `base`: the
@@ -82,7 +85,7 @@ export function prepareArtwork(img: RgbaImage, opts: PrepareOptions = {}): Prepa
   const edits = opts.edits ?? [];
   const keepBase = edits.length > 0 || opts.forPicking === true;
   const fileAlpha = keepBase ? alphaOf(img) : null;
-  const matte = opts.removeBg !== false ? removeBackground(img) : null;
+  const matte = opts.removeBg !== false ? removeBackground(img, undefined, opts.background) : null;
   let base: PictureBase | null = null;
   if (fileAlpha) {
     const { data } = img;

@@ -9,6 +9,10 @@ import type { CropBox, PictureEdit, RegionSet, RGB } from './types';
 export interface ProcessOptions {
   /** Strip a flat background by edge flood-fill (skipped if image has alpha). */
   removeBg?: boolean;
+  /** With `removeBg`: where the background colour is taken. `'edge'` (default) only where it
+   *  joins the border, so a light area the artwork closes in stays. `'everywhere'` wherever it
+   *  is, so a line drawing on white traces as its lines, for a part that prints only ink. */
+  background?: 'edge' | 'everywhere';
   /** Edge smoothing strength, 0..1 (higher = smoother contours). */
   smoothing?: number;
   customColors?: RGB[];
@@ -176,7 +180,7 @@ export function processImage(
   // Background removal first so the flood fill sees the original alpha; then the customer's
   // edits and crop; compositing afterwards uses the detected/auto matte for the remaining soft
   // (anti-aliased) pixels, killing colored halos. cleanMask then despeckles + fills pinholes.
-  const { matte } = prepareArtwork(img, { removeBg: opts.removeBg !== false, edits: opts.edits, crop: opts.crop });
+  const { matte } = prepareArtwork(img, { removeBg: opts.removeBg !== false, background: opts.background, edits: opts.edits, crop: opts.crop });
   const q = quantize(img, colorCount, opts.customColors, matte, opts.mergeInto);
   if (opts.onFrame) {
     const frame = frameOf(q);
