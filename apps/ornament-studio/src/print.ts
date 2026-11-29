@@ -1,35 +1,22 @@
-// How the ornament prints: the project settings every file carries (each key checked
-// against Bambu Studio-saved 3MFs on 2026-11-19), and the numbers the estimate under Download
-// uses. The 3MF writer has project-wide settings only, so every shape is designed not to need
-// per-object ones: no supports anywhere, the same walls for body and hanger.
+// How the ornament prints: the one setting every file carries over the slicer's stock profile
+// (the brim; everything else is left as the stock profile has it), and the numbers the estimate
+// under Download uses. The 3MF writer has project-wide settings only, so every shape is designed
+// not to need per-object ones: no supports anywhere.
 import type { BodyOutline } from '@vostok/turned';
 import type { PlateChoice } from '@vostok/plates';
 import { jointOf } from './geometry/bells';
 
-/** The settings every ornament file carries. Strings, or a list for per-extruder keys. */
+/** The settings every ornament file carries: only the brim, which holds the body's small foot on
+ *  the plate. Strings, as Bambu Studio writes them. */
 export const BAUBLE_PROCESS: Record<string, string | string[]> = {
-  enable_support: '0',
-  print_sequence: 'by layer',
-  wall_loops: '2',
   brim_type: 'outer_only',
   brim_width: '5',
-  seam_position: 'back',
-  prime_tower_width: '25',
-  flush_multiplier: ['0.8'],
-  outer_wall_speed: ['100'],
-  outer_wall_acceleration: ['3000'],
-  bottom_shell_layers: '4',
-  layer_height: '0.2',
 };
 
-/** The settings for this body: three wall loops for the 1.32 mm wall (a big body's, and the open
- *  cage's at any size: its relief plan's cavity sits that far in), the tall brim when it stands
- *  tall on its foot. */
-export function processFor(outline: BodyOutline, relief?: { pattern: string; cavity: { inset: number } }): Record<string, string | string[]> {
-  const wall = relief?.pattern === 'cage' ? relief.cavity.inset : outline.wall;
+/** The settings for this body: the tall brim when it stands tall on its foot. */
+export function processFor(outline: BodyOutline): Record<string, string | string[]> {
   return {
     ...BAUBLE_PROCESS,
-    wall_loops: wall > 1 ? '3' : '2',
     // The jingle bell prints in two low halves, each wide on the plate: never the tall brim, so
     // its pieces' brims keep apart (`bells.ts` lays them out for 5 mm).
     brim_width: outline.diagnostics.brim && outline.style !== 'sleigh-bell' ? String(outline.diagnostics.brim) : BAUBLE_PROCESS.brim_width!,
@@ -120,19 +107,13 @@ export function piecesLayerSeconds(area: number, perimeter: number): number {
 }
 
 /**
- * A flat ornament or a family tree: face up, the raised colours as layers on top. No supports, and
- * no brim: a slab this flat stands on its own, and a brim drawn round a spinner's ornament would
- * fill the 0.4 mm gap that lets it turn ("no_brim" is the value Studio writes for None).
+ * A flat ornament or a family tree: face up, the raised colours as layers on top, and no brim: a
+ * slab this flat stands on its own, and a brim drawn round a spinner's ornament would fill the
+ * 0.4 mm gap that lets it turn ("no_brim" is the value Studio writes for None). Everything else is
+ * the stock profile's.
  */
 export const FLAT_PROCESS: Record<string, string | string[]> = {
-  enable_support: '0',
-  print_sequence: 'by layer',
-  wall_loops: '2',
   brim_type: 'no_brim',
-  seam_position: 'back',
-  prime_tower_width: '25',
-  flush_multiplier: ['0.8'],
-  layer_height: '0.2',
 };
 
 /** A flat piece's footprints: the base slab's, and the raised parts' together. */

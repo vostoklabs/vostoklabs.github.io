@@ -6,6 +6,7 @@
 // body's own outline (the angle round the axis, the length along the surface), from where it was
 // picked up. Past the body's edge the item stops at the edge, where it can be seen. One drag is
 // one undo step; the app's build loop builds coarse while it moves and in full once it rests.
+// Turning the mouse wheel while it is held resizes it (`scale`), in the same undo step.
 //
 // The maths is plain numbers (the node test runs it); `baubleDrag` wires it to the stage. It reads
 // the pointer's ray from the viewer (`pickRay`) and holds the orbit with `setOrbitEnabled`.
@@ -256,6 +257,85 @@ export function dragged(from: DragPlace, dTheta: number, dS: number, room: [numb
   return { around: around === -180 ? 180 : around, upDown: upDown + 0 };
 }
 
+/** Where an item stood when it was built, round the body and up it: its line's middle (radians,
+ *  mm along the outline); one copy of a repeated symbol by `copy`. Null when it was not built. */
+function builtAt(prep: Prepared, item: DragItem, copy: number): { theta: number; s: number } | null {
+  if (item.kind === 'words') {
+    const l = prep.layout?.lines;
+    if (!l?.length) return null;
+    return { theta: l[0]!.theta, s: (Math.min(...l.map((x) => x.s0)) + Math.max(...l.map((x) => x.s1))) / 2 };
+  }
+  const sym = item.kind === 'symbol' ? prep.symbols.find((x) => x.index === item.index) : undefined;
+  const laid = item.kind === 'text' ? prep.texts.find((t) => t.index === item.index) : sym;
+  const l = laid?.layout.lines[0];
+  if (!laid || !l) return null;
+  const turn = sym?.turns[copy] ?? 0;
+  return { theta: l.theta + (turn * Math.PI) / 180, s: (l.s0 + l.s1) / 2 };
+}
+
+/** The outline's point `s` mm along it from the foot edge, with its outward normal. */
+function outlineAt(o: BodyOutline, s: number): { r: number; z: number; nr: number; nz: number } {
+  let at = 0;
+  const pts = o.outer;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const d = Math.hypot(b.r - a.r, b.z - a.z);
+    if (at + d >= s && d > 0) {
+      const t = (s - at) / d;
+      return { r: a.r + (b.r - a.r) * t, z: a.z + (b.z - a.z) * t, nr: a.nr + (b.nr - a.nr) * t, nz: a.nz + (b.nz - a.nz) * t };
+    }
+    at += d;
+  }
+  const last = pts[pts.length - 1]!;
+  return { r: last.r, z: last.z, nr: last.nr, nz: last.nz };
+}
+
+/**
+ * How the stage moves an item, built at `built`, to `at` without rebuilding it: turned about the
+ * axis by the change in Around (exact), and carried up or down the body by the change in Up / down
+ * as round a ball that touches the body there with its centre on the axis (exact on a ball, close
+ * on the others; the rebuild that follows puts it exactly). A 4×4 matrix, column-major, in the
+ * frame the build's meshes are in (the axis on z); one copy of a repeated symbol by `copy`. Null
+ * when the item was not built.
+ */
+export function dragPose(prep: Prepared, item: DragItem, built: DragPlace, at: DragPlace, copy = 0): number[] | null {
+  const from = builtAt(prep, item, copy);
+  if (!from) return null;
+  const turn = ((at.around - built.around) * Math.PI) / 180;
+  const dS = at.upDown - built.upDown;
+  const p = outlineAt(prep.outline, from.s);
+  // The ball's radius: its centre where the normal meets the axis (a steep normal, near a pole,
+  // is held back so the ball stays a ball).
+  const rho = p.r / Math.max(0.2, p.nr);
+  const cz = p.z - p.nz * rho;
+  // Up the surface by dS: a turn of dS / rho about the horizontal axis across the item's middle.
+  const phi = -dS / rho;
+  const ax = -Math.sin(from.theta);
+  const ay = Math.cos(from.theta);
+  const c = Math.cos(phi);
+  const sn = Math.sin(phi);
+  const k = 1 - c;
+  // Rodrigues, about (ax, ay, 0).
+  const R = [
+    [c + ax * ax * k, ax * ay * k, ay * sn],
+    [ax * ay * k, c + ay * ay * k, -ax * sn],
+    [-ay * sn, ax * sn, c],
+  ];
+  // About the ball's centre (0, 0, cz): p' = R (p - C) + C.
+  const t = [-R[0]![2]! * cz, -R[1]![2]! * cz, cz - R[2]![2]! * cz];
+  // Then about the axis by `turn`.
+  const tc = Math.cos(turn);
+  const ts = Math.sin(turn);
+  const Z = (row: number[]) => [tc * row[0]! - ts * row[1]!, ts * row[0]! + tc * row[1]!, row[2]!];
+  const col = (j: number) => Z([R[0]![j]!, R[1]![j]!, R[2]![j]!]);
+  const c0 = col(0);
+  const c1 = col(1);
+  const c2 = col(2);
+  const tt = Z(t);
+  return [c0[0]!, c0[1]!, c0[2]!, 0, c1[0]!, c1[1]!, c1[2]!, 0, c2[0]!, c2[1]!, c2[2]!, 0, tt[0]!, tt[1]!, tt[2]!, 1];
+}
+
 export interface BaubleDragOptions {
   /** What the viewer draws in: presses are caught here on their way down to the canvas. */
   surface: HTMLElement;
@@ -272,8 +352,11 @@ export interface BaubleDragOptions {
   start(item: DragItem): void;
   /** The item is now here. */
   move(item: DragItem, at: DragPlace): void;
-  /** Let go: `moved` false for a press that moved nothing. */
+  /** Let go: `moved` false for a press that moved or resized nothing. */
   end(item: DragItem, moved: boolean): void;
+  /** The wheel turned while the item is held: make it `factor` times the size it is (more than 1
+   *  is bigger). The camera never zooms for it. */
+  scale?(item: DragItem, factor: number): void;
 }
 
 /**
@@ -365,6 +448,16 @@ export function baubleDrag(o: BaubleDragOptions): () => void {
   const leave = () => {
     if (!drag) o.surface.classList.remove('is-over-item');
   };
+  // The wheel resizes the item held, rather than zooming: a notch is about a tenth.
+  const wheel = (e: WheelEvent) => {
+    if (!drag || !o.scale) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    if (!px) return;
+    drag.moved = true;
+    o.scale(drag.item, Math.exp(-px / 1000));
+  };
 
   o.surface.addEventListener('pointerdown', down, { capture: true });
   o.surface.addEventListener('pointermove', move, { capture: true });
@@ -372,6 +465,7 @@ export function baubleDrag(o: BaubleDragOptions): () => void {
   o.surface.addEventListener('pointercancel', up, { capture: true });
   o.surface.addEventListener('lostpointercapture', up as EventListener, { capture: true });
   o.surface.addEventListener('pointerleave', leave);
+  o.surface.addEventListener('wheel', wheel, { capture: true, passive: false });
   return () => {
     o.surface.removeEventListener('pointerdown', down, { capture: true });
     o.surface.removeEventListener('pointermove', move, { capture: true });
@@ -379,5 +473,6 @@ export function baubleDrag(o: BaubleDragOptions): () => void {
     o.surface.removeEventListener('pointercancel', up, { capture: true });
     o.surface.removeEventListener('lostpointercapture', up as EventListener, { capture: true });
     o.surface.removeEventListener('pointerleave', leave);
+    o.surface.removeEventListener('wheel', wheel, { capture: true });
   };
 }

@@ -20,15 +20,15 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { symbolShapes } from '@vostok/symbols';
 import { RELIEF_DEFAULTS, type BodyStyle, type ReliefPattern, type Ring } from '@vostok/turned';
-import { BAUBLE_TEXT, DEFAULT_SETTINGS, FLAT_DETAILED, STYLE_TILES, coerceSettings, oneLineOf, type BaubleSymbol, type BaubleText, type OrnamentSettings } from '../src/state';
+import { BAUBLE_TEXT, DEFAULT_SETTINGS, FLAT_DETAILED, STYLE_TILES, coerceSettings, oneLineOf, spacingOf, type BaubleSymbol, type BaubleText, type OrnamentSettings } from '../src/state';
 import { baubleTextSpot, capCeiling, cleanSymbol, cleanText, flatSpot, minCapOf, prepare, requestOf, symbolSpot, SYMBOL_SIZE, type SymbolOutlines } from '../src/prepare';
 import { flatTextsOf, measureText, newTextSize, NEW_TEXT, textSpot as flatTextSpot } from '../src/flat-texts';
-import { builtUpDown, dragged, itemAt, surfaceAt, upDownRoom } from '../src/bauble-drag';
+import { builtUpDown, dragged, dragPose, itemAt, surfaceAt, upDownRoom } from '../src/bauble-drag';
 import { backdropMasks } from '../src/geometry/backdrop';
 import { buildBauble, type MeshOut } from '../src/geometry/build';
 import { buildFlat } from '../src/geometry/flat';
 import { closeGaps, shapeLogo, LOGO_FRAME } from '../src/geometry/logo';
-import { logoIdOf, outlineKeyOf, printableLogo, LOGO_PRINT } from '../src/logo-item';
+import { logoIdOf, logoNotes, outlineKeyOf, printableLogo, LOGO_PRINT } from '../src/logo-item';
 import { logoAssetsOf, logoReady, restoreLogoAssets } from '../src/logo';
 import { flatRequestOf, flatSymbolsOf, prepareFlat } from '../src/prepareFlat';
 import type { Face } from '../src/words';
@@ -179,9 +179,11 @@ const minCap = minCapOf(face);
   const wordsOnly = build({ ...words, backdrop: 'flat' });
   check(patched.result.relief.maskedShare > wordsOnly.result.relief.maskedShare + 0.04, `smooth under 4 copies: four more patches (${(wordsOnly.result.relief.maskedShare * 100).toFixed(1)} → ${(patched.result.relief.maskedShare * 100).toFixed(1)} %)`);
 
-  // Refused in words.
-  const onWords = prepare({ ...words, symbols: [sym({ upDown: 0 })] }, face, supports, outlines);
-  check(onWords.diagnostics.some((d) => d.code === 'symbol-words' && d.level === 'error'), `on the words: refused (${onWords.diagnostics.map((d) => d.message).join('; ')})`);
+  // On the words: a look of its own, built with them; glued in, refused (the pieces would overlap).
+  const onWords = build({ ...words, symbols: [sym({ upDown: 0 })] }, outlines);
+  check(!onWords.prep.diagnostics.length && !onWords.result.diagnostics.some((d) => d.level === 'error') && onWords.result.words!.volume > plainWords, `on the words: built as placed (${[...onWords.prep.diagnostics, ...onWords.result.diagnostics].map((d) => d.message).join('; ')})`);
+  const gluedOn = prepare({ ...words, printMode: 'glue', symbols: [sym({ upDown: 0 })] }, face, supports, outlines);
+  check(gluedOn.diagnostics.some((d) => d.code === 'symbol-words' && d.level === 'error'), `on the words, glued in: refused (${gluedOn.diagnostics.map((d) => d.message).join('; ')})`);
   const crowded = prepare({ ...words, symbols: [sym({ size: 30, repeat: 12 })] }, face, supports, outlines);
   check(crowded.diagnostics.some((d) => d.code === 'symbol-repeat'), 'twelve copies of a big one: refused, they run into each other');
   const thin = build({ ...words, symbols: [sym({ size: 6 })] }, outlines);
@@ -238,7 +240,7 @@ const minCap = minCapOf(face);
   const base: OrnamentSettings = { ...DEFAULT_SETTINGS, line1: 'Joy', textSize: 12 };
   const plain = build(base);
   const least = minCapOf(face);
-  const measure = (cap: number) => measureText(face, NEW_TEXT, cap, base.letterSpacing);
+  const measure = (cap: number) => measureText(face, NEW_TEXT, cap, spacingOf(base, 'paytone-one'));
   const spot = baubleTextSpot(plain.prep, newTextSize(least), least, measure);
   check(spot.around === 0 && spot.upDown < 0 && spot.size >= least - 1e-6, `a new text goes under the words (around ${spot.around}°, up / down ${spot.upDown} mm, ${spot.size} mm)`);
   const text = (over: Partial<BaubleText> = {}): BaubleText => ({ text: 'Ava', size: spot.size, rotate: 0, around: spot.around, upDown: spot.upDown, ...over });
@@ -303,7 +305,7 @@ const minCap = minCapOf(face);
   // A text added first takes the place under the words: a symbol added after it goes clear of it.
   {
     const least = minCapOf(face);
-    const tAt = baubleTextSpot(plain, newTextSize(least), least, (cap) => measureText(face, NEW_TEXT, cap, base.letterSpacing));
+    const tAt = baubleTextSpot(plain, newTextSize(least), least, (cap) => measureText(face, NEW_TEXT, cap, spacingOf(base, 'paytone-one')));
     const withText: OrnamentSettings = { ...base, baubleTexts: [{ text: 'Ava', size: tAt.size, rotate: 0, around: tAt.around, upDown: tAt.upDown }] };
     const sAt = symbolSpot(prepare(withText, face, supports), outlines.get(TREE_ID)!);
     const both = prepare({ ...withText, symbols: [{ id: TREE_ID, size: sAt.size, rotate: 0, around: sAt.around, upDown: sAt.upDown, repeat: 1 }] }, face, supports, outlines);
@@ -382,6 +384,14 @@ const minCap = minCapOf(face);
   check(wrapped.around === -160, `Around goes on past 180° (170 + 30 → ${wrapped.around})`);
   check(room[0] < 0 && room[1] >= 0 && dragged({ around: 0, upDown: 0 }, 0, 500, room).upDown === Math.round(room[1] * 2) / 2 && dragged({ around: 0, upDown: 0 }, 0, -500, room).upDown === Math.round(room[0] * 2) / 2, `up and down stop at the band's ends (${room.map((r) => r.toFixed(1)).join(' to ')} mm)`);
   check(dragged({ around: 0, upDown: 28 }, 0, 10, [-50, 50]).upDown === 30, 'and never past the row\'s 30 mm');
+  // While held, the stage moves the words without a rebuild (`dragPose`): their middle lands
+  // where the rebuild then puts it.
+  const pose = dragPose(prep, { kind: 'words' }, { around: s.around, upDown: builtUpDown(prep, { kind: 'words' })! }, moved)!;
+  const p0 = on(w.theta, mid).p;
+  const posed = [0, 1, 2].map((i) => pose[i]! * p0[0] + pose[4 + i]! * p0[1] + pose[8 + i]! * p0[2] + pose[12 + i]!);
+  const p1 = on(after.theta, (after.s0 + after.s1) / 2).p;
+  const miss = Math.hypot(posed[0]! - p1[0], posed[1]! - p1[1], posed[2]! - p1[2]);
+  check(miss < 0.8, `held, the words are drawn where the rebuild puts them (${miss.toFixed(2)} mm off)`);
 }
 
 // ---- a new symbol on a flat ornament goes clear of the words and of the edge ---------------------
@@ -409,7 +419,7 @@ const minCap = minCapOf(face);
     const s: OrnamentSettings = { ...DEFAULT_SETTINGS, kind: 'flat', flatShape: 'round', flatSize: 100, line1: 'Hello\nworld' };
     const least = minCapOf(face);
     const plain = buildFlat(wasm, { ...flatRequestOf(s, prepareFlat(s, face, supports), NONE), resolution: 'coarse' });
-    const tAt = flatTextSpot(plain.design ?? null, newTextSize(least), least, (cap) => measureText(face, NEW_TEXT, cap, s.letterSpacing));
+    const tAt = flatTextSpot(plain.design ?? null, newTextSize(least), least, (cap) => measureText(face, NEW_TEXT, cap, spacingOf(s, 'paytone-one')));
     const withText: OrnamentSettings = { ...s, flatTexts: [{ text: NEW_TEXT, size: tAt.size, rotate: 0, x: tAt.x, y: tAt.y }] };
     const texts = flatTextsOf(withText, face, supports).texts;
     const second = buildFlat(wasm, { ...flatRequestOf(withText, prepareFlat(withText, face, supports), NONE, [], texts), resolution: 'coarse' });
@@ -498,7 +508,7 @@ const minCap = minCapOf(face);
   const at = flatSpot(first.design ?? null, 20);
   const withLogo: OrnamentSettings = { ...flat, flatSymbols: [{ id, size: at.size, rotate: 0, x: at.x, y: at.y, invert: false, detail: 50 }] };
   const got = await flatSymbolsOf(withLogo.flatSymbols, (_id, it) => Promise.resolve(outlines.get(outlineKeyOf(it))!));
-  check(got.symbols[0]?.gap === LOGO_PRINT.gap && got.symbols[0]?.shapes.length === 3 && !got.diagnostics.length && got.notes.length === 1, `flat: the specks left off and said, the gap sent (${got.notes.join('; ')})`);
+  check(got.symbols[0]?.gap === LOGO_PRINT.gap && got.symbols[0]?.shapes.length === 3 && !got.diagnostics.length && got.notes.length === 2 && got.notes.includes(`Gaps under ${LOGO_PRINT.gap} mm in your logo closed`), `flat: the specks left off, the blocks' gap closed, both said; the gap sent (${got.notes.join('; ')})`);
   const r = buildFlat(wasm, { ...flatRequestOf(withLogo, prepareFlat(withLogo, face, supports), NONE, got.symbols), resolution: 'coarse' });
   const raisedOf = (x: typeof r) => x.parts.filter((p) => p.role !== 'base').reduce((v, p) => v + p.mesh.volume, 0);
   const added = raisedOf(r) - raisedOf(first);
@@ -518,6 +528,36 @@ const minCap = minCapOf(face);
   const assets = logoAssetsOf({ symbols: [item({ id: logoIdOf('abcdef12') })], flatSymbols: [{ id: logoIdOf('deadbeef00'), size: 10, rotate: 0, x: 0, y: 0 }, { id: logoIdOf('cafe0001'), size: 10, rotate: 0, x: 0, y: 0 }] });
   check(Object.keys(assets).join() === 'abcdef12,deadbeef00' && JSON.stringify(assets.abcdef12!.parts) === '{"0":"fill"}', `a file: the logos placed come back, the rest skipped (${Object.keys(assets).join(', ')}; parts ${JSON.stringify(assets.abcdef12?.parts)})`);
   check(JSON.parse(JSON.stringify(assets)).deadbeef00.data === 'data:image/png;base64,iVBORw0KGgo=', 'a file: JSON-safe');
+}
+
+// ---- your logo as the import window shows it --------------------------------------------------
+// A V of five slanted parts as the SVG reader hands it over (its unit box): a bar, and four strips
+// as wide as the gaps between them, the last one short. The window shows five parts; the build
+// keeps five, and joins them only at a size where the gaps are under `LOGO_PRINT.gap`, and says so.
+{
+  const lean = 0.36;
+  const strip = (x: number, y0: number, y1: number, w: number): Ring => [[x + lean * y0, y0], [x + w + lean * y0, y0], [x + w + lean * y1, y1], [x + lean * y1, y1]];
+  const drawn: Ring[] = [strip(0.45, 0, 1, 0.3), strip(0.27, 0, 0.55, 0.09), strip(0.09, 0.2, 0.75, 0.09), strip(-0.09, 0.4, 0.95, 0.09), strip(-0.27, 0.88, 1, 0.09)];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const r of drawn) for (const [x, y] of r) [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+  const side = Math.max(x1 - x0, y1 - y0);
+  const read = drawn.map((r) => [r.map(([x, y]) => [(x - (x0 + x1) / 2) / side, (y - (y0 + y1) / 2) / side] as [number, number])]);
+  const ringArea = (r: Ring) => Math.abs(r.reduce((a, p, i) => a + p[0] * r[(i + 1) % r.length]![1] - r[(i + 1) % r.length]![0] * p[1], 0) / 2);
+  const unit = shapeLogo(wasm, read, false);
+  check(unit.length === 5 && ringArea(read[4]![0]!) < 0.01, `the V: all five parts kept, the short strip too (${unit.length} parts; it is ${ringArea(read[4]![0]!).toFixed(4)} of the reader's unit box)`);
+  const inMm = (size: number) => {
+    const kept = printableLogo(unit, size);
+    let lo = Infinity, hi = -Infinity;
+    for (const isl of unit) for (const [, y] of isl[0]!) [lo, hi] = [Math.min(lo, y), Math.max(hi, y)];
+    const k = size / (hi - lo);
+    return { kept, mm: kept.islands.map((isl) => isl.map((r) => r.map(([x, y]) => [x * k, y * k] as [number, number]))) };
+  };
+  const big = inMm(16);
+  const joinedBig = closeGaps(wasm, big.mm, LOGO_PRINT.gap).length;
+  check(big.kept.joined === 0 && joinedBig === 5 && !logoNotes(big.kept).length, `the V at 16 mm (gaps 1.4 mm): five parts printed, nothing to say (${joinedBig} parts; ${logoNotes(big.kept).join('; ')})`);
+  const small = inMm(6);
+  const joinedSmall = closeGaps(wasm, small.mm, LOGO_PRINT.gap).length;
+  check(small.kept.joined === 4 && joinedSmall === 1 && logoNotes(small.kept).includes(`Gaps under ${LOGO_PRINT.gap} mm in your logo closed`), `the V at 6 mm (gaps 0.5 mm): the four kept joined into one in the worker, and said (${small.kept.joined} counted, ${joinedSmall} printed; ${logoNotes(small.kept).join('; ')})`);
 }
 
 console.log(`\nornament-studio words & symbols: ${checks - failures}/${checks} checks passed`);

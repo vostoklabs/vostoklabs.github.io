@@ -4,7 +4,7 @@
 // through here.
 import type { ViewerPart } from '@vostok/viewer';
 import type { Surface } from '@vostok/viewer/surface';
-import { GOLD, type OrnamentSettings } from './state';
+import { GOLD, symbolsColourOf, type OrnamentSettings } from './state';
 import type { BuildResult, MeshOut } from './geometry/build';
 import type { FlatResult } from './geometry/flatTypes';
 import type { Pose } from './geometry/bells';
@@ -95,9 +95,10 @@ export function upright<M extends MeshOut & WithSurface>(m: M, y0: number, thick
 /**
  * Ornament: the bauble with its hanger screwed on, as it hangs. Plates: what the file holds, the
  * ornament on plate 1 and the hanger standing beside it (`maxR` is the body's widest radius) as it
- * prints on plate 2, and glue-in letters face down in front of it.
+ * prints on plate 2, and glue-in letters face down in front of it. `apart`: the words' part drawn
+ * one item at a time (`BuildResult.items`, each named `Words:<key>`), so a drag can move one.
  */
-export function baubleParts(result: BuildResult, s: OrnamentSettings, maxR: number, view: View): ViewerPart[] {
+export function baubleParts(result: BuildResult, s: OrnamentSettings, maxR: number, view: View, apart = false): ViewerPart[] {
   // As it hangs, a piece that prints turned over or apart (the Icicle on its neck, the jingle
   // bell's halves and ball) goes back where it hangs; in Plates, it stays where it prints.
   const hung = <M extends MeshOut & WithSurface>(m: M, pose: Pose | undefined): M => (view === 'ornament' && pose ? posed(m, pose) : m);
@@ -114,7 +115,13 @@ export function baubleParts(result: BuildResult, s: OrnamentSettings, maxR: numb
       y1 = Math.max(y1, glued.vertProperties[i + 1]!);
     }
     parts.push(toPart('Letters', posed(glued, { over: false, x: -(x0 + x1) / 2, y: -maxR - 15 - y1, z: 0 }), s.wordsColor));
-  } else if (result.words) parts.push(toPart('Words', hung(result.words, result.hang), s.wordsColor));
+  } else if (apart && view === 'ornament' && result.items?.length) {
+    // A symbol in a colour of its own is drawn in it.
+    for (const item of result.items) parts.push(toPart(`Words:${item.key}`, hung(item, result.hang), result.symbols && item.key.startsWith('symbol:') ? symbolsColourOf(s) : s.wordsColor));
+  } else {
+    if (result.words) parts.push(toPart('Words', hung(result.words, result.hang), s.wordsColor));
+    if (result.symbols) parts.push(toPart('Symbols', hung(result.symbols, result.hang), symbolsColourOf(s)));
+  }
   for (const x of result.extras ?? []) parts.push(bodyPart(x.name, hung(x.mesh, x.hang), s.bodyColor));
   // On the plates, the hanger stands to the right of everything on plate 1.
   let right = maxR;

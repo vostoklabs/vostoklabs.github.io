@@ -4,7 +4,7 @@
 // this path.
 import { profileDepthAt, type Diagnostic } from '@vostok/ui-kit';
 import { bodyOutline, WRAP, wrapHome, wrapLayout, type BodyOutline, type RibProfile, type Ring, type WrapLayout } from '@vostok/turned';
-import { BAUBLE_TEXT, FIT_MM, backdropOf, linesOf, topApart, wordsApart, type BaubleSymbol, type BaubleText, type OrnamentSettings } from './state';
+import { BAUBLE_TEXT, FIT_MM, backdropOf, linesOf, spacingOf, symbolsColourOf, topApart, wordsApart, type BaubleSymbol, type BaubleText, type OrnamentSettings } from './state';
 import { layLines, laySymbol, scaleIslands, strokeOf, type Face, type LaidLine } from './words';
 import type { BuildRequest } from './geometry/build';
 import type { FlatDesign } from './geometry/flatTypes';
@@ -141,8 +141,8 @@ export function prepare(s: OrnamentSettings, face: Face, supports: (text: string
   const words = prepareWords(s, face, supports, outline, homeS, diagnostics, notes);
   const symbols = prepareSymbols(s, outlines, outline, homeS, words.layout, diagnostics, notes);
   const texts = prepareTexts(s, face, supports, outline, homeS, words.layout, symbols, diagnostics, notes);
-  // Glue-in: a letter or a symbol too big to lie flat under one face is said here, before the build
-  // (which refuses it too), so Surprise me and the status line know it at once.
+  // Glue-in: a letter or a symbol too big to lie flat, even split, is said here, before the build
+  // (which refuses exactly that too), so Surprise me and the status line know it at once.
   if (s.printMode === 'glue') {
     const big = (layout: WrapLayout | null, islands: Ring[][][]) => !!layout && glueTooBig(outline, layout, islands);
     if (big(words.layout, words.islands) || texts.some((t) => big(t.layout, [t.islands]))) diagnostics.push(glueSays('big', 'letters'));
@@ -173,27 +173,79 @@ function prepareWords(s: OrnamentSettings, face: Face, supports: (text: string) 
     if (s.textSize < minCap - 1e-9) notes.push('Letters made bigger so every stroke prints');
     cap = minCap;
   }
-  const laid = layLines(face, lines, cap, s.letterSpacing);
-  const layout = wrapLayout(outline, {
-    lines: laid.map((l) => l.metrics),
-    cap,
-    lineSpacing: s.lineSpacing / 100,
-    around: s.around + FACING,
-    upDown: s.upDown,
-    homeS,
-    front: { share: FRONT_SHARE, floor: minCap },
-  });
-  if (layout.refused) {
-    diagnostics.push({ level: 'error', code: 'words', message: layout.refused, fix: 'Shorten the words, or make the ornament bigger.' });
+  const layAt = (ask: number) => {
+    const laid = layLines(face, lines, ask, spacingOf(s, s.font));
+    const layout = wrapLayout(outline, {
+      lines: laid.map((l) => l.metrics),
+      cap: ask,
+      lineSpacing: s.lineSpacing / 100,
+      around: s.around + FACING,
+      upDown: s.upDown,
+      homeS,
+      front: { share: FRONT_SHARE, floor: minCap },
+    });
+    return { layout, islands: laid.map((l) => scaleIslands(l.islands, layout.cap / ask)) };
+  };
+  let out = layAt(cap);
+  if (out.layout.refused) {
+    diagnostics.push({ level: 'error', code: 'words', message: out.layout.refused, fix: 'Shorten the words, or make the ornament bigger.' });
     return none;
   }
-  if (layout.cap < minCap - 1e-6) {
+  if (out.layout.cap < minCap - 1e-6) {
     diagnostics.push({ level: 'error', code: 'stroke', message: 'Letters too thin to print at this size', fix: 'Shorten the words, make the ornament bigger, or pick a bolder font.' });
     return none;
   }
-  notes.push(...layout.notes);
-  const k = layout.cap / cap;
-  return { layout, islands: laid.map((l) => scaleIslands(l.islands, k)) };
+  // Glued in, every letter lies flat under its face, or is split into parts that do: only when no
+  // split will do are they made smaller, never under what the face prints (where one still will
+  // not, `prepare` says so).
+  if (s.printMode === 'glue') {
+    const first = out.layout.cap;
+    out = glueFit(out, minCap, outline, layAt);
+    if (out.layout.cap < first - 1e-6) notes.push('Letters made smaller so each one glues in flat');
+  }
+  notes.push(...out.layout.notes);
+  return out;
+}
+
+/**
+ * A laid-out line or block kept at its size when every letter glues in (lies flat under its face,
+ * or is split into parts that do: `glueTooBig`); else made smaller, down to `minCap`, to the
+ * biggest size at which they do (the range halved five times). At `minCap` when even that will not
+ * (`prepare` then says so).
+ */
+function glueFit<T extends { layout: WrapLayout; islands: Ring[][][] }>(laid: T, minCap: number, outline: BodyOutline, layAt: (cap: number) => T): T {
+  const fits = (t: T) => !t.layout.refused && t.layout.lines.length > 0 && !glueTooBig(outline, t.layout, t.islands);
+  if (laid.layout.cap <= minCap + 1e-6 || fits(laid)) return laid;
+  const least = layAt(minCap);
+  if (least.layout.refused || !least.layout.lines.length) return laid;
+  if (!fits(least)) return least;
+  let best = least;
+  let lo = minCap;
+  let hi = laid.layout.cap;
+  for (let i = 0; i < 5; i++) {
+    const mid = (lo + hi) / 2;
+    const t = layAt(mid);
+    if (fits(t)) {
+      best = t;
+      lo = mid;
+    } else hi = mid;
+  }
+  return best;
+}
+
+/**
+ * The bauble's Text size row as it can be set for these settings, mm: from the smallest capitals
+ * the face prints to the biggest these words can be on this body (its width's share, the front,
+ * and, glued in, flat enough for every letter), on the row's half-millimetre steps. `min === max`
+ * when there is nothing to choose: the face's least is already the most the body takes.
+ */
+export function textSizeRange(s: OrnamentSettings, face: Face, supports: (text: string) => boolean): { min: number; max: number } {
+  const shallow = s.pattern === 'smooth' || s.pattern === 'cage' || backdropOf(s) !== 'pattern';
+  const outline = wordsOutline(bodyOutline({ style: s.style, size: s.size, curve: curveOf(s) }), shallow);
+  const min = Math.ceil(minCapOf(face) * 2 - 1e-9) / 2;
+  const ceiling = capCeiling(outline);
+  const most = prepareWords({ ...s, textSize: ceiling }, face, supports, outline, wrapHome(outline, VIEW_ELEVATION), [], []).layout?.cap ?? ceiling;
+  return { min, max: Math.max(min, Math.floor(most * 2 + 1e-9) / 2) };
 }
 
 /** Where a laid-out line's ink lies on the body: its angles (radians, centre and half width) and
@@ -225,6 +277,7 @@ function prepareSymbols(s: OrnamentSettings, outlines: SymbolOutlines | undefine
     if (!notes.includes(n)) notes.push(n);
   };
   const wordPrints: Footprint[] = (words?.lines ?? []).map((l) => ({ theta: l.theta, half: l.halfAngle, s0: l.s0, s1: l.s1 }));
+  const glue = s.printMode === 'glue';
   s.symbols.forEach((raw, index) => {
     // A logo's outline is held by its look (`outlineKeyOf`); one not traced is left out.
     const traced = outlines?.get(outlineKeyOf(raw));
@@ -253,13 +306,16 @@ function prepareSymbols(s: OrnamentSettings, outlines: SymbolOutlines | undefine
     if (sym.repeat > 1 && 2 * print.half + SYMBOL_GAP / rho > (2 * Math.PI) / sym.repeat) {
       say('symbol-repeat', 'The repeated symbols run into each other', 'Fewer copies round, or make the symbol smaller.');
     }
-    for (const t of turns) {
-      const copy = { ...print, theta: print.theta + (t * Math.PI) / 180 };
-      if (wordPrints.some((w) => clash(copy, w, SYMBOL_GAP, Math.min(rho, words!.lines[0]!.rho)))) {
-        say('symbol-words', 'A symbol is on the words', 'Move it with Around or Up / down, or make it smaller.');
-        break;
+    // A symbol over the words prints as one raised shape with them, a look of its own, so it is
+    // left as placed. Glued in, the two would be pieces lying in one another's slots: refused.
+    if (glue)
+      for (const t of turns) {
+        const copy = { ...print, theta: print.theta + (t * Math.PI) / 180 };
+        if (wordPrints.some((w) => clash(copy, w, SYMBOL_GAP, Math.min(rho, words!.lines[0]!.rho)))) {
+          say('symbol-words', 'A symbol is on the words', 'Glued-in pieces cannot overlap: move it with Around or Up / down, or make it smaller.');
+          break;
+        }
       }
-    }
     out.push({ index, id: sym.id, layout, islands: scaleIslands(laid.islands, k), turns, size: layout.cap, rotate: sym.rotate, ...(logo ? { gap: LOGO_PRINT.gap } : {}) });
   });
   return out;
@@ -311,8 +367,9 @@ const footprintOf = (l: WrapLayout['lines'][number], turn = 0): Footprint => ({ 
 /**
  * The texts added on the bauble, each a line of its own wrapped where the customer put it, at its
  * own size (never under what the face prints) and turn. Each problem is said by the text's number:
- * one the face cannot write, one with no room, and one on the words, a symbol or another text
- * (refused, as a symbol on the words is: the two would print as one blot).
+ * one the face cannot write, one with no room, and one on the words or another text (refused:
+ * letters over letters print as one blot). A symbol over a text is a look, as over the words;
+ * glued in it is refused, since the pieces would lie in one another's slots.
  */
 function prepareTexts(s: OrnamentSettings, face: Face, supports: (text: string) => boolean, outline: BodyOutline, homeS: number, words: WrapLayout | null, symbols: PreparedSymbol[], diagnostics: Diagnostic[], notes: string[]): PreparedText[] {
   const out: PreparedText[] = [];
@@ -323,7 +380,7 @@ function prepareTexts(s: OrnamentSettings, face: Face, supports: (text: string) 
   };
   const taken: { print: Footprint; rho: number }[] = [
     ...(words?.lines ?? []).map((l) => ({ print: footprintOf(l), rho: l.rho })),
-    ...symbols.flatMap((p) => p.turns.map((t) => ({ print: footprintOf(p.layout.lines[0]!, t), rho: p.layout.lines[0]!.rho }))),
+    ...(s.printMode === 'glue' ? symbols.flatMap((p) => p.turns.map((t) => ({ print: footprintOf(p.layout.lines[0]!, t), rho: p.layout.lines[0]!.rho }))) : []),
   ];
   s.baubleTexts.forEach((raw, index) => {
     const t = cleanText(raw);
@@ -335,9 +392,19 @@ function prepareTexts(s: OrnamentSettings, face: Face, supports: (text: string) 
       return;
     }
     if (t.size < minCap - 1e-9) note('Letters made bigger so every stroke prints');
-    const cap = Math.max(t.size, minCap);
-    const line = turnedLine(face, text, cap, s.letterSpacing, t.rotate);
-    const layout = wrapLayout(outline, { lines: [line.metrics], cap, around: t.around + FACING, upDown: t.upDown, homeS });
+    const layAt = (cap: number) => {
+      const line = turnedLine(face, text, cap, spacingOf(s, s.font), t.rotate);
+      const layout = wrapLayout(outline, { lines: [line.metrics], cap, around: t.around + FACING, upDown: t.upDown, homeS });
+      return { layout, islands: [scaleIslands(line.islands, layout.cap / cap)] };
+    };
+    let laid = layAt(Math.max(t.size, minCap));
+    // Glued in, smaller until each letter lies flat (as the words are).
+    if (s.printMode === 'glue' && !laid.layout.refused && laid.layout.lines.length) {
+      const first = laid.layout.cap;
+      laid = glueFit(laid, minCap, outline, layAt);
+      if (laid.layout.cap < first - 1e-6) note('Letters made smaller so each one glues in flat');
+    }
+    const layout = laid.layout;
     if (layout.refused || !layout.lines.length) {
       diagnostics.push({ level: 'error', code: `text-room-${index}`, message: `No room for Text ${n} on this shape`, fix: 'Make it smaller or shorter, or pick another style.' });
       return;
@@ -354,7 +421,7 @@ function prepareTexts(s: OrnamentSettings, face: Face, supports: (text: string) 
       diagnostics.push({ level: 'error', code: `text-words-${index}`, message: `Text ${n} is on the words, a symbol or another text`, fix: 'Drag it clear on the ornament, or change its Around or Up / down.' });
     }
     taken.push({ print, rho: l.rho });
-    out.push({ index, layout, islands: scaleIslands(line.islands, layout.cap / cap), rotate: t.rotate });
+    out.push({ index, layout, islands: laid.islands[0]!, rotate: t.rotate });
   });
   return out;
 }
@@ -580,6 +647,9 @@ export function requestOf(s: OrnamentSettings, prep: Prepared, seeds: BuildReque
           ],
           raise: s.raise,
           apart: wordsApart(s),
+          // Symbols in a colour of their own: a part of their own, apart from the body unless
+          // that colour is the body's.
+          ...(symbolsOwn(s) ? { own: { apart: symbolsColourOf(s).toLowerCase() !== s.bodyColor.toLowerCase() } } : {}),
         }
       : null,
     backdrop: backdropOf(s),
@@ -588,11 +658,19 @@ export function requestOf(s: OrnamentSettings, prep: Prepared, seeds: BuildReque
     ...(s.printMode === 'glue' ? { glue: true } : {}),
     // The head for a screw-in; else the type itself (a top printed with the body, or the Hole).
     hanger: s.hangerType === 'screw' ? s.hanger : s.hangerType,
+    // The hanger's string hole faces the way the words do.
+    face: s.around + FACING,
     topApart: topApart(s),
     fit: FIT_MM[s.fit],
     ...(stripesOn(s) ? { stripes: { count: stripeCount(prep.outline.maxR), twist: STRIPES.twist } } : {}),
     seeds,
   };
+}
+
+/** Whether the bauble's symbols print in a colour of their own, not the words': with an AMS, a
+ *  Symbols colour picked and not the words'. */
+export function symbolsOwn(s: OrnamentSettings): boolean {
+  return s.kind === 'bauble' && s.printMode === 'ams' && symbolsColourOf(s).toLowerCase() !== s.wordsColor.toLowerCase();
 }
 
 /** Whether the body prints in stripes: asked for, with an AMS, in a second colour, and not on the

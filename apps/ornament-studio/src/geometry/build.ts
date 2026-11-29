@@ -31,12 +31,12 @@ import { polarVoids } from '@vostok/watermark';
 import { BODY, bodyOutline, type BodyCurve, cageCutter, cagePlan, GLUE, reliefCavity, reliefMesh, reliefReach, reliefWithCut, threadBore, THREAD, WRAP, wrapSolid, type BodyStyle, type ReliefPattern, type ReliefPlan, type RibProfile, type Ring, type WrapLayout } from '@vostok/turned';
 import { printedVolume } from '../print';
 import { backdropMasks, type Backdrop, type PlateShape } from './backdrop';
-import { buildHanger, HANGER, type HangerHead } from './hanger';
+import { buildHanger, HANGER, stringHole, type HangerHead } from './hanger';
 import { buildTop, finialFor, isHangerTop, knobHole, neckPlug, TOPS, type HangerTop } from './tops';
 import { hangOf, isJingle, jinglePlaces, markSpec, onPlate, type Pose } from './bells';
 import { jingleOpenings, jingleParts, jointMask } from './jingle';
 import { splitStripes, stripeRegion } from './stripes';
-import { closeGaps } from './logo';
+import { closeGaps, thickenThinLines, LOGO_THICKENED } from './logo';
 import { buildGlue, type GlueBuild, type GlueItem } from './glue';
 
 export interface BuildRequest {
@@ -57,8 +57,10 @@ export interface BuildRequest {
    *  `rotate`: the symbol's own turn as laid out, degrees (its plate turns with it). `text`: an
    *  added text laid out the same way (its letters are held to the face's least size already, so
    *  the symbols' stroke check is not run on it). `gap`: your logo's parts closer than this, mm,
-   *  are joined first (`logo.ts`). */
-  symbols?: { list: { layout: WrapLayout; islands: Ring[][]; turns: number[]; index: number; rotate?: number; text?: boolean; gap?: number }[]; raise: number; apart: boolean } | null;
+   *  are joined first (`logo.ts`). `own`: the symbols (not the added texts) print in a colour of
+   *  their own, `apart` from the body when it is not the body's; absent, they are in the words'
+   *  part, as they always were. */
+  symbols?: { list: { layout: WrapLayout; islands: Ring[][]; turns: number[]; index: number; rotate?: number; text?: boolean; gap?: number }[]; raise: number; apart: boolean; own?: { apart: boolean } } | null;
   /** Under the words and symbols: the pattern runs on under them (the default), or a smooth
    *  patch round each that they stand on, following their outline ('flat') or a plate
    *  (`backdrop.ts`). */
@@ -68,6 +70,12 @@ export interface BuildRequest {
   /** A screw-in head; or the body ends in a finial (`tops.ts`): the Built-in loop printed on it, or
    *  the Hole, a string through its knob and no hanger at all. */
   hanger: HangerHead | HangerTop | 'hole';
+  /** Degrees about the axis the string hole faces once the ornament is together, as the wrap
+   *  core's `around` counts (0 faces -Y, counter-clockwise from above): the words' own, so the
+   *  hole and the words face the same way. A screw-in hanger is never turned for it: the body's
+   *  thread starts where the hanger, screwed home, ends facing so. Absent: every part as it is
+   *  modelled, unturned. */
+  face?: number;
   /** A top printed with the body is its own part, in the hanger's colour (AMS, a colour of its
    *  own); otherwise it is the body's. */
   topApart?: boolean;
@@ -100,6 +108,9 @@ export interface BuildResult {
    *  solid volume; see `printedVolume`). */
   body: MeshOut & { printed: number };
   words: MeshOut | null;
+  /** The symbols in a colour of their own (`BuildRequest.symbols.own`), where a symbol over the
+   *  words shows and the words give way to it. Absent or null: they are in `words`, or the body's. */
+  symbols?: MeshOut | null;
   /** Null for the Hole and the tops printed with the body: nothing to print but the body. */
   hanger: MeshOut | null;
   /** A top printed with the body, as its own part in the hanger's colour: standing on the neck
@@ -114,15 +125,23 @@ export interface BuildResult {
   relief: ReliefPlan;
   /** What the build found that will not print: a symbol with strokes under 0.8 mm. */
   diagnostics: Diagnostic[];
+  /** What the build changed so it prints, for the status line (your logo's thin lines thickened). */
+  notes?: string[];
   resolution: 'coarse' | 'full';
   ms: number;
   /** Where the body and the words sit as the ornament hangs, from where they print (the Icicle
    *  prints turned over, standing on its neck: `bells.ts`). Absent: they print as they hang. */
   hang?: Pose;
   /** Glue-in: every piece as it prints, face down in reading order, for the letters' plate (2),
-   *  with how many there are (words and texts; symbols, each copy counted) and their footprint on
-   *  the bed (mm², mm). `words` is then the pieces in their slots, shown, never exported. */
-  letters?: (MeshOut & { letters: number; symbols: number; area: number; perimeter: number }) | null;
+   *  with how many there are (words and texts; symbols, each copy counted; letters split into
+   *  parts to lie flat) and their footprint on the bed (mm², mm). `words` is then the pieces in
+   *  their slots, shown, never exported. */
+  letters?: (MeshOut & { letters: number; symbols: number; split: number; area: number; perimeter: number }) | null;
+  /** The words' part one item at a time, for the stage only (a drag moves one without a rebuild):
+   *  'words', `text:<index>:0`, and `symbol:<index>:<copy>` for each copy round, in the frame
+   *  `words` is in, untrimmed inside. Present when the words print apart from the body and not
+   *  glued in, and not on the jingle bell. Never exported. */
+  items?: (MeshOut & { key: string })[];
   /** More pieces in the body's colour, each its own object on plate 1 where it prints (the
    *  jingle bell's lower half and ball: `jingle.ts`), with where it sits as the ornament hangs. */
   extras?: { name: string; mesh: MeshOut & { printed: number }; hang: Pose }[];
@@ -247,8 +266,15 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
   const resolution = req.resolution ?? 'full';
   const outline = bodyOutline({ style: req.style, size: req.size, curve: req.curve ?? null, ...finialFor(req.hanger) });
   const words = req.words && req.words.islands.some((l) => l.length) ? req.words : null;
-  // Your logo's parts too close for a nozzle line between them are joined first.
-  const symbols = (req.symbols?.list.filter((x) => x.islands.length) ?? []).map((x) => (x.gap ? { ...x, islands: closeGaps(wasm, x.islands, x.gap) } : x));
+  // Your logo's parts too close for a nozzle line between them are joined first, and its lines too
+  // thin for two nozzle lines thickened (a line drawing's often are), said in the status line.
+  let thickened = false;
+  const symbols = (req.symbols?.list.filter((x) => x.islands.length) ?? []).map((x) => {
+    if (!x.gap) return x;
+    const thick = thickenThinLines(wasm, closeGaps(wasm, x.islands, x.gap), STROKE);
+    thickened ||= thick.thickened;
+    return { ...x, islands: thick.islands };
+  });
   // A smooth backdrop: an outline or a plate round the words, and round each copy of each symbol.
   // The open cage (the Lattice) always keeps solid wall under them: there "Pattern" is the Outline.
   const isCage = req.pattern === 'cage';
@@ -278,8 +304,19 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
       // (`neckPlug`), so the finial is solid. The Hole: a string through its knob, no hanger.
       const hole = req.hanger === 'hole';
       const top = isHangerTop(req.hanger) ? req.hanger : null;
+      const head = hole || top ? null : (req.hanger as HangerHead);
+      // Screwed home: the collar's 45° cone in the bore's 45° lead-in (test plate A's arithmetic),
+      // the helix lined up by turning it with the lift.
+      const lift = outline.height - THREAD.boreLeadIn - (THREAD.depth + req.fit) - HANGER.stubLength;
+      // The hanger, screwed home, ends turned `seated` degrees; its string hole runs along y (a
+      // ring's face) or x (the bar's length), and faces the words when the thread is turned by
+      // `spin`: the whole helix turned, the hanger seats turned as much more.
+      const seated = (360 * lift) / THREAD.pitch;
+      // The Hole's runs left to right and the loop's front to back, as modelled: turned as much.
+      const turnFor = (axis: 'x' | 'y') => (req.face === undefined ? 0 : req.face - (axis === 'x' ? 90 : 0));
+      const spin = head && req.face !== undefined ? turnFor(stringHole(head, 0).axis) - seated : 0;
       // The thread starts low enough to run out into the cavity, which a deep relief lowers.
-      const bore = hole || top ? null : cached(store, 'bore', `${inside.cavity.threadFrom}:${outline.height}`, () => threadBore(wasm, { from: inside.cavity.threadFrom, to: outline.height }));
+      const bore = hole || top ? null : keep(cached(store, 'bore', `${inside.cavity.threadFrom}:${outline.height}`, () => threadBore(wasm, { from: inside.cavity.threadFrom, to: outline.height })).rotate([0, 0, spin]));
 
       // Everything that comes out of the body goes in one cut: the cavity, the bore, the pockets
       // the words key into, and the provenance voids. Each cut costs a pass over the whole body.
@@ -289,7 +326,8 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
       const preview = resolution === 'coarse' && !cage;
       const cavity = keep(solidFromMesh(wasm, cavityMesh));
       let cutter = bore ? keep(cavity.add(bore)) : keep(cavity.subtract(keep(neckPlug(wasm, { height: outline.height, boreR: outline.boreR, boreBottom: inside.cavity.boreBottom }))));
-      if (hole) cutter = keep(cutter.add(keep(knobHole(wasm, outline))));
+      // The Hole runs through the knob left to right: turned so it faces the words.
+      if (hole) cutter = keep(cutter.add(keep(keep(knobHole(wasm, outline)).rotate([0, 0, turnFor('x')]))));
       // While a value moves the cage is its openings and the air they open into, nothing more.
       let sketch: any = null;
       if (cage) {
@@ -304,7 +342,15 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
       if (footVoids) cutter = keep(cutter.add(footVoids));
 
       let wordsOut: MeshOut | null = null;
+      // Each item of the words' part on its own, for the stage (`BuildResult.items`).
+      const pieces: { key: string; solid: any }[] = [];
+      let itemsOut: (MeshOut & { key: string })[] | undefined;
       let letters: any = null;
+      // The symbols in a colour of their own (`req.symbols.own`): their part, and whether it prints
+      // apart from the body.
+      let symLetters: any = null;
+      let symApart = false;
+      let symbolsOut: MeshOut | null = null;
       let glued: GlueBuild | null = null;
       const diagnostics: Diagnostic[] = [];
       if (glue && roomy === null) diagnostics.push({ level: 'error', code: 'glue-room', message: 'No room for the slots on this shape', fix: 'Make it bigger, or print with an AMS.' });
@@ -316,12 +362,19 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
         const reach = reliefReach(plan);
         const key = patched ? WRAP.key : reach.in + WRAP.key;
         const parts: any[] = [];
-        if (words && !glue) parts.push(keep(wrapSolid(wasm, outline, words.layout, words.islands, { raise: reach.out + words.raise, key })));
+        if (words && !glue) {
+          parts.push(keep(wrapSolid(wasm, outline, words.layout, words.islands, { raise: reach.out + words.raise, key })));
+          pieces.push({ key: 'words', solid: parts[parts.length - 1] });
+        }
         for (const sym of symbols) {
           // One copy wrapped; the others are the same solid turned about the axis.
           if (!glue) {
             const one = keep(wrapSolid(wasm, outline, sym.layout, [sym.islands], { raise: reach.out + req.symbols!.raise, key }));
-            for (const t of sym.turns) parts.push(t ? keep(one.rotate([0, 0, t])) : one);
+            sym.turns.forEach((t, copy) => {
+              const solid = t ? keep(one.rotate([0, 0, t])) : one;
+              parts.push(solid);
+              pieces.push({ key: `${sym.text ? 'text' : 'symbol'}:${sym.index}:${copy}`, solid });
+            });
           }
           if (sym.text) continue;
           // Strokes under two nozzle lines: refused, with the size that prints.
@@ -344,24 +397,42 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
           diagnostics.push(...glued.diagnostics);
           if (glued.slots && !preview) cutter = keep(cutter.add(glued.slots));
         } else {
-          letters = keep(wasm.Manifold.union(parts));
-          if (!preview) letters = keep(letters.subtract(keep(solidFromMesh(wasm, reliefCavity(outline, inside, { segments: 96, past: PAST_SKIN })))));
-          if (apart) {
+          // Symbols in a colour of their own are a part of their own; the words and the added
+          // texts stay one part, giving way where a symbol lies over them. Without `own`, one part.
+          const own = req.symbols?.own;
+          const isSym = (key: string) => !!own && key.startsWith('symbol:');
+          const trim = (x: any) => (preview ? x : keep(x.subtract(keep(solidFromMesh(wasm, reliefCavity(outline, inside, { segments: 96, past: PAST_SKIN }))))));
+          const wordParts = own ? pieces.filter((p) => !isSym(p.key)).map((p) => p.solid) : parts;
+          const symParts = own ? pieces.filter((p) => isSym(p.key)).map((p) => p.solid) : [];
+          letters = wordParts.length ? trim(keep(wasm.Manifold.union(wordParts))) : null;
+          symLetters = symParts.length ? trim(keep(wasm.Manifold.union(symParts))) : null;
+          if (letters && symLetters) letters = keep(letters.subtract(symLetters));
+          symApart = !!own?.apart;
+          if (letters && apart) {
             if (!preview) cutter = keep(cutter.add(letters));
             wordsOut = meshOut(onPlate(letters, outline, keep));
           }
+          if (symLetters && symApart) {
+            if (!preview) cutter = keep(cutter.add(symLetters));
+            symbolsOut = meshOut(onPlate(symLetters, outline, keep));
+          }
+          const shownApart = pieces.filter((p) => (isSym(p.key) ? symApart : apart));
+          if (!jingle && shownApart.length) itemsOut = shownApart.map((p) => ({ key: p.key, ...meshOut(onPlate(p.solid, outline, keep)) }));
         }
       }
       const shell = keep(solidFromMesh(wasm, mesh));
       let body = preview ? shell : keep(shell.subtract(sketch ?? cutter));
       // One colour, or the body's colour: the letters are the body's own.
       if (letters && !apart) body = keep(body.add(letters));
+      if (symLetters && !symApart) body = keep(body.add(symLetters));
       // The loop printed with the body: its own part standing on the finial's flat top (one colour
       // change, at the seam), or the body's own, starting a hair down the stem.
       let topOut: MeshOut | null = null;
       if (top) {
-        if (req.topApart) topOut = meshOut(onPlate(keep(buildTop(wasm, top, outline.height, 0)), outline, keep));
-        else body = keep(body.add(keep(buildTop(wasm, top, outline.height, TOPS.sink))));
+        // The loop's eye runs front to back: turned so it faces the words.
+        const made = (sink: number) => keep(keep(buildTop(wasm, top, outline.height, sink)).rotate([0, 0, turnFor('y')]));
+        if (req.topApart) topOut = meshOut(onPlate(made(0), outline, keep));
+        else body = keep(body.add(made(TOPS.sink)));
       }
       // The jingle bell: the top half is the body from here on, the lower half and the ball print
       // beside it (`jingle.ts`). While values move, the closed bell with its holes and slots.
@@ -371,11 +442,16 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
         // Closed and where it hangs: not yet split, so not yet laid out on the plate.
         body = keep(body.subtract(jingleOpenings(wasm, keep, outline)));
         if (letters && apart) wordsOut = meshOut(letters);
+        if (symLetters && symApart) symbolsOut = meshOut(symLetters);
       } else if (jingle) {
-        const parts = jingleParts(wasm, keep, outline, body, shell, req.fit, req.seeds.body, Math.max(BODY.footThickness, inside.cavity.inset), letters && apart ? letters : glued?.slots ?? null);
+        // The pockets the raised parts key into: the words', the symbols' own, or the glue slots.
+        const keyed = [letters && apart ? letters : null, symLetters && symApart ? symLetters : null].filter((x) => x !== null);
+        const pockets = keyed.length === 2 ? keep(keyed[0].add(keyed[1])) : keyed[0] ?? glued?.slots ?? null;
+        const parts = jingleParts(wasm, keep, outline, body, shell, req.fit, req.seeds.body, Math.max(BODY.footThickness, inside.cavity.inset), pockets);
         body = parts.top;
         female = parts.female;
         if (letters && apart) wordsOut = meshOut(onPlate(keep(letters.subtract(parts.female)), outline, keep));
+        if (symLetters && symApart) symbolsOut = meshOut(onPlate(keep(symLetters.subtract(parts.female)), outline, keep));
         const at = jinglePlaces(outline);
         extras = [
           { name: 'Lower half', solid: keep(parts.lower.translate([at.lower[0], at.lower[1], 0])), hang: { over: false, x: -at.lower[0], y: -at.lower[1], z: 0 } },
@@ -390,7 +466,6 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
         wordsOut = meshOut(jingle && preview ? inPlace : onPlate(inPlace, outline, keep));
       }
 
-      const head = req.hanger === 'hole' || isHangerTop(req.hanger) ? null : req.hanger;
       const hanger = head === null ? null : cached(store, 'hanger', `${head}:${req.fit}:${req.seeds.hanger}`, () =>
         withScope((k) => {
           const h = k(buildHanger(wasm, { head, fit: req.fit, ridge: false }));
@@ -401,9 +476,6 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
         }),
       );
 
-      // Screwed home: the collar's 45° cone in the bore's 45° lead-in (test plate A's arithmetic),
-      // the helix lined up by turning it with the lift.
-      const lift = outline.height - THREAD.boreLeadIn - (THREAD.depth + req.fit) - HANGER.stubLength;
       // Stripes: the finished body split by the stripe region into its two colours, last, so the
       // relief, the cavity, the bore and the words' pockets are in both (`stripes.ts`). They stop at
       // the shoulder: the neck stays the body's colour. Not on the jingle bell (its pieces print apart).
@@ -440,15 +512,18 @@ export function buildBauble(wasm: any, req: BuildRequest, cache?: BuildCache): B
         body: { ...bodyOut, printed: printed * (1 - share) },
         ...(stripesOut ? { stripes: { ...stripesOut, printed: printed * share } } : {}),
         words: wordsOut,
+        ...(symbolsOut ? { symbols: symbolsOut } : {}),
+        ...(thickened ? { notes: [LOGO_THICKENED] } : {}),
+        ...(itemsOut ? { items: itemsOut } : {}),
         hanger: hanger ? meshOut(hanger) : null,
         top: topOut,
-        seat: hanger ? { turn: (360 * lift) / THREAD.pitch, lift } : null,
+        seat: hanger ? { turn: seated + spin, lift } : null,
         relief: cage ? { ...plan, depth: cage.width, twist: cage.twist, notes: [...plan.notes, ...cage.notes] } : plan,
         diagnostics,
         resolution,
         ms: performance.now() - t0,
         ...(hang ? { hang } : {}),
-        ...(glued?.printed ? { letters: { ...meshOut(glued.printed), letters: glued.letters, symbols: glued.symbols, area: glued.area, perimeter: glued.perimeter } } : {}),
+        ...(glued?.printed ? { letters: { ...meshOut(glued.printed), letters: glued.letters, symbols: glued.symbols, split: glued.split, area: glued.area, perimeter: glued.perimeter } } : {}),
         ...(extras.length
           ? {
               extras: extras.map((x) => {

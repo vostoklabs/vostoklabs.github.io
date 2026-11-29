@@ -5,7 +5,7 @@
 // raised part, so the base's colour shows through (the names round a ring, the tiles' letters).
 import type { Pt, Shapes } from '@vostok/shapes';
 import type { PieceRequest } from '../geometry/flat';
-import type { FlatRole } from '../geometry/flatTypes';
+import type { FlatRole, FlatSymbolIn } from '../geometry/flatTypes';
 
 /** The four: the names stacked into a tree, the round ornament with a name across it and names
  *  round its rim, the crossword of names in a round frame, and the snowflake gift tag. */
@@ -56,4 +56,8 @@ export interface PortedLayout {
 export interface PortedRequest extends PieceRequest {
   layout: PortedLayout;
   base: { name: string; colour: string };
+  /** The symbols on a design that takes them (the Family ring), and the colour they are raised
+   *  in (its name's). Absent: the design takes none. */
+  symbols?: FlatSymbolIn[];
+  symbolColour?: string;
 }

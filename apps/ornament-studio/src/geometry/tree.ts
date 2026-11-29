@@ -5,8 +5,8 @@
 import type { Diagnostic } from '@vostok/ui-kit';
 import { bboxOf, mapShapes, type Shapes } from '@vostok/shapes';
 import { weldFamilyTree } from '@vostok/laser/family-tree';
-import { buildPiece } from './flat';
-import type { FlatResult, TreeRequest } from './flatTypes';
+import { buildPiece, holderDesign, holderFor, type Raised } from './flat';
+import type { FlatDesign, FlatResult, TreeRequest } from './flatTypes';
 
 export function buildTree(wasm: any, req: TreeRequest): FlatResult {
   const t0 = performance.now();
@@ -19,18 +19,24 @@ export function buildTree(wasm: any, req: TreeRequest): FlatResult {
   const cy = (b.minY + b.maxY) / 2;
   const centred = (s: Shapes): Shapes => mapShapes(s, ([x, y]) => [x - cx, y - cy]);
   const { names, star, year } = tree.parts;
-  const piece = buildPiece(
-    wasm,
-    req,
-    centred(tree.outline),
-    [
-      { role: 'names', name: 'Names', colour: req.colours.names, shapes: centred(names) },
-      // The star runs to the outline's edge: on a spinner it gives way to the sweep.
-      { role: 'star', name: 'Star', colour: req.colours.star, shapes: centred(star), toEdge: true },
-      { role: 'year', name: 'Year', colour: req.colours.year, shapes: centred(year) },
-    ],
-    { name: 'Tree', colour: req.colours.base },
-    diagnostics,
-  );
-  return { ...piece, diagnostics, notes: [], cap: null, resolution: req.resolution ?? 'full', ms: performance.now() - t0 };
+  const outline = centred(tree.outline);
+  // The holder made here rather than in `buildPiece`, so the 2D view gets it to drag.
+  const holder = req.hanger === 'spinner' || !outline.length ? null : holderFor(wasm, outline, req.hanger, req.holder);
+  const raised: Raised[] = [
+    { role: 'names', name: 'Names', colour: req.colours.names, shapes: centred(names) },
+    // The star runs to the outline's edge: on a spinner it gives way to the sweep.
+    { role: 'star', name: 'Star', colour: req.colours.star, shapes: centred(star), toEdge: true },
+    { role: 'year', name: 'Year', colour: req.colours.year, shapes: centred(year) },
+  ];
+  const piece = buildPiece(wasm, req, outline, raised, { name: 'Tree', colour: req.colours.base }, diagnostics, holder);
+  const design: FlatDesign = {
+    footprint: holder?.footprint ?? outline,
+    details: [],
+    words: null,
+    symbols: [],
+    eye: holder ? { at: holder.eye, r: holder.eyeR } : null,
+    ...(holder && req.hanger !== 'spinner' ? { holder: holderDesign(outline, req.hanger, holder) } : {}),
+    raised: raised.map((r) => ({ shapes: r.shapes, colour: r.colour })),
+  };
+  return { ...piece, diagnostics, notes: [], cap: null, design, resolution: req.resolution ?? 'full', ms: performance.now() - t0 };
 }

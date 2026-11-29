@@ -17,7 +17,11 @@ export interface RegionSet {
 
 export function loadFileToImage(file: File, maxSize?: number): Promise<RgbaImage>;
 
-export function processImage(img: RgbaImage, colorCount: number, opts?: { removeBg?: boolean; smoothing?: number; designMm?: number }): RegionSet;
+export function processImage(
+  img: RgbaImage,
+  colorCount: number,
+  opts?: { removeBg?: boolean; background?: 'edge' | 'everywhere'; smoothing?: number; designMm?: number },
+): RegionSet;
 
 export interface SvgPart {
   index: number;

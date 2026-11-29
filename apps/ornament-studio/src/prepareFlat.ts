@@ -5,7 +5,7 @@
 import type { Diagnostic } from '@vostok/ui-kit';
 import { layoutFamilyTree, type FamilyTreeLayout, type TreeNote } from '@vostok/laser/family-tree';
 import type { Shapes } from '@vostok/shapes';
-import { FLAT_RANGE, flatColours, linesOf, namesOf, treeColours, type FlatSymbol, type OrnamentSettings } from './state';
+import { FLAT_RANGE, flatColours, linesOf, namesOf, spacingOf, symbolsColourOf, treeColours, type FlatSymbol, type OrnamentSettings } from './state';
 import { layLines, type Face } from './words';
 import { minCapOf } from './prepare';
 import type { FlatRequest, FlatResult, FlatSymbolIn, FlatTextIn, FlatWords, HolderPlace, TreeRequest } from './geometry/flatTypes';
@@ -50,7 +50,7 @@ export function prepareFlat(s: OrnamentSettings, face: Face, supports: (text: st
   }
   return {
     words: {
-      lines: layLines(face, lines, cap, s.letterSpacing),
+      lines: layLines(face, lines, cap, spacingOf(s, s.font)),
       cap,
       minCap,
       lineSpacing: s.lineSpacing / 100,
@@ -79,11 +79,11 @@ export function prepareTree(s: OrnamentSettings, face: Face, supports: (text: st
   const names = namesOf(s);
   const year = s.year.normalize('NFC').trim();
   if (!names.length) {
-    diagnostics.push({ level: 'error', code: 'names', message: 'No names yet', fix: 'Type the names on the right, one a line.' });
+    diagnostics.push({ level: 'error', code: 'names', message: 'No names yet', fix: 'Type the names in Text, one a line.' });
   } else if (!supports(names.join('') + year)) {
     diagnostics.push(glyphsMissing());
   }
-  const shaper = (text: string, size: number) => layLines(face, [text], size, s.letterSpacing)[0]!.islands;
+  const shaper = (text: string, size: number) => layLines(face, [text], size, spacingOf(s, s.font))[0]!.islands;
   const layout = layoutFamilyTree(names, shaper, { width: s.treeWidth, minCap: minCapOf(face), maxCap: TREE_MAX_CAP, year, star: true });
   return { layout, diagnostics, notes: layout.notes.map(treeNote) };
 }
@@ -118,8 +118,9 @@ export async function flatSymbolsOf(list: readonly FlatSymbol[], shapesOf: (id: 
   return { symbols, diagnostics, notes };
 }
 
-/** The holder's eye and place, as the settings have them. */
-export const holderOf = (s: OrnamentSettings): HolderPlace => ({ eye: s.holeSize, along: s.holderAlong });
+/** The holder's eye and place, as the settings have them: where it rests (a saved share of the
+ *  way round), and where the customer dragged it from there. */
+export const holderOf = (s: OrnamentSettings): HolderPlace => ({ eye: s.holeSize, along: s.holderAlong, ...(s.holderDx || s.holderDy ? { moved: [s.holderDx, s.holderDy] as [number, number] } : {}) });
 
 export function flatRequestOf(s: OrnamentSettings, prep: PreparedFlat, seeds: Seeds, symbols: FlatSymbolIn[] = [], texts: FlatTextIn[] = []): FlatRequest {
   return {
@@ -139,7 +140,8 @@ export function flatRequestOf(s: OrnamentSettings, prep: PreparedFlat, seeds: Se
     symbols,
     backdrop: s.backdrop,
     ...(s.backdrop === 'plate' ? { plate: { margin: s.plateMargin, corners: s.plateCorners } } : {}),
-    colours: flatColours(s),
+    // The symbols in their own colour, the words' unless one is picked.
+    colours: { ...flatColours(s), symbols: symbolsColourOf(s) },
     seeds,
   };
 }

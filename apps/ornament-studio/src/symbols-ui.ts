@@ -1,21 +1,24 @@
 // The Symbols stop: Christmas symbols (and every other on the shelf) placed on the ornament.
 //
-//   Add a symbol   opens the kit's symbol chooser, on the Christmas collection; the pick goes
-//                  where it has room (on a bauble: under the words, over them, or beside them)
-//   the placed     a strip of picture chips, one selected, with an add tile at its end
+//   your logo      first: its drop zone (`logo.ts`), placed as a symbol is
+//   Christmas      the Christmas collection, open as a grid of a few rows that scrolls: a click
+//                  puts one where it has room (on a bauble: under the words, over them, or beside
+//                  them), at least the size it prints at
+//   See all        the kit's symbol chooser, for every other symbol on the shelf
+//   the placed     a strip of picture chips, one selected
 //   the selected   Size and Turn; on a bauble also the d-pad, Around, Up / down and Repeat round;
-//                  on a flat ornament one line saying it moves in the 2D view; Remove
-//   your logo      brought in on the right (`logoZone`, `logo.ts`), placed as a symbol is; while
-//                  it is selected, Invert and Detail (a picture's only) and Replace logo too
+//                  on a flat ornament or the Family ring one line saying it moves in the 2D view; Remove
+//                  while your logo is selected, Invert and Detail (a picture's only) and Replace
+//                  logo too
 //
 // Every change goes through the app's `changed()`, so it is one undo step per pause; adding and
 // removing are a step each. The selection is this stop's own, never a setting.
-import { button, dpad, dropZone, el, ICONS, pictureStrip, sliderRow, stepperRow, syncControls, toast, toggleSwitch } from '@vostok/ui-kit';
-import { openSymbolChooser } from '@vostok/ui-kit/symbols';
-import { symbolById, symbolPath } from '@vostok/symbols';
+import { button, dpad, dropZone, el, ICONS, pictureStrip, sliderRow, stepperRow, syncControls, thumbGrid, thumbTile, toast, toggleSwitch } from '@vostok/ui-kit';
+import { openSymbolChooser, symbolDrawing } from '@vostok/ui-kit/symbols';
+import { listSymbols, symbolById, symbolPath, symbolShapes } from '@vostok/symbols';
 import type { Ring } from '@vostok/turned';
 import { cleanSymbol, flatSpot, SYMBOL_REPEAT, SYMBOL_SIZE } from './prepare';
-import type { BaubleSymbol, FlatSymbol, OrnamentSettings } from './state';
+import { flatSymbolsKey, ringColours, symbolsColourOf, type BaubleSymbol, type FlatSymbol, type OrnamentSettings } from './state';
 import type { FlatDesign } from './geometry/flatTypes';
 import { isLogoId, logoIdOf, logoLook, logoPath, LOGO_DETAIL } from './logo-item';
 import { importLogo, logoKind, logoReady, logoTraced, onLogos, LOGO_ACCEPT } from './logo';
@@ -36,15 +39,11 @@ export interface SymbolsUiOptions {
   /** The flat ornament on screen as the 2D view draws it, or null: a new symbol goes clear of its
    *  words (`flatSpot`). */
   design(): FlatDesign | null;
-  /** A logo was brought in: show this stop, where its rows are. */
-  open?(): void;
 }
 
 export interface SymbolsUi {
   /** The stop's rows, in order. */
   body: HTMLElement[];
-  /** "Your logo" on the right: the drop zone a logo is brought in by (SVG, PNG, JPG, WebP). */
-  logoZone: HTMLElement;
   /** The settings into the controls (after undo, redo, a Reset, a template), each symbol held to
    *  what its controls can show. */
   sync(): void;
@@ -62,14 +61,27 @@ const aroundOf = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
 export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
   let selected = 0;
   const kind = () => o.get().kind;
-  const list = (): (BaubleSymbol | FlatSymbol)[] => (kind() === 'flat' ? o.get().flatSymbols : kind() === 'bauble' ? o.get().symbols : []);
+  // The flat ornament's and the Family ring's are placed flat, each in its own list.
+  const flatKey = () => flatSymbolsKey(o.get());
+  const list = (): (BaubleSymbol | FlatSymbol)[] => {
+    const key = flatKey();
+    return key ? o.get()[key] : kind() === 'bauble' ? o.get().symbols : [];
+  };
+  /** The kind's flat list replaced by `next` of it (a new array, never the old one changed in
+   *  place: the defaults' arrays are shared by every copy of them); the new list. */
+  const setFlat = (s: OrnamentSettings, next: (l: FlatSymbol[]) => FlatSymbol[]): FlatSymbol[] => {
+    const key = flatSymbolsKey(s);
+    if (!key) return [];
+    s[key] = next(s[key]);
+    return s[key];
+  };
 
   /** The selected symbol changed by `patch`: a new array, never the old one changed in place (the
    *  defaults' arrays are shared by every copy of them). */
   function edit(patch: Partial<BaubleSymbol & FlatSymbol>) {
     const s = o.get();
     if (s.kind === 'bauble') s.symbols = s.symbols.map((x, i) => (i === selected ? { ...x, ...patch } : x));
-    else if (s.kind === 'flat') s.flatSymbols = s.flatSymbols.map((x, i) => (i === selected ? { ...x, ...patch } : x));
+    else if (flatKey()) setFlat(s, (l) => l.map((x, i) => (i === selected ? { ...x, ...patch } : x)));
     else return;
     paint(selected);
     o.changed();
@@ -140,33 +152,55 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
   });
 
   // ---- adding and removing ---------------------------------------------------------------
+  /** A symbol put on the ornament where it has room, one undo step: never under the size its
+   *  drawing prints at (`SymbolEntry.smallest`), so it never lands too thin to print. */
+  function place(id: string, shapes: Ring[][]) {
+    const s = o.get();
+    const least = Math.min(SYMBOL_SIZE.max, symbolById(id)?.smallest ?? 0);
+    o.commit();
+    if (s.kind === 'bauble') {
+      const at = o.spot(shapes) ?? { around: 0, upDown: 0, size: SYMBOL_SIZE.default };
+      s.symbols = [...s.symbols, { id, size: Math.max(at.size, least), rotate: 0, around: at.around, upDown: at.upDown, repeat: 1 }];
+      selected = s.symbols.length - 1;
+    } else if (flatKey()) {
+      // Clear of the words; the customer moves it in the 2D view.
+      const at = flatSpot(o.design(), Math.max(SYMBOL_SIZE.default, least));
+      selected = setFlat(s, (l) => [...l, { id, size: Math.max(at.size, least), rotate: 0, x: at.x, y: at.y }]).length - 1;
+    } else return;
+    render();
+    o.listed();
+    o.changed();
+    o.commit();
+  }
+
+  /** Every symbol on the shelf, in the kit's chooser, open on the Christmas collection. */
   function add(anchor: HTMLElement) {
     openSymbolChooser({
       anchor,
       title: 'Symbols',
-      // The Christmas collection first, and open on it.
       featured: 'christmas',
       onPick: (choice) => {
         if (choice.set === 'mine') return;
-        const s = o.get();
-        o.commit();
-        if (s.kind === 'bauble') {
-          const at = o.spot(choice.shapes) ?? { around: 0, upDown: 0, size: SYMBOL_SIZE.default };
-          s.symbols = [...s.symbols, { id: choice.id, size: at.size, rotate: 0, around: at.around, upDown: at.upDown, repeat: 1 }];
-          selected = s.symbols.length - 1;
-        } else if (s.kind === 'flat') {
-          // Clear of the words; the customer moves it in the 2D view.
-          const at = flatSpot(o.design(), SYMBOL_SIZE.default);
-          s.flatSymbols = [...s.flatSymbols, { id: choice.id, size: at.size, rotate: 0, x: at.x, y: at.y }];
-          selected = s.flatSymbols.length - 1;
-        } else return;
-        render();
-        o.listed();
-        o.changed();
-        o.commit();
+        place(choice.id, choice.shapes as Ring[][]);
       },
     });
   }
+
+  // The Christmas collection, open: a few rows that scroll, a click adds one.
+  const christmas = thumbGrid({
+    heading: 'Christmas',
+    minPx: 48,
+    rows: 3,
+    tiles: listSymbols('christmas').map((entry) => {
+      const tile = thumbTile({
+        label: entry.label,
+        onClick: () => void symbolShapes(entry.id).then((shapes) => place(entry.id, shapes as Ring[][]), () => {}),
+      });
+      void symbolDrawing(entry.id).then((svg) => tile.append(svg), () => {});
+      return tile;
+    }),
+  });
+  const seeAll = button({ label: 'See all symbols', icon: ICONS.search, emphasis: 'ghost', onClick: () => add(seeAll) });
 
   const nothingPrints = () => toast('Nothing in that file prints as a shape. Try another file.', { kind: 'error' });
 
@@ -197,16 +231,14 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
       const at = o.spot(unit) ?? { around: 0, upDown: 0, size: SYMBOL_SIZE.default };
       s.symbols = [...s.symbols, { id, size: at.size, rotate: 0, around: at.around, upDown: at.upDown, repeat: 1, ...look }];
       selected = s.symbols.length - 1;
-    } else if (s.kind === 'flat') {
+    } else if (flatKey()) {
       const at = flatSpot(o.design(), SYMBOL_SIZE.default);
-      s.flatSymbols = [...s.flatSymbols, { id, size: at.size, rotate: 0, x: at.x, y: at.y, ...look }];
-      selected = s.flatSymbols.length - 1;
+      selected = setFlat(s, (l) => [...l, { id, size: at.size, rotate: 0, x: at.x, y: at.y, ...look }]).length - 1;
     } else return;
     render();
     o.listed();
     o.changed();
     o.commit();
-    o.open?.();
   }
 
   const logoZone = dropZone({
@@ -217,17 +249,15 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
     onFiles: (files) => void addLogo(files[0]),
   });
   // Replace logo opens a file picker of its own (a zone never shown), so closing it without a file
-  // leaves nothing waiting on the right panel's zone.
+  // leaves nothing waiting on the stop's own zone.
   const replaceZone = dropZone({ title: 'Replace logo', accept: LOGO_ACCEPT, onFiles: (files) => void addLogo(files[0], true) });
   const replace = button({ label: 'Replace logo', icon: ICONS.upload, emphasis: 'ghost', onClick: () => replaceZone.click() });
 
-  const addButton = button({ label: 'Add a symbol', icon: ICONS.plus, emphasis: 'ghost', onClick: () => add(addButton) });
+  // The symbols on the ornament; new ones come from the grid above.
   const strip = pictureStrip({
     items: [],
     value: '',
     size: 52,
-    addLabel: 'Add a symbol',
-    onAdd: () => add(strip.root),
     onSelect: (id) => {
       selected = Number(id);
       strip.setValue(id);
@@ -240,7 +270,7 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
       const s = o.get();
       o.commit();
       if (s.kind === 'bauble') s.symbols = s.symbols.filter((_, i) => i !== selected);
-      else if (s.kind === 'flat') s.flatSymbols = s.flatSymbols.filter((_, i) => i !== selected);
+      else if (flatKey()) setFlat(s, (l) => l.filter((_, i) => i !== selected));
       selected = Math.max(0, selected - 1);
       render();
       o.listed();
@@ -250,7 +280,7 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
   });
   const flatNote = el('p', { className: 'vl-hint', text: 'Drag it in the 2D view to move it.' });
 
-  // ---- the chips: each symbol in the words' colour on the ornament's ----------------------
+  // ---- the chips: each symbol in its colour on the ornament's ----------------------
   const paths = new Map<string, string>();
   function picture(sym: BaubleSymbol | FlatSymbol): string | undefined {
     // Your logo as traced, in its own look.
@@ -258,8 +288,8 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
     const d = isLogoId(sym.id) ? (traced ? logoPath(traced) : undefined) : paths.get(sym.id);
     if (d === undefined) return undefined;
     const s = o.get();
-    const ground = s.kind === 'flat' ? s.flatBaseColor : s.bodyColor;
-    const ink = s.kind === 'flat' ? s.flatWordsColor : s.wordsColor;
+    const ground = s.kind === 'flat' ? s.flatBaseColor : s.kind === 'ring' ? ringColours(s).base : s.bodyColor;
+    const ink = symbolsColourOf(s);
     // The path is drawn Y down in a unit box; a turn counter-clockwise is a negative SVG rotate.
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.6 -0.6 1.2 1.2"><circle r="0.6" fill="${ground}"/><path d="${d}" fill="${ink}" transform="rotate(${-sym.rotate}) scale(0.78)"/></svg>`;
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -298,11 +328,10 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
     const items = list();
     const any = items.length > 0;
     const bauble = s.kind === 'bauble';
-    addButton.hidden = any;
     strip.root.hidden = !any;
     for (const r of [controls.size, controls.rotate, remove]) r.hidden = !any;
     for (const r of [controls.around, controls.upDown, controls.repeat, pad.root]) r.hidden = !any || !bauble;
-    flatNote.hidden = !any || s.kind !== 'flat';
+    flatNote.hidden = !any || !flatKey();
     const sym = items[selected];
     if (sym) {
       // Held to what the controls can show, and kept so in the state.
@@ -310,7 +339,7 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
       const own = bauble ? controls : { size: controls.size, rotate: controls.rotate };
       if (syncControls(shown, own).length) {
         if (bauble) s.symbols = s.symbols.map((x, i) => (i === selected ? cleanSymbol(shown) : x));
-        else s.flatSymbols = s.flatSymbols.map((x, i) => (i === selected ? { ...x, size: shown.size, rotate: shown.rotate } : x));
+        else setFlat(s, (l) => l.map((x, i) => (i === selected ? { ...x, size: shown.size, rotate: shown.rotate } : x)));
       }
     }
     // Your logo's own rows, while it is the one selected; Detail is a picture's only.
@@ -324,7 +353,7 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
       syncControls(look, logoControls);
       if (sym!.invert !== look.invert || sym!.detail !== look.detail) {
         if (bauble) s.symbols = s.symbols.map((x, i) => (i === selected ? { ...x, ...look } : x));
-        else s.flatSymbols = s.flatSymbols.map((x, i) => (i === selected ? { ...x, ...look } : x));
+        else setFlat(s, (l) => l.map((x, i) => (i === selected ? { ...x, ...look } : x)));
       }
     }
     o.refresh();
@@ -334,8 +363,8 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
   onLogos(() => list().forEach((_, i) => paint(i)));
 
   return {
-    logoZone,
-    body: [addButton, strip.root, controls.size, controls.rotate, pad.root, controls.around, controls.upDown, controls.repeat, logoControls.invert, logoControls.detail, flatNote, replace, remove],
+    // Your logo first, then the Christmas symbols open, then the ones on the ornament.
+    body: [logoZone, christmas, seeAll, strip.root, controls.size, controls.rotate, pad.root, controls.around, controls.upDown, controls.repeat, logoControls.invert, logoControls.detail, flatNote, replace, remove],
     sync() {
       const s = o.get();
       // Every bauble symbol held to its controls' ranges, not only the selected one.

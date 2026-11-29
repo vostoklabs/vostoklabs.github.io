@@ -20,6 +20,23 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-29',
+    changes: [
+      { kind: 'added', text: 'Small, Normal and Big for the bauble (50, 65 and 75 mm), one click each above the Size slider. A bauble now opens Small.' },
+      { kind: 'added', text: 'Nearly a hundred new Christmas symbols, open right under your logo in Symbols: one click puts one on. See all symbols opens the rest. Symbols can take a colour of their own.' },
+      { kind: 'changed', text: 'Dragging your words, a text or a symbol on the bauble follows the mouse at once. Delete takes the one you picked off.' },
+      { kind: 'changed', text: 'The hanger\'s hole faces the same way as your words, whichever hanger you choose.' },
+      { kind: 'changed', text: 'The Icicle is fuller: widest near its top, a rounded shoulder, then a long even taper to its point.' },
+      { kind: 'changed', text: 'Text size only offers sizes your font can print and your ornament can take. Script fonts keep their letters joined.' },
+      { kind: 'changed', text: 'The file sets only the brim; everything else is your printer\'s own profile.' },
+      { kind: 'fixed', text: 'A symbol can now sit over your words and still download.' },
+      { kind: 'fixed', text: 'Smooth, clean edges where a pattern meets the smooth patch or plate under your words.' },
+      { kind: 'fixed', text: 'Glue-in: a letter too big to lie flat on the bauble is cut into flat pieces that glue into its slot, instead of being left out.' },
+      { kind: 'fixed', text: 'Your logo prints as the import window shows it, and a part too thin to print is made thicker instead of lost.' },
+      { kind: 'fixed', text: 'Flat ornaments: drag the hanger where you want it in the 2D view. The family tree\'s hole sits in the middle of its star, four short names fit round the family ring, and the ring takes symbols too.' },
+    ],
+  },
+  {
     date: '2026-11-27',
     title: 'First release',
     changes: [

@@ -21,7 +21,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildThreeMF, type ExportPart } from '@vostok/export';
-import { poleOf, type Ring } from '@vostok/shapes';
+import { bboxOf, insideShapes, poleOf, type Ring } from '@vostok/shapes';
 import { ringsOf } from '@vostok/manifold';
 import { captureHeaps, heapInUse } from '../../../packages/laser/tests/heap-probe.mjs';
 import type { MeshOut } from '../src/geometry/build';
@@ -29,7 +29,7 @@ import type { FlatResult } from '../src/geometry/flatTypes';
 import { minCapOf } from '../src/prepare';
 import { plateDiagnostics } from '../src/prepareFlat';
 import { FLAT_PROCESS } from '../src/print';
-import { coerceSettings, DEFAULT_SETTINGS, PORTED_SAMPLES, TAG_FLAKE_TILES, type OrnamentSettings } from '../src/state';
+import { coerceSettings, DEFAULT_SETTINGS, PORTED_SAMPLES, TAG_FLAKE_TILES, TREE_TOPPER_TILES, type OrnamentSettings } from '../src/state';
 import type { Face } from '../src/words';
 import { buildPorted, portedShapes } from '../src/ported/build';
 import { portedDesignOf, portedFontsOf, portedRequestOf, preparePorted, RIM_FONT, type PreparedPorted } from '../src/ported/prepare';
@@ -228,11 +228,45 @@ for (const d of DESIGNS) {
   const rows = b.prep.layout.raised[0]!.material.length;
   check(rows === 5 && b.prep.layout.raised.some((x) => x.role === 'year'), `names tree: five rows of names, and the year (${rows})`);
   check(b.prep.layout.hole !== null && b.prep.layout.hole.dia === 3, 'names tree: Laser Studio’s 3 mm hole in the star, for a holder that punches one');
+  // The Hole hangs it from there: the topper's middle, not as high in its top point as a hole
+  // walking in from the top edge first fits (the star's top point), and the tag likewise.
+  for (const [d, o] of [
+    ...TREE_TOPPER_TILES.map((t) => ['names-tree', { treeTopper: t.value, flatHanger: 'hole', holeSize: 3 }] as const),
+    ['snowflake-tag', { flatHanger: 'hole', holeSize: 4.5 }] as const,
+  ] as [PortedDesign, Partial<OrnamentSettings>][]) {
+    const s = settingsOf(d, o);
+    const { prep, r } = build(d, s);
+    const base = bboxOf(portedShapes(wasm, prep).base);
+    const want = [prep.layout.hole!.at[0] - (base.minX + base.maxX) / 2, prep.layout.hole!.at[1] - (base.minY + base.maxY) / 2];
+    const at = r.design!.eye!.at;
+    const moved = build(d, { ...s, holderDx: 6, holderDy: -8 }).r.design!;
+    check(Math.hypot(at[0] - want[0], at[1] - want[1]) < 1e-6 && r.design!.footprint.length === 1, `${d} ${o.treeTopper ?? ''}: the Hole at the design's own (${at.map((v) => v.toFixed(2)).join(', ')})`);
+    check(moved.holder!.rest[0] === at[0] && moved.holder!.rest[1] === at[1] && Math.hypot(moved.eye!.at[0] - at[0], moved.eye!.at[1] - at[1]) > 1, `${d} ${o.treeTopper ?? ''}: moved, the customer's place wins (${moved.eye!.at.map((v) => v.toFixed(1)).join(', ')})`);
+  }
 }
 {
   const b = defaults.get('name-ring')!;
   const out = layoutNameRing({ diameter: 90, centre: 'Grandad', names: ['Mama', 'Dad', 'Ella', 'Jay'], centreFace: faceOf('pacifico'), centreMinCap: minCapOf(faceOf('pacifico')), rimFace: faceOf(RIM_FONT), rimMinCap: minCapOf(faceOf(RIM_FONT)), colours: { frame: '#ffffff', name: '#ffffff' } });
   check(out.rimCap >= minCapOf(faceOf(RIM_FONT)) - 1e-6 && out.centreCap >= minCapOf(faceOf('pacifico')) - 1e-6, `name ring: rim capitals ${out.rimCap.toFixed(2)}, centre ${out.centreCap.toFixed(1)} mm, both printable`);
+  // Round figures reading inward at the foot (a 2, a 3) stand past the capitals' overshoot
+  // allowance: four short names once refused the whole rim at the default size.
+  const figures = layoutNameRing({ diameter: 90, centre: 'Surname', names: ['name1', 'Name2', 'Name3', 'Name4'], centreFace: faceOf('pacifico'), centreMinCap: minCapOf(faceOf('pacifico')), rimFace: faceOf(RIM_FONT), rimMinCap: minCapOf(faceOf(RIM_FONT)), colours: { frame: '#ffffff', name: '#ffffff' } });
+  check(!figures.refused.length && figures.rimCap >= minCapOf(faceOf(RIM_FONT)) - 1e-6, `name ring: four short names with figures go round the rim (capitals ${figures.rimCap.toFixed(2)} mm, refused: ${figures.refused.join(', ') || 'none'})`);
+  // Symbols on the ring, as on the flat ornament: placed where the 2D view says, raised in the
+  // name's colour on the base, giving way to the frame and the name, never off the base.
+  const star = { id: 'star', shapes: [[[[0, 0.5], [-0.15, 0.15], [-0.5, 0.1], [-0.2, -0.15], [-0.3, -0.5], [0, -0.28], [0.3, -0.5], [0.2, -0.15], [0.5, 0.1], [0.15, 0.15]]]] as Ring[][], size: 12, rotate: 0 };
+  const s = settingsOf('name-ring', { flatPrint: 'ams', ringNameColor: '#c9a227' });
+  const prep = preparePorted('name-ring', s, faceOf, supports);
+  const clear = buildPorted(wasm, { ...portedRequestOf(s, prep, NONE, [{ ...star, x: 0, y: -22 }]), resolution: 'full' });
+  const gold = clear.parts.find((p) => p.colour === '#c9a227');
+  const plain = buildPorted(wasm, { ...portedRequestOf(s, prep, NONE, []), resolution: 'full' });
+  const plainGold = plain.parts.find((p) => p.colour === '#c9a227')!;
+  check(!!gold && gold.mesh.volume > plainGold.mesh.volume + 5 && !clear.diagnostics.length && clear.design!.symbols.length === 1, `name ring: a symbol clear of the name is raised in its colour (${plainGold.mesh.volume.toFixed(0)} → ${gold?.mesh.volume.toFixed(0)} mm³, ${clear.diagnostics.map((d) => d.code).join(', ') || 'no warnings'})`);
+  check(withSolids([gold!.mesh, baseOf(clear).mesh], (g, bs) => { const i = g.intersect(bs); const v = i.volume(); i.delete(); return v; }) < 1e-3 && sectionPast(gold!.mesh, s.thickness + s.raise / 2, baseOf(clear).mesh, s.thickness / 2, 0.01) < 1e-3, 'name ring: the symbol stands on the base, never off it');
+  const onFrame = buildPorted(wasm, { ...portedRequestOf(s, prep, NONE, [{ ...star, x: 0, y: 40 }]), resolution: 'full' });
+  check(onFrame.diagnostics.some((d) => d.code === 'flat-symbol-words' && d.message.includes('the names')), `name ring: a symbol on the rim gives way to the names and says so (${onFrame.diagnostics.map((d) => d.message).join('; ')})`);
+  const room = clear.design!.room!;
+  check(!!room.length && !insideShapes(room, [0, 42]) && !insideShapes(room, [0, 0]) && insideShapes(room, [0, -22]), 'name ring: the room for a new symbol is inside the frame, off the name');
   check(Math.abs(b.r.width - 90) < 0.5, `name ring: 90 mm across (${b.r.width.toFixed(1)})`);
   check(b.r.parts.length === 2 && b.r.parts.some((p) => p.name === 'Backer'), 'name ring: the backer, and the frame and name in one light colour');
 }
@@ -271,6 +305,7 @@ const cases: [PortedDesign, string, Partial<OrnamentSettings>, string[]][] = [
   ['name-ring', 'long', { line1: 'Grandmother', names: 'Christopher\nAlexandra\nSebastian\nJosephine\nPenelope\nFrederick' }, ['ring-names', 'ring-centre']],
   ['name-ring', '60 mm', { ringSize: 60 }, ['ring-names', 'ring-centre']],
   ['name-ring', '140 mm, no rim names', { ringSize: 140, names: '' }, []],
+  ['name-ring', 'four short names with figures', { line1: 'Surname', names: 'name1\nName2\nName3\nName4' }, []],
   ['crossword', 'two names', { names: 'Ann\nNat' }, []],
   ['crossword', 'eight names', { names: 'Sarah\nJordan\nDavid\nChris\nEmma\nOliver\nMia\nNoah' }, ['crossword-tiles']],
   ['crossword', 'square, step 2', { crosswordShape: 'square', crosswordLayout: 2 }, []],

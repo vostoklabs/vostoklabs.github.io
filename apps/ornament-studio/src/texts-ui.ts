@@ -3,9 +3,9 @@
 // from the clicker's "words on a picture" (its fields with a remove button, Add text under them,
 // and Lettering's Line picker with the picked line's own rows); the clicker is untouched.
 //
-//   right panel   a field a text ("Text 1"…), each with its remove button, under the words, and
-//                 Add text under them: what the customer types stays on the right (dogma 4)
-//   Lettering     which text (with two or more), its size and its turn; on a bauble also its
+//   Text stop     a field a text ("Text 1"…), each with its remove button, under the words, and
+//                 Add text under them (what is typed sits at the top of the rail);
+//                 further down, which text (with two or more), its size and its turn; on a bauble also its
 //                 Around and Up / down. It moves with the mouse: on the bauble itself, and in the
 //                 flat ornament's 2D view
 //
@@ -16,7 +16,7 @@
 // Every control is a kit component.
 import { button, el, iconButton, ICONS, segmentedControl, sliderRow, syncControls, textField, type TextFieldHandle } from '@vostok/ui-kit';
 import { getFont } from '@vostok/fonts';
-import { BAUBLE_TEXT, FLAT_TEXT, type BaubleText, type FlatText, type OrnamentSettings } from './state';
+import { BAUBLE_TEXT, FLAT_TEXT, spacingOf, type BaubleText, type FlatText, type OrnamentSettings } from './state';
 import type { Face } from './words';
 import { baubleTextSpot, cleanText, minCapOf, type Prepared } from './prepare';
 import { measureText, newTextSize, NEW_TEXT, textSpot } from './flat-texts';
@@ -53,7 +53,7 @@ export interface TextsUi {
   list: HTMLElement;
   /** Add text, under them. */
   addButton: HTMLElement;
-  /** Lettering's rows: which text, its size, its turn, and on a bauble where it is. */
+  /** The Text stop's rows for one added text: which text, its size, its turn, and on a bauble where it is. */
   rows: HTMLElement[];
   /** The settings into the fields and rows (after undo, redo, a Reset, a template, a drag). */
   sync(): void;
@@ -89,7 +89,7 @@ export function textsUi(o: TextsUiOptions): TextsUi {
     o.changed();
   }
 
-  // ---- the fields, on the right ----------------------------------------------------------
+  // ---- the fields, under the words ----------------------------------------------------------
   // A `display: contents` box: its rows sit in the section's own column, with its gaps.
   const list = el('div', { className: 'os-texts' });
   let fields: TextFieldHandle[] = [];
@@ -137,7 +137,7 @@ export function textsUi(o: TextsUiOptions): TextsUi {
     const s = o.get();
     if (o.kind() !== kind || texts().length >= limits().max) return;
     const minCap = face ? minCapOf(face) : limits().sizeMin;
-    const measure = (cap: number) => (face ? measureText(face, NEW_TEXT, cap, s.letterSpacing) : { w: cap * 2.6, h: cap * 1.05 });
+    const measure = (cap: number) => (face ? measureText(face, NEW_TEXT, cap, spacingOf(s, font)) : { w: cap * 2.6, h: cap * 1.05 });
     const size = Math.min(limits().sizeMax, newTextSize(minCap));
     o.commit();
     if (kind === 'flat') {
@@ -175,7 +175,7 @@ export function textsUi(o: TextsUiOptions): TextsUi {
 
   const addButton = button({ label: 'Add text', icon: ICONS.plus, emphasis: 'ghost', onClick: () => void add() });
 
-  // ---- Lettering: which text, its size, its turn, and on a bauble where it is ------------------
+  // ---- its rows: which text, its size, its turn, and on a bauble where it is ------------------
   const pick = segmentedControl<Pick3>({
     label: 'Text',
     options: [

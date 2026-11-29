@@ -128,8 +128,9 @@ export function wordLabels(d: PortedDesign | null): { line1: string; names: stri
       return { line1: 'Family name', names: 'Names, one a line' };
     case 'snowflake-tag':
       return { line1: 'Name', names: 'One a line' };
+    // The tree's names share the Text stop with nothing to head them: the label says what they are.
     default:
-      return { line1: 'Words', names: 'One a line' };
+      return { line1: 'Words', names: 'Names, one a line' };
   }
 }
 

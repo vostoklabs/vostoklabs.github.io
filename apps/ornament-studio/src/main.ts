@@ -69,6 +69,8 @@ import {
 } from '@vostok/turned';
 import {
   BACKDROP_TILES,
+  BAUBLE_SIZES,
+  BAUBLE_TEXT,
   BODY_LOOK_TILES,
   DEFAULT_SETTINGS,
   FLAT_RANGE,
@@ -95,11 +97,16 @@ import {
   TREE,
   coerceSettings,
   flatColours,
+  flatSymbolsKey,
+  ringColours,
   linesOf,
   backdropOf,
   namesOf,
   textsTyped,
+  symbolsColourOf,
+  symbolsColourShown,
   type Backdrop,
+  type BaubleSizePick,
   type BodyLook,
   type FitChoice,
   type FlatPrint,
@@ -112,7 +119,7 @@ import {
 } from './state';
 import type { Face } from './words';
 import { PLATE } from './geometry/backdrop';
-import { prepare, requestOf, stripesOn, symbolSpot, type Prepared } from './prepare';
+import { prepare, requestOf, stripesOn, symbolSpot, textSizeRange, SYMBOL_SIZE, type Prepared } from './prepare';
 import { symbolShapes } from '@vostok/symbols';
 import { symbolsUi } from './symbols-ui';
 import { logoAssetsOf, logoReady, restoreLogoAssets, setLogoShaper } from './logo';
@@ -121,7 +128,7 @@ import { flatRequestOf, flatSymbolsOf, plateDiagnostics, prepareFlat, prepareTre
 import { createEditor2D, type Edit2D } from './editor2d';
 import { flatTextsOf, textsReset } from './flat-texts';
 import { textsUi } from './texts-ui';
-import { baubleDrag, type DragItem, type DragPlace } from './bauble-drag';
+import { baubleDrag, builtUpDown, dragPose, type DragItem, type DragPlace } from './bauble-drag';
 import { FLAT_PROCESS, GLUE_PIECES_PROCESS, bodyLayerSeconds, flatLayerSeconds, piecesLayerSeconds, processFor, swapSeconds } from './print';
 import type { BuildResult } from './geometry/build';
 import type { FlatHanger, FlatResult } from './geometry/flatTypes';
@@ -129,10 +136,10 @@ import type { WorkerReply, WorkerRequest } from './worker';
 import { CHANGELOG } from './changelog';
 import { projectFile } from './project';
 import { surpriseState } from './surprise';
-import { TEMPLATES, applyTemplate, isSample } from './templates';
-import { chooseKindState, followDesignState } from './openings';
+import { TEMPLATES, applyTemplate } from './templates';
+import { chooseKindState, followDesignState, untypedSample } from './openings';
 import { portedDesignOf, portedFontsOf, portedRequestOf, preparePorted } from './ported/prepare';
-import { fontKeyOf, followSamples, portedControls, wordLabels } from './ported-ui';
+import { fontKeyOf, followSamples, portedControls, samplesOf, wordLabels } from './ported-ui';
 import { baubleParts, flatParts, rgb, type View } from './scene';
 import { isJingle, piecesFit } from './geometry/bells';
 import { finialFor } from './geometry/tops';
@@ -149,13 +156,13 @@ import { finialFor } from './geometry/tops';
 
   The house layout, as the template builds it:
 
-    LEFT   the name, the settings rail (Kind · Shape · Pattern · Font · Lettering · Hanger ·
+    LEFT   the name, the settings rail (Kind · Text · Font · Shape · Pattern · Symbols · Hanger ·
            Colors; each kind hides the stops and rows that are not its own), undo / redo / Reset
-           at its foot, the credit strip
+           at its foot, the credit strip. Text holds what is typed (the words, the added texts,
+           the tree's names and year) with the rows that shape it, and is open at first.
     STAGE  the preview: View (Ornament · Plates) top-left, the plate picker top-right, the status
            line bottom-left, the hint bottom-right, "What to fix" over it while anything is wrong
-    RIGHT  the words (the tree's names and year), and nothing else; Download 3MF with the
-           estimate at its foot, Help, Theme
+    RIGHT  the designs to start from; Download 3MF with the estimate at its foot, Help, Theme
 
   One state path: undo, redo and Reset all end in `showSettings()`, which pushes `settings` into
   the controls and takes back what each control can show (`syncControls`).
@@ -165,6 +172,15 @@ import { finialFor } from './geometry/tops';
 // 1. STATE and its history
 // ---------------------------------------------------------------------------
 let settings: OrnamentSettings = { ...DEFAULT_SETTINGS };
+/** Every size the bauble's Text size may hold, mm: what a sync clamps the setting to. */
+const TEXT_SIZE_ANY = [WRAP.capMin, 20] as const;
+/** The face prints nothing smaller than the body's most: the row has nothing to choose. */
+let textSizeFixed = false;
+/** The bauble's Text size row's range as last fitted (`fitTextSizeRow`): what a resize on the model
+ *  holds the words to. */
+let textRange: { min: number; max: number } = { min: TEXT_SIZE_ANY[0], max: TEXT_SIZE_ANY[1] };
+/** The flat ornament's words take one size here whatever Text size says (`fitFlatTextSizeRow`). */
+let flatTextFixed = false;
 
 const history = { stack: [JSON.stringify(settings)], at: 0 };
 let historyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -202,6 +218,8 @@ function stepHistory(by: -1 | 1) {
 function changed() {
   noteHistory();
   rebuild();
+  // The Symbols colour follows the words' while it is not the customer's own.
+  symbolsColor.setValue(symbolsColourOf(settings));
   // A design picked from the templates is the customer's own once anything changes.
   markTemplate(null);
 }
@@ -285,7 +303,9 @@ const loop = buildLoop<Built>({
     const s = { ...settings };
     const face = (await getFont(s.font)) as Face;
     const supports = (text: string) => fontSupportsText(s.font, text);
-    const resolution = forceFull || performance.now() - lastChange >= REST ? 'full' : 'coarse';
+    // While an item is held on the bauble, never the full build: it would hold up every coarse one
+    // behind it. Letting go starts the rest timer as any change does.
+    const resolution = forceFull || (!dragging?.held && performance.now() - lastChange >= REST) ? 'full' : 'coarse';
     if (s.kind !== 'bauble') return buildFlatKind(s, face, supports, resolution);
     const prep = prepare(s, face, supports, await symbolOutlines(s));
     // An outline with no room inside is refused (the reason is the body's diagnostic): there is
@@ -306,8 +326,9 @@ const loop = buildLoop<Built>({
     shell.stage.setAttribute('aria-busy', 'true');
     if (!shown) status.set('Building…', 'busy');
     // A small mark over the last model while the next one builds: it shows only once the build
-    // outlasts the motion layer's wait, so a quick change never flickers it.
-    else busy.show();
+    // outlasts the motion layer's wait, so a quick change never flickers it. Not while an item is
+    // held: it moves at once, and the rebuilds behind it would flash the mark over it.
+    else if (!dragging?.held) busy.show();
   },
   onIdle: () => {
     shell.stage.setAttribute('aria-busy', 'false');
@@ -317,6 +338,8 @@ const loop = buildLoop<Built>({
     // A new kind is a new scene: framed afresh, as the first model is.
     const first = !shown || shown.kind !== b.kind;
     shown = b;
+    // A drag let go ends once the model is built where the item was let go.
+    if (dragging && !dragging.held && (b.kind !== 'bauble' || samePlace(placeIn(b.s, dragging.item), dragging.at))) dragging = null;
     showModel(first);
     status.setDiagnostics(b.diagnostics, describe(b));
     // While there is a problem, the panel lists every one with its fix, in place of the hint.
@@ -327,9 +350,11 @@ const loop = buildLoop<Built>({
     status.root.hidden = trouble;
     showEstimate(b);
     showDesign(b);
+    if (b.kind === 'bauble') void fitTextSizeRow();
     if (b.kind !== 'bauble') {
       const z = pauseOf(b);
       pauseNote.textContent = z === null ? '' : `The print pauses at ${z} mm: load the second colour, then resume.`;
+      fitFlatTextSizeRow(b);
       applyVisibility();
     }
   },
@@ -341,6 +366,10 @@ const loop = buildLoop<Built>({
   },
 });
 
+/** A placed symbol's drawing for `flatSymbolsOf`: the library's, or your logo's outline in its
+ *  look, traced first if it is not yet (the build waits for it). */
+const flatSymbolShapes = (id: string, item: OrnamentSettings['flatSymbols'][number]) => (isLogoId(id) ? logoReady(item).then((u) => u ?? Promise.reject(new Error('No logo'))) : symbolShapes(id));
+
 /** The flat ornament or the tree: prepared here, built in the worker, held to the plate. */
 async function buildFlatKind(s: OrnamentSettings, face: Face, supports: (text: string) => boolean, resolution: 'coarse' | 'full'): Promise<FlatBuilt> {
   const kind = s.kind as FlatBuilt['kind'];
@@ -351,10 +380,12 @@ async function buildFlatKind(s: OrnamentSettings, face: Face, supports: (text: s
     const ids = portedFontsOf(design, s);
     const faces = new Map(await Promise.all(ids.map(async (id) => [id, (await getFont(id)) as Face] as const)));
     const prep = preparePorted(design, s, (id) => faces.get(id)!, (id, text) => fontSupportsText(id, text));
-    const reply = await worker.call({ kind: 'ported', ...portedRequestOf(s, prep, seeds), resolution });
+    // The Family ring's symbols, loaded as the flat ornament's are.
+    const sym = design === 'name-ring' ? await flatSymbolsOf(s.ringSymbols, flatSymbolShapes) : null;
+    const reply = await worker.call({ kind: 'ported', ...portedRequestOf(s, prep, seeds, sym?.symbols), resolution });
     if (reply.kind !== 'ported') throw new Error('The worker answered the wrong question');
-    const diagnostics = [...prep.diagnostics, ...reply.diagnostics, ...plateDiagnostics(reply, plateSize(loadPlateChoice()), 'flat')];
-    return { kind, s, result: reply, diagnostics, notes: [...prep.notes, ...reply.notes] };
+    const diagnostics = [...prep.diagnostics, ...(sym?.diagnostics ?? []), ...reply.diagnostics, ...plateDiagnostics(reply, plateSize(loadPlateChoice()), 'flat')];
+    return { kind, s, result: reply, diagnostics, notes: [...prep.notes, ...(sym?.notes ?? []), ...reply.notes] };
   }
   if (s.kind === 'tree') {
     const prep = prepareTree(s, face, supports);
@@ -364,8 +395,7 @@ async function buildFlatKind(s: OrnamentSettings, face: Face, supports: (text: s
     return { kind: 'tree', s, result: reply, diagnostics, notes: [...prep.notes, ...reply.notes] };
   }
   const prep = prepareFlat(s, face, supports);
-  // Your logo's outline in its look, traced first if it is not yet (the build waits for it).
-  const sym = await flatSymbolsOf(s.flatSymbols, (id, item) => (isLogoId(id) ? logoReady(item).then((u) => u ?? Promise.reject(new Error('No logo'))) : symbolShapes(id)));
+  const sym = await flatSymbolsOf(s.flatSymbols, flatSymbolShapes);
   const txt = flatTextsOf(s, face, supports);
   const reply = await worker.call({ kind: 'flat', ...flatRequestOf(s, prep, seeds, sym.symbols, txt.texts), resolution });
   if (reply.kind !== 'flat') throw new Error('The worker answered the wrong question');
@@ -380,7 +410,7 @@ function describe(b: Built): string {
   const across = `${Math.round(2 * o.maxR)} mm across`;
   const tall = `${Math.round(o.height)} mm tall`;
   const size = BODY_STYLE_SIZE[b.s.style] === 'width' ? `${across}, ${tall}` : `${tall}, ${across}`;
-  return [size, platesOf(b.result), ...(b.result.letters ? ['letters to glue in'] : []), ...b.prep.notes, ...b.result.relief.notes].join(' · ');
+  return [size, platesOf(b.result), ...(b.result.letters ? ['letters to glue in'] : []), ...b.prep.notes, ...b.result.relief.notes, ...(b.result.notes ?? [])].join(' · ');
 }
 
 /** How many plates a bauble's file has: the ornament, glue-in letters, a screw-in hanger. */
@@ -394,7 +424,8 @@ function glueNote(r: BuildResult): string {
   const l = r.letters;
   if (!l) return '';
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-  const pieces = [l.letters ? count(l.letters, 'letter') : '', l.symbols ? count(l.symbols, 'symbol') : ''].filter(Boolean).join(' and ');
+  // A letter split to lie flat is more than one piece: then the words' pieces are counted as such.
+  const pieces = [l.letters ? count(l.letters, l.split ? 'piece' : 'letter') : '', l.symbols ? count(l.symbols, 'symbol') : ''].filter(Boolean).join(' and ');
   return ` · ${platesOf(r)} · ${pieces} to glue`;
 }
 
@@ -421,8 +452,6 @@ function showFlatEstimate(b: FlatBuilt) {
   const base = result.parts.find((p) => p.role === 'base')?.colour ?? '#ffffff';
   const parts: EstimatePart[] = result.parts.map((p) => ({ colour: pause === null ? p.colour : base, volume: p.mesh.volume, zMin: p.mesh.zMin, zMax: p.mesh.zMax, plate: 1 }));
   const e = estimatePrint(parts, {
-    flushMultiplier: 0.8,
-    primeTowerWidth: 25,
     swapSeconds: swapSeconds(loadPlateChoice()),
     layerSeconds: (_plate, z) => flatLayerSeconds(result.layers, s.thickness, z),
   });
@@ -432,7 +461,8 @@ function showFlatEstimate(b: FlatBuilt) {
 /** Said once on the Download card while your logo is on the ornament: it prints in one colour,
  *  the symbols'. */
 function logoNote(b: Built): string {
-  const placed = b.kind === 'bauble' ? b.s.symbols : b.kind === 'flat' && !portedDesignOf(b.s) ? b.s.flatSymbols : [];
+  const key = b.kind === 'bauble' ? null : flatSymbolsKey(b.s);
+  const placed = b.kind === 'bauble' ? b.s.symbols : key ? b.s[key] : [];
   return placed.some((x) => isLogoId(x.id)) ? ' · Logo in one colour' : '';
 }
 
@@ -445,6 +475,8 @@ function showEstimate(b: Built) {
   const glued = result.letters;
   if (glued) parts.push({ colour: s.wordsColor, volume: glued.volume, zMin: glued.zMin, zMax: glued.zMax, plate: 2 });
   else if (result.words) parts.push({ colour: s.wordsColor, volume: result.words.volume, zMin: result.words.zMin, zMax: result.words.zMax, plate: 1 });
+  // Symbols in a colour of their own: their changes counted with the rest.
+  if (result.symbols) parts.push({ colour: symbolsColourOf(s), volume: result.symbols.volume, zMin: result.symbols.zMin, zMax: result.symbols.zMax, plate: 1 });
   // A top printed with the bauble in the hanger's colour: one change where the neck ends.
   if (result.top) parts.push({ colour: s.hangerColor, volume: result.top.volume, zMin: result.top.zMin, zMax: result.top.zMax, plate: 1 });
   // Only the screw-in prints a hanger: its own plate.
@@ -452,8 +484,6 @@ function showEstimate(b: Built) {
   // The jingle bell's lower half and ball, beside the top half on plate 1.
   for (const x of result.extras ?? []) parts.push({ colour: s.bodyColor, volume: x.mesh.printed, zMin: x.mesh.zMin, zMax: x.mesh.zMax, plate: 1 });
   const options = {
-    flushMultiplier: 0.8,
-    primeTowerWidth: 25,
     swapSeconds: swapSeconds(loadPlateChoice()),
     layerSeconds: (plate: number, z: number) => (plate === 1 ? bodyLayerSeconds(prep.outline, z) : glued && plate === 2 ? piecesLayerSeconds(glued.area, glued.perimeter) : 6),
   };
@@ -484,11 +514,51 @@ let view: View = 'ornament';
 
 function showModel(refit = false) {
   if (!shown) return;
-  const parts = shown.kind === 'bauble' ? baubleParts(shown.result, shown.s, shown.prep.outline.maxR, view) : flatParts(shown.result, shown.s.thickness, view);
+  const parts = shown.kind === 'bauble' ? baubleParts(shown.result, shown.s, shown.prep.outline.maxR, view, dragging !== null) : flatParts(shown.result, shown.s.thickness, view);
   viewer.setParts(parts, refit);
+  poseDragged();
   // A flat piece hangs facing you, so it is framed square on (it faces the front: scene.ts
   // `upright`). The bauble keeps the view from a little above, which its words are centred for.
   if (refit && shown.kind !== 'bauble' && view === 'ornament') viewer.setView('front');
+}
+
+/**
+ * The item a drag holds on the bauble and where the pointer has put it. While it is set the stage
+ * draws the words' part one item at a time and moves this one there on every pointer move
+ * (`poseDragged`), ahead of the coarse rebuilds that follow it. Let go, it stays until a model
+ * built where the item was let go is on screen, so the item never jumps back.
+ */
+let dragging: { item: DragItem; at: DragPlace; held: boolean } | null = null;
+
+/** An item's place as these settings have it. */
+function placeIn(s: OrnamentSettings, item: DragItem): DragPlace | null {
+  if (item.kind === 'words') return { around: s.around, upDown: s.upDown };
+  const x = item.kind === 'text' ? s.baubleTexts[item.index] : s.symbols[item.index];
+  return x ? { around: x.around, upDown: x.upDown } : null;
+}
+const samePlace = (a: DragPlace | null, b: DragPlace) => !!a && a.around === b.around && a.upDown === b.upDown;
+
+/** The dragged item's pieces on the stage, moved from where the model on screen built them to
+ *  where the pointer has put it (`dragPose`). */
+function poseDragged() {
+  if (!dragging || shown?.kind !== 'bauble' || view !== 'ornament') return;
+  const { item, at } = dragging;
+  const own = placeIn(shown.s, item);
+  const up = builtUpDown(shown.prep, item);
+  if (!own || up === null) return;
+  const built = { around: own.around, upDown: up };
+  const prefix = item.kind === 'words' ? 'Words:words' : `Words:${item.kind}:${item.index}:`;
+  for (const mesh of viewer.partMeshes()) {
+    const name = String(mesh.userData.partName ?? '');
+    if (!name.startsWith(prefix)) continue;
+    const copy = item.kind === 'symbol' ? Number(name.slice(prefix.length)) || 0 : 0;
+    const m = dragPose(shown.prep, item, built, at, copy);
+    if (!m) continue;
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.fromArray(m);
+    mesh.matrixWorldNeedsUpdate = true;
+  }
+  viewer.requestFrame();
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +586,7 @@ function followDesign(was: OrnamentSettings) {
 
 /** The controls after a change of kind or design, and the Font stop the new design's face. */
 function showDesignChange() {
+  picked = null;
   syncControls(settings, { line1: controls.line1, flatHanger: controls.flatHanger, holeSize: controls.holeSize });
   if (namesBox.value !== settings.names) namesBox.setValue(settings.names);
   fonts.setValue(settings[fontKeyOf(settings)]);
@@ -578,6 +649,26 @@ function chooseStyle(v: BodyStyle) {
   changed();
 }
 
+/** The bauble's three sizes over its Size slider (`BAUBLE_SIZES`): the one the size is, lit; none
+ *  for a size between them. Not in `controls`: it shows `size`, which the slider holds, and
+ *  follows it (`showSizePick`). */
+const sizePick = segmentedControl<BaubleSizePick>({
+  options: BAUBLE_SIZES.map((x) => ({ value: x.value, label: x.label })),
+  value: BAUBLE_SIZES.find((x) => x.size === settings.size)?.value,
+  allowNone: true,
+  onChange: (v) => {
+    settings.size = BAUBLE_SIZES.find((x) => x.value === v)!.size;
+    syncControls(settings, { size: controls.size });
+    showOutline(true);
+    changed();
+  },
+});
+function showSizePick() {
+  const pick = BAUBLE_SIZES.find((x) => x.size === settings.size);
+  if (pick) sizePick.setValue(pick.value);
+  else sizePick.clear();
+}
+
 const controls = {
   // What are you making?
   kind: segmentedControl<OrnamentKind>({
@@ -592,7 +683,7 @@ const controls = {
   size: sliderRow({
     label: 'Size', min: BODY.sizeMin, max: BODY.sizeMax, step: 1, unit: 'mm', value: settings.size,
     help: 'Across for a round ornament, foot to top for a tall one.',
-    onInput: (v) => { settings.size = v; showOutline(true); changed(); },
+    onInput: (v) => { settings.size = v; showSizePick(); showOutline(true); changed(); },
   }),
   // Shape: the flat ornament's and the tree's
   flatShape: segmentedControl<FlatTileId>({
@@ -650,10 +741,11 @@ const controls = {
       changed();
     },
   }),
-  // Lettering
+  // Text
+  // Its range follows the font, the body and the words (`fitTextSizeRow`).
   textSize: sliderRow({
-    label: 'Text size', min: WRAP.capMin, max: 20, step: 0.5, unit: 'mm', value: settings.textSize,
-    help: 'The most the capitals get: the words are as big as the front takes.',
+    label: 'Text size', min: TEXT_SIZE_ANY[0], max: TEXT_SIZE_ANY[1], step: 0.5, unit: 'mm', value: settings.textSize,
+    help: 'From the smallest this font prints to the biggest the words fit.',
     onInput: (v) => { settings.textSize = v; changed(); },
   }),
   flatTextSize: sliderRow({
@@ -725,11 +817,7 @@ const controls = {
     help: '4 mm takes a ribbon or a hook.',
     onInput: (v) => { settings.holeSize = v; changed(); },
   }),
-  holderAlong: sliderRow({
-    label: 'Along the edge', min: HOLDER_RANGE.alongMin, max: HOLDER_RANGE.alongMax, step: 1, unit: '%', value: settings.holderAlong,
-    help: 'At 0 it hangs straight.',
-    onInput: (v) => { settings.holderAlong = v; changed(); },
-  }),
+  // Where the holder goes is dragged in the 2D view (`editor2d.ts`), as Laser Studio's ring is.
   // Colors
   bodyColor: filamentRow({
     label: 'Body', value: settings.bodyColor, extra: SWATCHES,
@@ -758,8 +846,8 @@ const controls = {
     options: [{ value: 'ams', label: 'AMS' }, { value: 'one', label: 'One colour' }, { value: 'glue', label: 'Glue-in' }],
     onChange: (v) => {
       settings.printMode = v;
-      // Glue-in pieces stand on smooth ground: "Pattern" under the words becomes the Outline.
-      if (gluePatchOnly()) controls.backdrop.setValue(settings.backdrop);
+      // Glue-in pieces stand on smooth ground: "Pattern" under the words shows as the Outline while
+      // it is on, and the customer's own choice is back with AMS or One colour (`showBackdrop`).
       applyVisibility();
       changed();
     },
@@ -965,10 +1053,30 @@ const stripeNote = el('p', { className: 'vl-hint' });
 /** Under the pattern tiles: one line on what the pattern picked looks like (`patternControls`). */
 const patternHint = el('p', { className: 'vl-hint' });
 
+/** Under "Under the words" in Glue-in, where Pattern is not offered: why. */
+const glueGround = el('p', { className: 'vl-hint', text: 'Glue-in letters sit in slots, so the ground under them is smooth.' });
+
+// The names (the tree's, the ring's rim, the crossword's), one a line. Not in `controls` (a
+// multi-line field is not a ValueRow): `showSettings()` syncs it.
+const namesBox = textareaField({
+  label: 'One a line', value: settings.names, rows: 8, placeholder: 'Mia\nLeo\nGrandma',
+  onInput: (v) => { settings.names = v; showSample(); applyVisibility(); changed(); },
+});
+
+// The symbols' colour (your logo's too), on every kind that takes symbols: the words' until one is
+// picked, and it follows them till then. Not in `controls`: the setting is empty while it follows,
+// which a colour row cannot show; it shows the colour they print in (`symbolsColourOf`), kept so
+// by `changed()`. It sits under the kind's own words colour (`applyKindVisibility`).
+const symbolsColor = filamentRow({
+  label: 'Symbols', value: symbolsColourOf(settings), extra: SWATCHES,
+  onChange: (hex) => { settings.symbolsColor = hex; changed(); },
+});
+
 /** What each category's own Reset puts back, for the kind on screen. "Reset all settings" in the
- *  left foot still does the lot. What was typed is never a setting. */
-type SectionId = 'shape' | 'pattern' | 'font' | 'lettering' | 'symbols' | 'hanger' | 'colors';
-const HOLDER_KEYS: (keyof OrnamentSettings)[] = ['flatHanger', 'holeSize', 'holderAlong'];
+ *  left foot still does the lot and keeps what was typed; Text's own Reset puts the design's
+ *  words back too (`resetSection`). */
+type SectionId = 'shape' | 'pattern' | 'font' | 'text' | 'symbols' | 'hanger' | 'colors';
+const HOLDER_KEYS: (keyof OrnamentSettings)[] = ['flatHanger', 'holeSize', 'holderAlong', 'holderDx', 'holderDy'];
 const SECTION_KEYS: Record<SectionId, Record<OrnamentKind, (keyof OrnamentSettings)[]>> = {
   shape: {
     bauble: ['style', 'size', 'curve'],
@@ -979,20 +1087,20 @@ const SECTION_KEYS: Record<SectionId, Record<OrnamentKind, (keyof OrnamentSettin
   },
   pattern: { bauble: ['pattern', 'depth', 'count', 'twist', 'rib', 'ribRound'], flat: [], tree: [], ring: [], crossword: [] },
   font: { bauble: ['font'], flat: ['font'], tree: ['font', 'treeFont'], ring: ['ringFont'], crossword: ['crosswordBandFont'] },
-  lettering: {
+  text: {
     bauble: ['textSize', 'raise', 'letterSpacing', 'lineSpacing', 'around', 'upDown', 'backdrop', 'plateMargin', 'plateCorners'],
     flat: ['flatTextSize', 'raise', 'letterSpacing', 'lineSpacing', 'backdrop', 'plateMargin', 'plateCorners', 'flatWordsAt'],
     tree: ['raise', 'letterSpacing'],
     ring: ['raise'],
     crossword: ['raise'],
   },
-  symbols: { bauble: ['symbols'], flat: ['flatSymbols'], tree: [], ring: [], crossword: [] },
+  symbols: { bauble: ['symbols'], flat: ['flatSymbols'], tree: [], ring: ['ringSymbols'], crossword: [] },
   hanger: { bauble: ['hangerType', 'hanger', 'fit'], flat: HOLDER_KEYS, tree: HOLDER_KEYS, ring: HOLDER_KEYS, crossword: HOLDER_KEYS },
   colors: {
-    bauble: ['bodyColor', 'bodyLook', 'stripeColor', 'wordsColor', 'hangerColor', 'printMode'],
-    flat: ['flatBaseColor', 'flatDetailsColor', 'flatWordsColor', 'flatPrint'],
+    bauble: ['bodyColor', 'bodyLook', 'stripeColor', 'wordsColor', 'symbolsColor', 'hangerColor', 'printMode'],
+    flat: ['flatBaseColor', 'flatDetailsColor', 'flatWordsColor', 'symbolsColor', 'flatPrint'],
     tree: ['treeColor', 'namesColor', 'starColor', 'yearColor', 'flatPrint'],
-    ring: ['ringBaseColor', 'ringFrameColor', 'ringNameColor', 'flatPrint'],
+    ring: ['ringBaseColor', 'ringFrameColor', 'ringNameColor', 'symbolsColor', 'flatPrint'],
     crossword: ['crosswordBaseColor', 'crosswordFrameColor', 'crosswordTilesColor', 'flatPrint'],
   },
 };
@@ -1000,7 +1108,7 @@ const SECTION_KEYS: Record<SectionId, Record<OrnamentKind, (keyof OrnamentSettin
 const TAG_KEYS: Partial<Record<SectionId, (keyof OrnamentSettings)[]>> = {
   shape: ['flatShape', 'tagFlake', 'tagWidth', 'tagHeight', 'thickness'],
   font: ['tagFont'],
-  lettering: ['raise'],
+  text: ['raise'],
   symbols: [],
   colors: ['tagBaseColor', 'tagNameColor', 'flatPrint'],
 };
@@ -1024,7 +1132,7 @@ function resetSection(id: SectionId, done: string) {
     if (same(settings.flatDetailsColor, was.details)) settings.flatDetailsColor = now.details;
     if (same(settings.flatWordsColor, was.words)) settings.flatWordsColor = now.words;
     // And words nobody typed, as picking the outline does.
-    followSamples(settings, isSample);
+    followSamples(settings, untypedSample);
   }
   // The bauble's hanger is its style's own (the Tree's star), and follows a reset style.
   if (settings.kind === 'bauble' && id === 'hanger') settings.hanger = hangerOf(settings.style);
@@ -1035,9 +1143,17 @@ function resetSection(id: SectionId, done: string) {
     settings.flatDetailsColor = own.details;
     settings.flatWordsColor = own.words;
   }
-  // The added texts are typed, so they stay where they were put: their size and turn go back.
-  if (settings.kind === 'flat' && id === 'lettering') settings.flatTexts = textsReset(settings.flatTexts);
-  if (settings.kind === 'bauble' && id === 'lettering') settings.baubleTexts = textsReset(settings.baubleTexts);
+  // Text as the design opened: its own words back in the fields this kind shows, and no added
+  // texts.
+  if (id === 'text') {
+    const own = samplesOf(settings);
+    const kind = settings.kind;
+    if (kind !== 'tree') settings.line1 = own.line1;
+    if (kind === 'tree' || kind === 'ring' || kind === 'crossword') settings.names = own.names;
+    if (kind === 'tree' || kind === 'crossword') settings.year = own.year;
+    if (kind === 'flat') settings.flatTexts = [];
+    if (kind === 'bauble') settings.baubleTexts = [];
+  }
   // The face goes back to the design's own (`defaultFontOf`).
   if (id === 'font' && sectionKeys(id).includes('font')) settings.font = defaultFontOf(settings);
   showSettings();
@@ -1054,16 +1170,19 @@ const symbols = symbolsUi({
   changed,
   commit: commitHistory,
   refresh: () => rail.refresh(),
-  // "Under the words" shows once there is a symbol, even with no words.
-  listed: () => applyVisibility(),
+  // "Under the words" shows once there is a symbol, even with no words. What Delete would take
+  // off is let go of.
+  listed: () => { picked = null; applyVisibility(); },
   spot: (unit) => (shown?.kind === 'bauble' ? symbolSpot(shown.prep, unit) : null),
-  design: () => (shown?.kind === 'flat' ? shown.result.design ?? null : null),
-  // A logo brought in on the right: its rows are in the Symbols stop.
-  open: () => rail.open('symbols'),
+  // The Family ring's room for a symbol is inside its frame, clear of its name (`room`).
+  design: () => {
+    const d = shown && shown.kind !== 'bauble' ? shown.result.design ?? null : null;
+    return d?.room ? { ...d, footprint: d.room } : d;
+  },
 });
 
 // The texts added on a flat ornament or a bauble (`texts-ui.ts`): fields under the words on the
-// right, their size and turn (and on a bauble their place) in Lettering; moved with the mouse on
+// Text stop under the words, their size and turn (and on a bauble their place) further down it; moved with the mouse on
 // the bauble and in the flat ornament's 2D view.
 const textsBlock = textsUi({
   get: () => settings,
@@ -1071,7 +1190,7 @@ const textsBlock = textsUi({
   changed,
   commit: commitHistory,
   refresh: () => rail.refresh(),
-  listed: () => applyVisibility(),
+  listed: () => { picked = null; applyVisibility(); },
   typed: () => showSample(),
   design: () => (shown?.kind === 'flat' ? shown.result.design ?? null : null),
   bauble: () => (shown?.kind === 'bauble' && settings.kind === 'bauble' ? shown.prep : null),
@@ -1083,15 +1202,30 @@ const textsBlock = textsUi({
 const rail = settingsRail({
   label: 'Ornament settings',
   flush: true,
+  // Open on what is typed: pick one, type, export.
+  value: 'text',
   items: [
     // The first stop. One place, so a gallery front door could take its job later.
     { id: 'kind', label: 'Kind', title: 'What are you making?', icon: ICONS.grid, body: [controls.kind] },
+    // What is typed, at the top (the words, each added text, the tree's names and year: each kind
+    // shows its own, `arrangeWords`), then the rows that shape it, then an added text's own rows.
+    {
+      id: 'text', label: 'Text', icon: ICONS.lettering,
+      body: [
+        controls.line1, namesBox, controls.year, textsBlock.list, textsBlock.addButton,
+        controls.textSize, controls.flatTextSize, controls.raise, controls.letterSpacing, controls.lineSpacing,
+        controls.backdrop, glueGround, controls.plateMargin, controls.plateCorners,
+        wordsPad.root, controls.around, controls.upDown, ...textsBlock.rows,
+      ],
+      reset: resetOf('text', 'text'),
+    },
+    { id: 'font', label: 'Font', icon: ICONS.text, fill: true, body: [fonts], reset: resetOf('font', 'font') },
     {
       id: 'shape', label: 'Shape', title: 'Shape & size', icon: ICONS.bauble,
       // How big first, on every kind, then the shapes: a flat ornament's gallery is nine rows
       // long, and Size and Thickness under it were out of sight (round 4).
       body: [
-        controls.size, controls.flatSize, controls.tagWidth, controls.tagHeight, controls.ringSize, controls.crosswordSize, controls.treeWidth, controls.thickness,
+        sizePick, controls.size, controls.flatSize, controls.tagWidth, controls.tagHeight, controls.ringSize, controls.crosswordSize, controls.treeWidth, controls.thickness,
         controls.style, outlineEditor, backToStyle,
         controls.treeStyle, controls.treeTopper,
         controls.flatShape, controls.tagFlake,
@@ -1100,19 +1234,13 @@ const rail = settingsRail({
       reset: resetOf('shape', 'shape'),
     },
     { id: 'pattern', label: 'Pattern', icon: ICONS.pattern, body: [controls.pattern, patternHint, controls.rib, controls.ribRound, controls.depth, controls.count, controls.twist], reset: resetOf('pattern', 'pattern') },
-    { id: 'font', label: 'Font', icon: ICONS.text, fill: true, body: [fonts], reset: resetOf('font', 'font') },
-    {
-      id: 'lettering', label: 'Lettering', icon: ICONS.lettering,
-      body: [controls.textSize, controls.flatTextSize, controls.raise, controls.backdrop, controls.plateMargin, controls.plateCorners, controls.letterSpacing, controls.lineSpacing, wordsPad.root, controls.around, controls.upDown, ...textsBlock.rows],
-      reset: resetOf('lettering', 'lettering'),
-    },
     { id: 'symbols', label: 'Symbols', icon: ICONS.heart, body: symbols.body, reset: resetOf('symbols', 'symbols') },
-    { id: 'hanger', label: 'Hanger', icon: ICONS.hanger, body: [controls.hangerType, controls.hanger, controls.fit, controls.flatHanger, controls.holeSize, controls.holderAlong], reset: resetOf('hanger', 'hanger') },
+    { id: 'hanger', label: 'Hanger', icon: ICONS.hanger, body: [controls.hangerType, controls.hanger, controls.fit, controls.flatHanger, controls.holeSize], reset: resetOf('hanger', 'hanger') },
     {
       id: 'colors', label: 'Colors', icon: ICONS.droplet,
       reset: resetOf('colors', 'colors'),
       body: [
-        controls.bodyColor, controls.bodyLook, controls.stripeColor, stripeNote, controls.wordsColor, controls.hangerColor, controls.printMode,
+        controls.bodyColor, controls.bodyLook, controls.stripeColor, stripeNote, controls.wordsColor, symbolsColor, controls.hangerColor, controls.printMode,
         controls.flatBaseColor, controls.flatDetailsColor, controls.flatWordsColor,
         controls.treeColor, controls.namesColor, controls.starColor, controls.yearColor,
         controls.ringBaseColor, controls.ringFrameColor, controls.ringNameColor,
@@ -1146,6 +1274,7 @@ function applyVisibility() {
   patternControls();
   const words = linesOf(settings).length > 0;
   for (const c of [controls.textSize, controls.raise, controls.letterSpacing, controls.around, controls.upDown, wordsPad.root]) c.hidden = !words;
+  if (textSizeFixed) controls.textSize.hidden = true;
   // Two lines typed or more have a line spacing.
   controls.lineSpacing.hidden = linesOf(settings).length < 2;
   // Symbols and added texts print in the words' part: its raise and colour show with them, words
@@ -1169,23 +1298,26 @@ function applyKindVisibility(words: boolean) {
   // The Crossword is not offered for now: its tile shows only on a Crossword that was loaded.
   controls.kind.setOptionVisible('crossword', cross);
   // Laser Studio's designs (the names tree, the ring, the crossword, the snowflake tag) lay
-  // themselves out: no symbols, no 2D, no text size or spacing, their own shape and colour rows.
+  // themselves out: no text size or spacing, their own shape and colour rows; symbols on the ring
+  // only, and in 2D only their hanger (and the ring's symbols) moves.
   const design = portedDesignOf(settings);
   const tag = design === 'snowflake-tag';
   const namesTree = design === 'names-tree';
   const plainFlat = flat && !tag;
   const swap = settings.flatPrint === 'swap';
   rail.setVisible('pattern', bauble);
-  // Symbols on a bauble and on a flat ornament. Under the words and symbols, the pattern or a
-  // smooth patch: shown while there is something on it and a pattern or details to give way.
-  rail.setVisible('symbols', bauble || plainFlat);
-  // Your logo goes where the symbols go.
-  logoSection.hidden = !(bauble || plainFlat);
+  // Symbols on a bauble, a flat ornament and the Family ring. Under the words and symbols, the
+  // pattern or a smooth patch: shown while there is something on it and a pattern or details to
+  // give way.
+  rail.setVisible('symbols', bauble || plainFlat || ring);
   // The added texts are raised in the words' part as the symbols are.
   const placed = bauble ? settings.symbols.length > 0 || settings.baubleTexts.length > 0 : plainFlat && (settings.flatSymbols.length > 0 || settings.flatTexts.length > 0);
   controls.backdrop.hidden = !(words || placed) || (bauble ? settings.pattern === 'smooth' : !plainFlat || !FLAT_DETAILED.has(settings.flatShape));
-  // Glue-in pieces stand on smooth ground: no Pattern under them.
-  controls.backdrop.setOptionVisible('pattern', !(bauble && settings.printMode === 'glue'));
+  // Glue-in pieces stand on smooth ground: no Pattern under them, and a line saying why.
+  const glued = bauble && settings.printMode === 'glue';
+  controls.backdrop.setOptionVisible('pattern', !glued);
+  showBackdrop();
+  glueGround.hidden = controls.backdrop.hidden || !glued;
   // The plate's own two, with the plate only; its pictures are the kind's own.
   controls.plateMargin.hidden = controls.backdrop.hidden || settings.backdrop !== 'plate';
   controls.plateCorners.hidden = controls.plateMargin.hidden;
@@ -1198,7 +1330,7 @@ function applyKindVisibility(words: boolean) {
   // The bauble's own rows: shown with the bauble, hidden for the other kinds. Those with a rule
   // of their own above keep it for the bauble.
   backToStyle.hidden = !bauble || !settings.curve;
-  for (const r of [controls.style, controls.size, outlineEditor, controls.hanger, controls.fit, controls.bodyColor, controls.hangerColor, controls.printMode]) r.hidden = !bauble;
+  for (const r of [controls.style, sizePick, controls.size, outlineEditor, controls.hanger, controls.fit, controls.bodyColor, controls.hangerColor, controls.printMode]) r.hidden = !bauble;
   // The jingle bell's outline is its band, where its halves join: no drawn outline.
   if (isJingle(settings.style)) outlineEditor.hidden = backToStyle.hidden = true;
   // Stripes need a second filament (AMS) and a body that prints in one piece (not the jingle bell);
@@ -1238,7 +1370,7 @@ function applyKindVisibility(words: boolean) {
   }
   controls.flatShape.hidden = !flat;
   controls.flatSize.hidden = !plainFlat;
-  controls.flatTextSize.hidden = !plainFlat || !words;
+  controls.flatTextSize.hidden = !plainFlat || !words || flatTextFixed;
   controls.treeStyle.hidden = !tree;
   controls.treeTopper.hidden = !namesTree;
   controls.treeWidth.hidden = !tree;
@@ -1255,11 +1387,17 @@ function applyKindVisibility(words: boolean) {
   // The Family ring's rim is all names: no hole through it (`followDesign`).
   controls.flatHanger.setOptionVisible('hole', !ring);
   controls.holeSize.hidden = bauble;
-  controls.holderAlong.hidden = bauble;
   // Colours: with a manual swap there is one filament above the base (`flatColours`).
   controls.flatBaseColor.hidden = !plainFlat;
   controls.flatDetailsColor.hidden = !plainFlat || !detailed || (swap && (words || textsTyped(settings)));
   controls.flatWordsColor.hidden = !plainFlat || (!words && !placed);
+  // The symbols' colour, while there are symbols and they can have a filament of their own, under
+  // the kind's own words colour.
+  const symbolsPlaced = bauble ? settings.symbols.length > 0 : plainFlat ? settings.flatSymbols.length > 0 : ring && settings.ringSymbols.length > 0;
+  symbolsColor.hidden = !symbolsPlaced || !symbolsColourShown(settings);
+  const wordsRow = bauble ? controls.wordsColor : ring ? controls.ringNameColor : controls.flatWordsColor;
+  if (symbolsColor.previousElementSibling !== wordsRow) wordsRow.after(symbolsColor);
+  symbolsColor.setValue(symbolsColourOf(settings));
   controls.ringBaseColor.hidden = !ring;
   controls.ringFrameColor.hidden = !ring;
   controls.ringNameColor.hidden = !ring || swap;
@@ -1280,53 +1418,87 @@ function applyKindVisibility(words: boolean) {
   applyStageMode();
 }
 
-/** What the right panel last showed, so its fields are only moved when that changes (moving a
- *  field while it is typed in would take the focus out of it). */
+/** The design the words' labels were last set for, so they change only when it does. */
 let wordsArranged = '';
 
 /**
- * The right panel: the words and the texts added under them (the snowflake tag's one name has
- * none), or the names, one a line, with what goes with them: the tree's year, the ring's name in
- * the middle, the crossword's family name and year.
- * One section in the other's place, swapped rather than hidden: the kit draws a section's top rule
- * unless it is the first, and a hidden first one still counts.
+ * The top of the Text stop: the words and the texts added under them (the snowflake tag's one
+ * name has none), or the names, one a line, with what goes with them: the tree's year, the ring's
+ * name in the middle, the crossword's family name and year. Each field stays where it is and
+ * shows or hides, so one being typed in never loses the caret.
  */
 function arrangeWords(design: ReturnType<typeof portedDesignOf>) {
   const kind = settings.kind;
-  const names = kind === 'tree' || kind === 'ring' || kind === 'crossword';
+  controls.line1.hidden = kind === 'tree';
+  namesBox.hidden = !(kind === 'tree' || kind === 'ring' || kind === 'crossword');
+  controls.year.hidden = !(kind === 'tree' || kind === 'crossword');
   const key = `${kind}:${design ?? ''}`;
   if (key !== wordsArranged) {
     wordsArranged = key;
-    const body = (sec: HTMLElement) => sec.querySelector('.vl-section__body')!;
-    if (kind === 'ring') body(treeSection).replaceChildren(controls.line1, namesBox);
-    else if (kind === 'crossword') body(treeSection).replaceChildren(namesBox, controls.line1, controls.year);
-    else if (kind === 'tree') body(treeSection).replaceChildren(namesBox, controls.year);
-    else body(textSection).replaceChildren(controls.line1, textsBlock.list, textsBlock.addButton);
     const labels = wordLabels(design);
     controls.line1.setLabel(labels.line1);
     namesBox.setLabel(labels.names);
     fitWordRows();
   }
-  const want = names ? treeSection : textSection;
-  const other = names ? textSection : treeSection;
-  if (other.isConnected) other.replaceWith(want);
+}
+
+/** "Under the words" shows what is built: a glue-in bauble never has the pattern under its words
+ *  (`backdropOf`), so its Pattern shows as the Outline. The setting keeps the customer's own
+ *  choice, never written over, so it is back once Glue-in is off. */
+function showBackdrop() {
+  controls.backdrop.setValue(settings.kind === 'bauble' ? backdropOf(settings) : settings.backdrop);
+}
+
+/**
+ * The bauble's Text size row over the sizes that change something (`textSizeRange`): the face's
+ * smallest printable capitals up to the biggest these words take on this body. It shows the
+ * setting held to that range, which is the size the letters are built at; the setting itself is
+ * left as it is (the most the letters get). Hidden when the range is one size.
+ */
+async function fitTextSizeRow() {
+  if (settings.kind !== 'bauble' || !linesOf(settings).length) return;
+  const font = settings.font;
+  const face = (await getFont(font)) as Face;
+  if (settings.kind !== 'bauble' || settings.font !== font) return;
+  const range = textSizeRange(settings, face, (text) => fontSupportsText(font, text));
+  textRange = range;
+  textSizeFixed = range.max - range.min < 0.25;
+  controls.textSize.setBounds(range.min, range.max);
+  controls.textSize.setValue(settings.textSize);
+  controls.textSize.hidden = textSizeFixed;
+}
+
+/** The flat ornament's Text size row over the sizes that change something, as the bauble's is:
+ *  the range the build found for these words here (`FlatResult.wordsRange`), on the row's
+ *  half-millimetre steps; the setting itself is left as it is. Hidden when it is one size. */
+function fitFlatTextSizeRow(b: FlatBuilt) {
+  const r = b.kind === 'flat' ? b.result.wordsRange : null;
+  if (!r) {
+    flatTextFixed = false;
+    controls.flatTextSize.setBounds(WRAP.capMin, FLAT_RANGE.textMax);
+  } else {
+    const min = Math.ceil(r.min * 2 - 1e-9) / 2;
+    const max = Math.max(min, Math.floor(r.max * 2 + 1e-9) / 2);
+    flatTextFixed = max - min < 0.25;
+    controls.flatTextSize.setBounds(min, max);
+  }
+  controls.flatTextSize.setValue(settings.flatTextSize);
 }
 
 /** Put `settings` into every control and keep only what they can show. After undo, redo, Reset. */
-/** A glue-in bauble never has the pattern under its words (`backdropOf`): the state says so too, so
- *  the control shows what is built. True when it changed the state. */
-function gluePatchOnly(): boolean {
-  if (settings.kind !== 'bauble' || backdropOf(settings) === settings.backdrop) return false;
-  settings.backdrop = backdropOf(settings);
-  return true;
-}
-
 function showSettings() {
-  gluePatchOnly();
+  // A load, an undo, a reset or a template: nothing stays picked for Delete.
+  picked = null;
   // The drawing follows the Round switch.
   settings.rib = { points: settings.rib.points.map(([u, d]) => [u, d] as [number, number]), round: settings.ribRound };
   patternControls();
+  // The sync holds Text size to every size it may ever be, not to this design's range: that range
+  // follows the words, and the setting is the most they get (`fitTextSizeRow` narrows it after).
+  controls.textSize.setBounds(TEXT_SIZE_ANY[0], TEXT_SIZE_ANY[1]);
+  controls.flatTextSize.setBounds(WRAP.capMin, FLAT_RANGE.textMax);
   syncControls(settings, controls);
+  showSizePick();
+  void fitTextSizeRow();
   // Not in `controls`: the selected symbol's rows edit one item of a list.
   symbols.sync();
   // Not in `controls`: the added texts' fields and rows edit one item of a list.
@@ -1377,14 +1549,8 @@ showPictures(controls.crosswordShape, 'crossword-shape', CROSSWORD_SHAPE_TILES);
 showPictures(controls.tagFlake, 'tag-flake', TAG_FLAKE_TILES);
 
 // ---------------------------------------------------------------------------
-// 6. WHAT THE CUSTOMER TYPES (right panel): the words, and nothing else
+// 6. THE RIGHT PANEL: the designs to start from (what is typed is in the rail's Text stop)
 // ---------------------------------------------------------------------------
-// The words, then each text added under them (its own item, placed, sized and turned on its own),
-// then Add text.
-const textSection = section({ title: 'Text', body: [controls.line1, textsBlock.list, textsBlock.addButton] });
-// Your logo, brought in: placed as a symbol is, its rows in the Symbols stop (`symbols-ui.ts`).
-const logoSection = section({ title: 'Your logo', body: [symbols.logoZone] });
-
 /** The words field is as tall as the lines typed in it, two to three: room for the next line, and
  *  never a line out of sight. A design that writes one name (the Family ring's middle, the
  *  crossword's family name, the snowflake tag's name) has a one-line field. */
@@ -1417,14 +1583,6 @@ const templateGrid = sampleGrid({
 });
 markTemplate = (id) => templateGrid.setSelected(id);
 const templateSection = section({ title: 'Designs', body: [templateGrid] });
-
-// The family tree's: the names, one a line, and the year for the trunk. Not in `controls` (a
-// multi-line field is not a ValueRow): `showSettings()` syncs it.
-const namesBox = textareaField({
-  label: 'One a line', value: settings.names, rows: 8, placeholder: 'Mia\nLeo\nGrandma',
-  onInput: (v) => { settings.names = v; showSample(); applyVisibility(); changed(); },
-});
-const treeSection = section({ title: 'Names', body: [namesBox, controls.year] });
 
 // ---------------------------------------------------------------------------
 // 7. CHROME: the header, undo / redo / Reset, the credit strip, the Download footer
@@ -1496,18 +1654,20 @@ async function quickDiagnostics(s: OrnamentSettings): Promise<Diagnostic[]> {
 
 /** After a glue-in download: what to do with the plates. */
 function glueToast(r: BuildResult): string {
-  if (r.extras?.length) return r.hanger ? 'Print the 3 plates, glue each letter into its slot, put the ball in, screw the halves together, then the hanger' : 'Print both plates, glue each letter into its slot, put the ball in, then screw the halves together';
-  return r.hanger ? 'Print the 3 plates, glue each letter into its slot, then screw the hanger in' : 'Print both plates, then glue each letter into its slot';
+  // A letter split to lie flat prints as parts that share its slot: then each piece goes in.
+  const each = r.letters?.split ? 'glue each piece into its slot' : 'glue each letter into its slot';
+  if (r.extras?.length) return r.hanger ? `Print the 3 plates, ${each}, put the ball in, screw the halves together, then the hanger` : `Print both plates, ${each}, put the ball in, then screw the halves together`;
+  return r.hanger ? `Print the 3 plates, ${each}, then screw the hanger in` : `Print both plates, then ${each}`;
 }
 
 const slug = (s: string) => s.normalize('NFKD').replace(/[^\w\s-]/g, '').trim().toLowerCase().replace(/\s+/g, '-').slice(0, 40) || 'ornament';
 
 const HELP: Record<OrnamentKind, string> = {
-  ring: 'Type the name for the middle and the names for the rim on the right; every setting is on the left. Download gives a 3MF for Bambu Studio: one plate, printed face up with no supports.',
-  crossword: 'Type the names on the right, one a line, then the family name and the year; every setting is on the left. Download gives a 3MF for Bambu Studio: one plate, printed face up with no supports.',
-  bauble: 'Type your words on the right; every setting is on the left. Download gives a 3MF for Bambu Studio: print plate 1 (the ornament). A screw-in hanger prints on its own plate: screw it in by hand. With Glue-in, the words print as pieces on their own plate: glue each into its slot.',
-  flat: 'Type your words on the right; every setting is on the left. Download gives a 3MF for Bambu Studio: one plate, printed face up with no supports.',
-  tree: 'Type the names on the right, one a line, and the year for the trunk; every setting is on the left. Download gives a 3MF for Bambu Studio: one plate, printed face up with no supports.',
+  ring: 'Type the name for the middle and the names for the rim in Text, at the top of the left panel; every other setting is below it. Download gives a 3MF for Bambu Studio: one plate, printed face up with no supports.',
+  crossword: 'Type the family name, the names (one a line) and the year in Text, at the top of the left panel; every other setting is below it. Download gives a 3MF for Bambu Studio: one plate, printed face up with no supports.',
+  bauble: 'Type your words in Text, at the top of the left panel; every other setting is below it. Download gives a 3MF for Bambu Studio: print plate 1 (the ornament). A screw-in hanger prints on its own plate: screw it in by hand. With Glue-in, the words print as pieces on their own plate: glue each into its slot.',
+  flat: 'Type your words in Text, at the top of the left panel; every other setting is below it. Download gives a 3MF for Bambu Studio: one plate, printed face up with no supports.',
+  tree: 'Type the names (one a line) and the year for the trunk in Text, at the top of the left panel; every other setting is below it. Download gives a 3MF for Bambu Studio: one plate, printed face up with no supports.',
 };
 
 /**
@@ -1588,6 +1748,8 @@ const footer = sidebarFooter({
     // their faces; the pieces in their slots (`words`) are the preview's only.
     if (result.letters) parts.push({ name: 'Letters', positions: result.letters.vertProperties, indices: result.letters.triVerts, color: rgb(s.wordsColor), group: 'Letters', plate: 2, settings: GLUE_PIECES_PROCESS });
     else if (result.words) parts.push({ name: 'Words', positions: result.words.vertProperties, indices: result.words.triVerts, color: rgb(s.wordsColor), group, plate: 1 });
+    // Symbols in a colour of their own: a part of the ornament in it.
+    if (result.symbols) parts.push({ name: 'Symbols', positions: result.symbols.vertProperties, indices: result.symbols.triVerts, color: rgb(symbolsColourOf(s)), group, plate: 1 });
     // A top printed with the bauble: a part of the ornament, in the hanger's colour, on plate 1.
     if (result.top) parts.push({ name: 'Hanger', positions: result.top.vertProperties, indices: result.top.triVerts, color: rgb(s.hangerColor), group, plate: 1 });
     for (const x of result.extras ?? []) parts.push({ name: x.name, positions: x.mesh.vertProperties, indices: x.mesh.triVerts, color: rgb(s.bodyColor), group: x.name, plate: 1 });
@@ -1599,7 +1761,7 @@ const footer = sidebarFooter({
       application: 'Vostok Labs Ornament Studio',
       buildId: import.meta.env.VITE_BUILD_ID,
       plateSize: plateSize(loadPlateChoice()),
-      process: processFor(b.prep.outline, result.relief),
+      process: processFor(b.prep.outline),
       plateNames: ['Ornament', ...(result.letters ? ['Letters'] : []), ...(result.hanger ? ['Hanger'] : [])],
     }, `${slug(linesOf(s)[0] ?? 'ornament')}.3mf`);
     // Full modal on the first download, corner reminder after (invariant 3).
@@ -1656,8 +1818,9 @@ function showSnow() {
 }
 
 const HINT = 'Hold left click to rotate, right click to pan, scroll to zoom.';
-/** On a bauble the words, the texts and the symbols move with the mouse (`bauble-drag.ts`). */
-const HINT_BAUBLE = 'Drag the words or a symbol to move it; drag elsewhere to rotate.';
+/** On a bauble the words, the texts and the symbols move with the mouse, and the wheel resizes
+ *  the one held (`bauble-drag.ts`). */
+const HINT_BAUBLE = 'Drag the words or a symbol to move it; scroll while holding to resize.';
 const hint = el('p', { className: 'vl-stage__hint', text: HINT });
 const problems = diagnosticsList();
 const problemPanel = stagePanel({ title: 'What to fix', body: [problems.root] });
@@ -1676,15 +1839,14 @@ const shell = appShell({
     credit: panelCredit({ title: 'Ornament Studio', updates: { entries: CHANGELOG, title: 'Updates' } }),
   },
   stage: [stageCanvas, stageTools([stageRow([viewBar.root])]), status.root, hint, problemPanel.root, busy],
-  // The tree's names take the words' place when it is chosen (`applyKindVisibility`).
-  right: { scroll: [templateSection, textSection, logoSection], footer: [footer] },
+  right: { scroll: [templateSection], footer: [footer] },
 });
 
 document.getElementById('app')!.append(shell.root);
 
 // ---- The 2D view (editor2d.ts): a flat ornament from above, its words and symbols dragged,
-// resized and turned there. An explicit 3D / 2D switch at the top of the stage, shown for the
-// flat ornament only (the tree lays its names out itself); the view never switches by itself.
+// resized and turned there, and every flat kind's hanger moved there. An explicit 3D / 2D switch
+// at the top of the stage, shown for the flat kinds; the view never switches by itself.
 let mode2d = false;
 const stageMode = modeBar<'3d' | '2d'>({
   modes: [
@@ -1703,19 +1865,31 @@ shell.stage.append(stageMode.root);
 /** One undo step per finished drag or nudge. */
 function editDesign(e: Edit2D) {
   commitHistory();
+  // The flat ornament's symbols, or the Family ring's.
+  const key = flatSymbolsKey(settings);
   if (e.kind === 'words') settings.flatWordsAt = e.at;
-  else if (e.kind === 'symbol') settings.flatSymbols = settings.flatSymbols.map((x, i) => (i === e.index ? { ...x, ...e.place } : x));
-  else if (e.kind === 'symbol-delete') settings.flatSymbols = settings.flatSymbols.filter((_, i) => i !== e.index);
+  // The words taken off: the field emptied, and placed afresh if any are typed again.
+  else if (e.kind === 'words-delete') {
+    settings.line1 = '';
+    settings.flatWordsAt = null;
+    syncControls(settings, { line1: controls.line1 });
+    fitWordRows();
+    showSample();
+  }
+  else if (e.kind === 'symbol' && key) settings[key] = settings[key].map((x, i) => (i === e.index ? { ...x, ...e.place } : x));
+  else if (e.kind === 'symbol-delete' && key) settings[key] = settings[key].filter((_, i) => i !== e.index);
   else if (e.kind === 'text') settings.flatTexts = settings.flatTexts.map((x, i) => (i === e.index ? { ...x, ...e.place } : x));
-  else settings.flatTexts = settings.flatTexts.filter((_, i) => i !== e.index);
+  else if (e.kind === 'text-delete') settings.flatTexts = settings.flatTexts.filter((_, i) => i !== e.index);
+  // The hanger: where it was let go, from where it rests.
+  else if (e.kind === 'holder') [settings.holderDx, settings.holderDy] = e.moved;
   // An added text's rows show its new size and turn; one taken off goes from the right panel.
   if (e.kind === 'text') textsBlock.sync();
-  if (e.kind === 'text-delete') applyVisibility();
+  if (e.kind === 'text-delete' || e.kind === 'words-delete') applyVisibility();
   changed();
   commitHistory();
 }
 // Picking a symbol in the 2D view picks its chip in the Symbols stop, and an added text its rows
-// in Lettering. Enter or a double-click on the words or a text puts the caret in its field.
+// in Text. Enter or a double-click on the words or a text puts the caret in its field.
 const editor = createEditor2D({
   stage: shell.stage,
   onEdit: editDesign,
@@ -1730,11 +1904,12 @@ const editor = createEditor2D({
   },
 });
 
-/** The 2D view while it is chosen and the flat ornament is on screen; the 3D view, its bar and the
- *  hint otherwise. */
+/** The 2D view while it is chosen and a flat kind is on screen; the 3D view, its bar and the hint
+ *  otherwise. */
 function applyStageMode() {
-  // The flat ornament's own outlines; the snowflake tag lays itself out.
-  const flat = settings.kind === 'flat' && !portedDesignOf(settings);
+  // Every flat kind: the flat ornament's words, texts and symbols, every kind's hanger, the Family
+  // ring's symbols. The designs that lay themselves out show their own parts, fixed.
+  const flat = settings.kind !== 'bauble';
   stageMode.root.hidden = !flat;
   const on = mode2d && flat;
   if (on === editor.isShown()) return;
@@ -1747,8 +1922,12 @@ function applyStageMode() {
 
 /** The last flat build, drawn in the 2D view. */
 function showDesign(b: Built) {
-  if (b.kind !== 'flat' || !b.result.design) return editor.render(null);
-  editor.render({ design: b.result.design, colours: flatColours(b.s), maxCap: FLAT_RANGE.textMax, textOf: (i) => b.s.flatTexts[i]?.text ?? '' });
+  if (b.kind === 'bauble' || !b.result.design) return editor.render(null);
+  // The flat ornament in its three colours; a design of its own on its base's, its raised parts in
+  // theirs (`design.raised`) and the Family ring's symbols in its name's.
+  const base = b.result.parts.find((p) => p.role === 'base')?.colour ?? '#ffffff';
+  const colours = { ...(b.kind === 'flat' && !portedDesignOf(b.s) ? flatColours(b.s) : { base, details: base, words: b.kind === 'ring' ? ringColours(b.s).name : base }), symbols: symbolsColourOf(b.s) };
+  editor.render({ design: b.result.design, colours, maxCap: FLAT_RANGE.textMax, textOf: (i) => b.s.flatTexts[i]?.text ?? '' });
 }
 
 // It draws only when something changed (its shadows only when the model or the camera moved),
@@ -1799,18 +1978,113 @@ baubleDrag({
   viewer,
   prepared: () => (settings.kind === 'bauble' && shown?.kind === 'bauble' && view === 'ornament' && !editor.isShown() ? shown.prep : null),
   placeOf: placeOfItem,
-  // Picking one up closes the undo step so far, and shows its rows.
+  // Picking one up closes the undo step so far, and shows its rows. The stage then draws the
+  // words' part one item at a time, so this one can follow the pointer at once (`poseDragged`).
   start: (item) => {
     commitHistory();
+    picked = item;
+    resizing = null;
     if (item.kind === 'text') textsBlock.select(item.index);
     else if (item.kind === 'symbol') symbols.select(item.index);
+    const own = placeOfItem(item);
+    const up = shown?.kind === 'bauble' ? builtUpDown(shown.prep, item) : null;
+    if (own) {
+      dragging = { item, at: { around: own.around, upDown: up ?? own.upDown }, held: true };
+      showModel();
+    }
   },
-  move: moveItem,
+  move: (item, at) => {
+    if (dragging) {
+      dragging.at = at;
+      poseDragged();
+    }
+    moveItem(item, at);
+  },
   end: (_item, moved) => {
-    if (!moved) return;
+    if (!dragging) return;
+    if (!moved) {
+      dragging = null;
+      showModel();
+      return;
+    }
+    // Held where it was let go until the model built there is on screen (`onResult`).
+    dragging.held = false;
+    rebuild();
     commitHistory();
     markTemplate(null);
   },
+  scale: (item, factor) => scaleItem(item, factor),
+});
+
+/** The item last picked up on the bauble: Delete takes it off. A press anywhere else on the model
+ *  (one a drag does not take) lets go of it, and so does any change to what is placed. */
+let picked: DragItem | null = null;
+stageCanvas.addEventListener('pointerdown', () => { picked = null; });
+
+/** A resize on the model, from the size the item had when the drag began: each wheel turn
+ *  multiplies it, so small turns add up rather than rounding away. */
+let resizing: { from: number; by: number } | null = null;
+
+/** The held item made `factor` times bigger, held to its own Size row's range (the words to their
+ *  Text size row's, which is what prints), in that row's steps; one coarse build. */
+function scaleItem(item: DragItem, factor: number) {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  if (item.kind === 'words') {
+    if (textSizeFixed || !linesOf(settings).length) return;
+    resizing ??= { from: Math.min(settings.textSize, textRange.max), by: 1 };
+    resizing.by *= factor;
+    settings.textSize = clamp(Math.round(resizing.from * resizing.by * 2) / 2, textRange.min, textRange.max);
+    syncControls(settings, { textSize: controls.textSize });
+  } else if (item.kind === 'text') {
+    const t = settings.baubleTexts[item.index];
+    if (!t) return;
+    resizing ??= { from: t.size, by: 1 };
+    resizing.by *= factor;
+    const size = clamp(Math.round(resizing.from * resizing.by * 10) / 10, BAUBLE_TEXT.sizeMin, BAUBLE_TEXT.sizeMax);
+    settings.baubleTexts = settings.baubleTexts.map((x, i) => (i === item.index ? { ...x, size } : x));
+    textsBlock.select(item.index);
+  } else {
+    const x = settings.symbols[item.index];
+    if (!x) return;
+    resizing ??= { from: x.size, by: 1 };
+    resizing.by *= factor;
+    const size = clamp(Math.round(resizing.from * resizing.by), SYMBOL_SIZE.min, SYMBOL_SIZE.max);
+    settings.symbols = settings.symbols.map((s, i) => (i === item.index ? { ...s, size } : s));
+    symbols.select(item.index);
+  }
+  rebuild();
+}
+
+/** The picked item taken off the bauble, as one undo step: the words emptied, an added text or a
+ *  symbol (your logo too) removed. */
+function removePicked(item: DragItem) {
+  commitHistory();
+  if (item.kind === 'words') {
+    settings.line1 = '';
+    syncControls(settings, { line1: controls.line1 });
+    fitWordRows();
+  } else if (item.kind === 'text') settings.baubleTexts = settings.baubleTexts.filter((_, i) => i !== item.index);
+  else settings.symbols = settings.symbols.filter((_, i) => i !== item.index);
+  textsBlock.sync();
+  symbols.sync();
+  showSample();
+  applyVisibility();
+  changed();
+  commitHistory();
+}
+
+// Delete or Backspace takes the item picked on the bauble off it (the 2D view has its own, on its
+// canvas), never while typing in a field.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  const item = picked;
+  if (!item || settings.kind !== 'bauble' || editor.isShown() || dragging?.held || !placeOfItem(item)) return;
+  picked = null;
+  e.preventDefault();
+  removePicked(item);
 });
 
 // Undo and redo from the keyboard, except while typing.

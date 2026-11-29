@@ -24,8 +24,12 @@ export type FlatHanger = 'loop' | 'tab' | 'hole' | 'spinner';
 export interface HolderPlace {
   /** The eye's diameter, mm. */
   eye: number;
-  /** % of the way round the outline from the hanging point; + goes right across the top. */
+  /** % of the way round the outline from the hanging point; + goes right across the top (a place
+   *  saved before the holder was dragged). */
   along: number;
+  /** Where the customer dragged the eye, mm from where it rests (`FlatDesign.holder.rest`).
+   *  Absent or 0, 0: it rests. */
+  moved?: Pt;
 }
 
 /** Under the words and symbols: the details run up to them, or give way to a smooth patch that
@@ -106,8 +110,7 @@ interface FlatCommon {
   /** The base's thickness, mm (2–8). */
   thickness: number;
   hanger: FlatHanger;
-  /** The holder's eye and place along the edge (loop, tab, hole). Absent: Ø 4 at the hanging
-   *  point. */
+  /** The holder's eye and where it goes (loop, tab, hole). Absent: Ø 4 at the hanging point. */
   holder?: HolderPlace;
   /** How far the raised parts stand above the base, mm. */
   raise: number;
@@ -137,7 +140,8 @@ export interface FlatRequest extends FlatCommon {
   /** The colour each role prints in, already resolved for the print mode. Roles of one colour
    *  are one part, and anything in the base's colour is the base's own. The symbols print in
    *  the words' colour. */
-  colours: { base: string; details: string; words: string };
+  /** `symbols`: the symbols' own colour, else the words'. */
+  colours: { base: string; details: string; words: string; symbols?: string };
 }
 
 export interface TreeRequest extends FlatCommon {
@@ -160,6 +164,10 @@ export interface FlatResult {
   layers: { baseArea: number; basePerimeter: number; raisedArea: number; raisedPerimeter: number };
   /** The capitals' height the words got, mm (flat only; null without words). */
   cap: number | null;
+  /** The sizes Text size can give these words here, mm: the least that prints up to the most they
+   *  fit in their place at this size (flat only). Null when that is not known (no words, words on
+   *  a plate of their own); `min === max` when there is nothing to choose. */
+  wordsRange?: { min: number; max: number } | null;
   /** The outline's height as built, mm (flat only): the size asked, or more when the words needed
    *  it. */
   size?: number;
@@ -208,6 +216,16 @@ export interface FlatDesign {
   texts?: { index: number; shapes: Shapes; box: DesignBoxMm; cap: number; minCap: number }[];
   /** The holder's eye, or null on a spinner. */
   eye: { at: Pt; r: number } | null;
+  /** The holder as the 2D view moves it: the outline it is applied to (each island's outer ring
+   *  first), its kind, its eye's diameter, where the eye rests and where it is. Absent on a
+   *  spinner. */
+  holder?: { outline: Shapes; kind: 'loop' | 'tab' | 'hole'; eye: number; rest: Pt; at: Pt };
+  /** A design's own raised parts as printed (the tree's names, a ported design's frame), each in
+   *  its colour: drawn, never moved. */
+  raised?: { shapes: Shapes; colour: string }[];
+  /** Where a new symbol may go when that is not the whole outline (inside the Family ring's
+   *  frame, clear of its name), for `flatSpot`. */
+  room?: Shapes;
 }
 
 /** A tile's picture: the base and, if the shape has them, its details, in print position. */

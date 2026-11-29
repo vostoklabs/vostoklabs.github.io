@@ -7,6 +7,10 @@ import { portedDesignOf } from './ported/prepare';
 import { followSamples } from './ported-ui';
 import { isSample } from './templates';
 
+/** A words field still holding a sample, which follows the design. One the customer emptied took
+ *  the words off on purpose: it stays empty. */
+export const untypedSample = (field: 'line1' | 'names', value: string): boolean => value.trim() !== '' && isSample(field, value);
+
 /** The holder a design comes with: the names tree's star and the snowflake tag carry a hole, as
  *  in Laser Studio (3 mm and 4.5 mm); everything else a loop. */
 export function holderOfDesign(s: OrnamentSettings): { hanger: FlatHanger; eye: number } {
@@ -23,7 +27,7 @@ export function holderOfDesign(s: OrnamentSettings): { hanger: FlatHanger; eye: 
  * names run right round its rim, so it never hangs by a hole through it.
  */
 export function followDesignState(s: OrnamentSettings, was: OrnamentSettings): void {
-  followSamples(s, isSample);
+  followSamples(s, untypedSample);
   const holderWas = holderOfDesign(was);
   const holderNow = holderOfDesign(s);
   if (s.flatHanger === holderWas.hanger && s.holeSize === holderWas.eye) {
@@ -31,6 +35,13 @@ export function followDesignState(s: OrnamentSettings, was: OrnamentSettings): v
     s.holeSize = holderNow.eye;
   }
   if (s.kind === 'ring' && s.flatHanger === 'hole') s.flatHanger = 'loop';
+  // A holder moved on one outline rests at the next one's own hanging point, as placed words are
+  // fitted afresh on another outline.
+  if (s.kind !== was.kind || s.flatShape !== was.flatShape || s.treeStyle !== was.treeStyle || s.treeTopper !== was.treeTopper) {
+    s.holderAlong = 0;
+    s.holderDx = 0;
+    s.holderDy = 0;
+  }
 }
 
 /** Another kind, in place: its face follows while the customer has not picked one

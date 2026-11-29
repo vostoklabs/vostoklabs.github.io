@@ -5,12 +5,13 @@
 import type { Diagnostic } from '@vostok/ui-kit';
 import { minCapOf } from '../prepare';
 import { holderOf } from '../prepareFlat';
-import { crosswordColours, namesOf, oneLineOf, ringColours, TAG_RANGE, tagColours, treeColours, type OrnamentSettings } from '../state';
+import { crosswordColours, namesOf, oneLineOf, ringColours, symbolsColourOf, TAG_RANGE, tagColours, treeColours, type OrnamentSettings } from '../state';
 import type { Face } from '../words';
 import { crosswordNames, layoutFamilyCrossword } from './familyCrossword';
 import { layoutNameRing } from './nameRing';
 import { layoutNamesTree } from './namesTree';
 import { layoutSnowflakeTag } from './snowflakeTag';
+import type { FlatSymbolIn } from '../geometry/flatTypes';
 import type { PortedDesign, PortedLayout, PortedRequest } from './types';
 
 /** The rim names' face on the name ring: Laser Studio sets them in a light sans at 3 mm, which no
@@ -79,7 +80,7 @@ export function preparePorted(design: PortedDesign, s: OrnamentSettings, faceOf:
 
   if (design === 'names-tree') {
     const face = faceOf(s.treeFont);
-    if (!names.length) diagnostics.push(refuse('names', 'No names yet', 'Type the names on the right, one a line.'));
+    if (!names.length) diagnostics.push(refuse('names', 'No names yet', 'Type the names in Text, one a line.'));
     check(s.treeFont, names.join('').toLocaleUpperCase() + year);
     const c = treeColours(s);
     const out = layoutNamesTree({ names, year, width: s.treeWidth, topper: s.treeTopper, face, minCap: minCapOf(face), thickness: s.thickness, colours: { names: c.names, star: c.star, year: c.year } });
@@ -106,7 +107,7 @@ export function preparePorted(design: PortedDesign, s: OrnamentSettings, faceOf:
     const tileFace = faceOf(s.crosswordFont);
     const bandFace = faceOf(s.crosswordBandFont);
     const list = crosswordNames(names);
-    if (!list.names.length) diagnostics.push(refuse('names', 'No names yet', 'Type the names on the right, one a line.'));
+    if (!list.names.length) diagnostics.push(refuse('names', 'No names yet', 'Type the names in Text, one a line.'));
     check(s.crosswordFont, list.names.join('') + year);
     check(s.crosswordBandFont, line1);
     const c = crosswordColours(s);
@@ -171,8 +172,9 @@ function baseOf(design: PortedDesign, s: OrnamentSettings): { name: string; colo
   }
 }
 
-/** The worker's request: the layout, the base, and the flat piece's own numbers and holder. */
-export function portedRequestOf(s: OrnamentSettings, prep: PreparedPorted, seeds: PortedRequest['seeds']): PortedRequest {
+/** The worker's request: the layout, the base, and the flat piece's own numbers and holder. The
+ *  Family ring takes symbols (`flatSymbolsOf` loads their drawings), raised in its name's colour. */
+export function portedRequestOf(s: OrnamentSettings, prep: PreparedPorted, seeds: PortedRequest['seeds'], symbols: FlatSymbolIn[] = []): PortedRequest {
   return {
     layout: prep.layout,
     base: baseOf(prep.design, s),
@@ -181,5 +183,6 @@ export function portedRequestOf(s: OrnamentSettings, prep: PreparedPorted, seeds
     holder: holderOf(s),
     raise: s.raise,
     seeds,
+    ...(prep.design === 'name-ring' ? { symbols, symbolColour: symbolsColourOf(s) } : {}),
   };
 }

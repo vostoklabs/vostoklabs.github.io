@@ -112,16 +112,18 @@ function sectionArea(m: any, z: number): number {
   return a;
 }
 
-/** What goes through: the loop a Ø 6.9 string (or a ribbon folded in it), front to back; the
- *  knob's teardrop a Ø 3.9 string or a thin ribbon, left to right. */
-function through(kind: FinialKind, h: { axis: 'x' | 'y'; z: number; r: number }): any {
+/** What goes through: the loop a Ø 6.9 string (or a ribbon folded in it), front to back as
+ *  modelled; the knob's teardrop a Ø 3.9 string or a thin ribbon, left to right; each turned
+ *  `face` degrees about the axis with the top (`BuildRequest.face`: it faces the words). */
+function through(kind: FinialKind, h: { axis: 'x' | 'y'; z: number; r: number }, face: number): any {
   const length = 60;
   const r = h.r - 0.05;
   const c = wasm.Manifold.cylinder(length, r, r, 48);
   const centred = c.translate([0, 0, -length / 2]);
-  const turned = h.axis === 'y' ? centred.rotate([90, 0, 0]) : centred.rotate([0, 90, 0]);
+  const along = h.axis === 'y' ? centred.rotate([90, 0, 0]) : centred.rotate([0, 90, 0]);
+  const turned = along.rotate([0, 0, h.axis === 'y' ? face : face - 90]);
   const out = turned.translate([0, 0, h.z]);
-  for (const m of [c, centred, turned]) m.delete();
+  for (const m of [c, centred, along, turned]) m.delete();
   return out;
 }
 
@@ -224,7 +226,7 @@ for (const c of cases)
     const known = kind === 'loop' ? topKnownFlat('loop', TOPS) : 0;
     check(flat < known * 1.1 + 0.05, `${tag}: nothing flatter than 40° underneath from the shoulder up but the hole's crown (${flat.toFixed(2)} mm², allowed ${known.toFixed(1)})`);
     const hole = topHole(kind, { height: o.height, finial: fin });
-    const rod = through(kind, hole);
+    const rod = through(kind, hole, requestOf(s0, prepare(s0, null as never, () => true), { body: '', hanger: '' }).face ?? 0);
     const inWay = rod.intersect(body);
     check(inWay.volume() < 0.01, `${tag}: ${kind === 'loop' ? 'a Ø 6.9 string' : 'a Ø 3.9 string'} goes through (${inWay.volume().toFixed(3)} mm³ in the way)`);
     const w = weakest(body, shoulder, hole.z);
@@ -270,7 +272,6 @@ for (const style of APART) {
       { colour: s.bodyColor, volume: result.body.printed, zMin: result.body.zMin, zMax: result.body.zMax, plate: 1 },
       { colour: s.hangerColor, volume: result.top.volume, zMin: result.top.zMin, zMax: result.top.zMax, plate: 1 },
     ],
-    { flushMultiplier: 0.8, primeTowerWidth: 25 },
   );
   check(e.changes[0] === 1 && e.changes[1] === 1 && e.plates === 1, `${tag}: one plate, one colour change (${e.changes.join('–')})`);
   for (const x of [part, body, both]) x.delete();
@@ -291,7 +292,7 @@ lap('apart');
     for (const kind of KINDS) {
       const tag = `${kind} on ${style} 70`;
       // The finial with the first screen's pattern, and smooth: the same, section for section.
-      const s = { ...DEFAULT_SETTINGS, style, hangerType: kind, printMode: 'one' as const };
+      const s = { ...DEFAULT_SETTINGS, style, size: 70, hangerType: kind, printMode: 'one' as const };
       const o = builtOutline(s);
       const patterned = build({ ...s, line1: '' });
       const smooth = build({ ...s, line1: '', pattern: 'smooth', ...RELIEF_DEFAULTS.smooth });
@@ -321,7 +322,7 @@ lap('apart');
       a.delete();
       b.delete();
       // The first screen's words, in their own colour: under where the finial starts.
-      const worded = build({ style, hangerType: kind, line1: DEFAULT_SETTINGS.line1 }, face);
+      const worded = build({ style, size: 70, hangerType: kind, line1: DEFAULT_SETTINGS.line1 }, face);
       const words = worded.result.words;
       check(!!words && words.zMax < o.finial!.base - 1, `${tag}: the first screen's words end ${words ? (o.finial!.base - words.zMax).toFixed(1) : '?'} mm under where the finial starts`);
     }

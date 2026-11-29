@@ -21,7 +21,7 @@ import { fromCS, intersectShapes, offsetShapes, subtractShapes, toCS, unionShape
 import { buildSpinner, sweptHull, type Spinner, type SpinnerOptions } from '@vostok/laser/spinner';
 import { polarVoids, type PolarSpec } from '@vostok/watermark';
 import { meshOut } from './build';
-import { closeGaps } from './logo';
+import { closeGaps, thickenThinLines, LOGO_THICKENED } from './logo';
 import { cleanPlate, flatPlates, PLATE } from './backdrop';
 import { applyHolder, HOLDER, type Holder, type HolderKind } from './holder';
 import type { DesignBoxMm, FlatBackdrop, FlatDesign, FlatHanger, FlatPart, FlatRequest, FlatResult, FlatRole, FlatShapeId, FlatSymbolIn, FlatTextIn, FlatTileMesh, FlatWords, HolderPlace, WordsAt } from './flatTypes';
@@ -45,7 +45,7 @@ export const spinnerOptions = (thickness: number, resolution: 'coarse' | 'full' 
 });
 
 /** How far the details keep from the words: two nozzle lines of the base's colour between them. */
-const WORD_CLEAR = 0.8;
+export const WORD_CLEAR = 0.8;
 
 /** On a smooth backdrop the details give way to a patch of plain base this far round the words
  *  and symbols, mm, its dips between letters filled and its corners rounded by `PATCH_ROUND`. */
@@ -53,7 +53,7 @@ const PATCH = 2;
 const PATCH_ROUND = 3;
 
 /** How far the words keep from the outline's edge, mm. */
-const BOX_CLEAR = 1;
+export const BOX_CLEAR = 1;
 
 /** A void sits this far inside the base's edge, plus its own radius (at most 0.3). */
 const VOID_CLEAR = 1.5 + 0.3;
@@ -337,9 +337,19 @@ function outlineFirst(shapes: Shapes): Shapes {
   });
 }
 
-/** The holder a request asks for on an outline: its kind, its eye and its place along the edge. */
-export function holderFor(wasm: any, outline: Shapes, hanger: Exclude<FlatHanger, 'spinner'>, place?: HolderPlace): Holder {
-  return applyHolder(wasm, outlineFirst(outline), { kind: hanger as HolderKind, eye: place?.eye ?? HOLDER.eye.default, along: place?.along ?? 0 });
+/** The holder a request asks for on an outline: its kind, its eye, where the customer moved it,
+ *  and where the design's own hole is (the Hole rests there). */
+export function holderFor(wasm: any, outline: Shapes, hanger: Exclude<FlatHanger, 'spinner'>, place?: HolderPlace, own?: Pt | null): Holder {
+  return applyHolder(wasm, outlineFirst(outline), { kind: hanger as HolderKind, eye: place?.eye ?? HOLDER.eye.default, along: place?.along ?? 0, moved: place?.moved, own });
+}
+
+/** Whether the customer has moved the holder from where it rests. */
+export const holderMoved = (place?: HolderPlace): boolean => !!place?.moved && Math.hypot(place.moved[0], place.moved[1]) >= 0.05;
+
+/** The holder as the 2D view moves it (`FlatDesign.holder`): the outline it is applied to, its
+ *  kind and eye, where the eye rests and where it is. */
+export function holderDesign(outline: Shapes, hanger: Exclude<FlatHanger, 'spinner'>, holder: Holder): NonNullable<FlatDesign['holder']> {
+  return { outline: outlineFirst(outline), kind: hanger as HolderKind, eye: 2 * holder.eyeR, rest: holder.rest, at: holder.eye };
 }
 
 /** The outline with the loop welded on at its hanging point and its eye cut. */
@@ -565,21 +575,25 @@ const opened = (wasm: any, shapes: Shapes): Shapes => {
   return withScope((keep) => fromCS(openWithin(toCS(wasm, shapes, keep), keep), keep));
 };
 
-interface PlacedSymbol {
+export interface PlacedSymbol {
   id: string;
   /** In its own frame, at its size, not turned. */
   local: Shapes;
   box: DesignBoxMm;
   /** As it prints: placed, cleared and clipped. */
   shapes: Shapes;
+  /** Your logo's lines too thin to print were thickened (`thickenThinLines`). */
+  thickened?: boolean;
 }
 
 /**
  * Each symbol sized (`size` mm tall), turned and placed, then held to what prints: opened so no
  * stroke is under two lines, kept `BOX_CLEAR` inside the outline, clear of the words by the
- * details' moat and out of a hole's border. Whatever is cut off is said, once a kind.
+ * details' moat and out of a hole's border. Whatever is cut off is said, once a kind. `words` is
+ * whatever the symbols give way to, and `what` its name in those lines (the Family ring's symbols
+ * give way to its frame and name: 'the names').
  */
-function placeSymbols(wasm: any, symbols: FlatSymbolIn[], inset: Shapes, words: Shapes, keepOff: Shapes, diagnostics: Diagnostic[]): PlacedSymbol[] {
+export function placeSymbols(wasm: any, symbols: FlatSymbolIn[], inset: Shapes, words: Shapes, keepOff: Shapes, diagnostics: Diagnostic[], what = 'the words'): PlacedSymbol[] {
   const said = new Set<string>();
   const say = (code: string, message: string, fix: string) => {
     if (said.has(code)) return;
@@ -590,8 +604,10 @@ function placeSymbols(wasm: any, symbols: FlatSymbolIn[], inset: Shapes, words: 
   return symbols.map((s) => {
     const own = boxOf(s.shapes);
     const k = own.h > 0 ? s.size / own.h : 0;
-    // Your logo's parts too close for a nozzle line between them are joined first.
-    const local = s.gap && k > 0 ? closeGaps(wasm, centred(s.shapes, own, k), s.gap) : centred(s.shapes, own, k);
+    // Your logo's parts too close for a nozzle line between them are joined first, and its lines
+    // too thin to print thickened.
+    const thick = s.gap && k > 0 ? thickenThinLines(wasm, closeGaps(wasm, centred(s.shapes, own, k), s.gap), MIN_FEATURE) : null;
+    const local = thick ? thick.islands : centred(s.shapes, own, k);
     const box: DesignBoxMm = { cx: s.x, cy: s.y, w: own.w * k, h: s.size, rotation: s.rotate };
     const placed = k > 0 ? placeShapes(local, s.x, s.y, s.rotate) : [];
     const area = areaOf(placed);
@@ -605,12 +621,12 @@ function placeSymbols(wasm: any, symbols: FlatSymbolIn[], inset: Shapes, words: 
     if (shapes.length && clear.length) {
       const cut = subtractShapes(wasm, shapes, clear);
       if (areaOf(shapes) - areaOf(cut) > 0.05) {
-        if (wordsMoat.length && areaOutside(wasm, shapes, wordsMoat) < areaOf(shapes) - 0.05) say('flat-symbol-words', 'A symbol overlaps the words: it gives way to them', 'Drag it clear of the words.');
+        if (wordsMoat.length && areaOutside(wasm, shapes, wordsMoat) < areaOf(shapes) - 0.05) say('flat-symbol-words', `A symbol overlaps ${what}: it gives way to them`, `Drag it clear of ${what}.`);
         else say('flat-symbol-hole', 'A symbol is on the hanging hole: it gives way to it', 'Drag it clear of the hole.');
       }
       shapes = opened(wasm, cut);
     }
-    return { id: s.id, local, box, shapes };
+    return { id: s.id, local, box, shapes, ...(thick?.thickened ? { thickened: true } : {}) };
   });
 }
 
@@ -752,12 +768,12 @@ const leastOf = (words: FlatWords): FlatWords => ({ ...words, minCap: 0 });
  */
 export function fitFlat(wasm: any, req: FlatRequest): FlatFit {
   const words = req.words;
-  // A hole's border shapes where the words go; a loop's or a tab's does not, so it waits for the
-  // size the words settle on.
+  // A hole's border shapes where the words go, and so does a loop or a tab moved onto the face; one
+  // at rest does not, so it waits for the size the words settle on.
   const holderAt = (outline: Shapes) => (req.hanger === 'spinner' ? null : holderFor(wasm, outline, req.hanger, req.holder));
   const at = (size: number) => {
     const shape = flatOutline(wasm, req.shape, size);
-    const holder = req.hanger === 'hole' ? holderAt(shape.outline) : null;
+    const holder = req.hanger === 'hole' || holderMoved(req.holder) ? holderAt(shape.outline) : null;
     const loose = words ? fitAround(wasm, leastOf(words), shape.place, holder?.keepOff ?? []) : null;
     return { size, shape, holder, cap: loose?.cap ?? 0 };
   };
@@ -851,8 +867,10 @@ function onPlate(wasm: any, req: FlatRequest, words: FlatWords, shape: FlatOutli
   if (cap < words.minCap - 1e-9) return null;
   const half = (b.h * cap) / 2 + m;
   const o = bboxOf(shape.outline);
-  // Under a hole's border, and inside the outline's height.
-  const top = Math.min(o.maxY, holder && holder.keepOff.length ? holder.eye[1] - holder.eyeR - HOLDER.border - WORD_CLEAR : Infinity);
+  // Under a hole's border (one in the top half: a holder moved low is cleared by the words' own
+  // check), and inside the outline's height.
+  const high = holder && holder.keepOff.length && holder.eye[1] > (o.minY + o.maxY) / 2;
+  const top = Math.min(o.maxY, high ? holder.eye[1] - holder.eyeR - HOLDER.border - WORD_CLEAR : Infinity);
   const centreAt = (c: Pt): Pt => [c[0], Math.max(o.minY + half, Math.min(top - half, c[1]))];
   const tryAt = (c: Pt) => {
     const shapes = linesAt(words, cap, centreAt(c));
@@ -939,7 +957,7 @@ export function buildFlat(wasm: any, req: FlatRequest): FlatResult {
   const raised: Raised[] = [
     { role: 'words', name: 'Words', colour: wordsColour, shapes: words },
     { role: 'words', name: 'Words', colour: req.colours.words, shapes: textShapes },
-    { role: 'symbols', name: 'Symbols', colour: req.colours.words, shapes: symbolShapes },
+    { role: 'symbols', name: 'Symbols', colour: req.colours.symbols ?? req.colours.words, shapes: symbolShapes },
     { role: 'details', name: 'Details', colour: req.colours.details, shapes: details },
   ];
   // The plate joins the holder's footprint; a placed plate dragged over the eye leaves it open.
@@ -949,13 +967,19 @@ export function buildFlat(wasm: any, req: FlatRequest): FlatResult {
     footprint: held?.footprint ?? body,
     details,
     words: wordsDesign,
-    symbols: symbols.map((s) => ({ id: s.id, shapes: s.local, box: s.box })),
+    // Each symbol drawn as it prints: a line under two nozzle lines is not drawn either.
+    symbols: symbols.map((s) => ({ id: s.id, shapes: opened(wasm, s.local), box: s.box })),
     texts: texts.map((t) => ({ index: t.index, shapes: t.local, box: t.box, cap: t.cap, minCap: t.minCap })),
     eye: holder ? { at: holder.eye, r: holder.eyeR } : null,
+    ...(holder && req.hanger !== 'spinner' ? { holder: holderDesign(shape.outline, req.hanger, holder) } : {}),
   };
   // Placed words say nothing of their size (it is the customer's), but the ornament's still holds.
   const notes = at ? sized.fit.notes.filter((n) => n !== 'Letters made smaller to fit') : fit.notes;
-  return { ...piece, diagnostics, notes, cap, size: sized.size, design, resolution: req.resolution ?? 'full', ms: performance.now() - t0 };
+  // What Text size can do here: from the least that prints to the most the words fit in their
+  // place, so the row offers no size that changes nothing. Grown to fit, they are at their least.
+  const most = !req.words || onPlate || sized.fit.cap === null ? null : sized.size > req.size + 1e-9 ? sized.fit.cap : fitAround(wasm, { ...req.words, cap: 1000 }, shape.place, keepOff).cap;
+  const wordsRange = most === null || !req.words ? null : { min: req.words.minCap, max: Math.max(req.words.minCap, most) };
+  return { ...piece, diagnostics, notes: symbols.some((x) => x.thickened) ? [...notes, LOGO_THICKENED] : notes, cap, wordsRange, size: sized.size, design, resolution: req.resolution ?? 'full', ms: performance.now() - t0 };
 }
 
 /** A holder's footprint with the words' plate joined to it, the eye kept open. */

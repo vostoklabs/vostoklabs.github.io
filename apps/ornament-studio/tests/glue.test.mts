@@ -1,6 +1,7 @@
 // Glue-in letters (`printMode: 'glue'`), through the same `prepare` → `buildBauble` path the worker
-// runs, checked by geometry: "John" in Pacifico and "EMMA" in Paytone One on a round Classic, and
-// "John" on the tall Tree, each with a symbol.
+// runs, checked by geometry: "John" in Pacifico and "EMMA" in Paytone One on a round Classic 70,
+// "John" on the tall Tree, and at 50 mm "John" in Pacifico and in Cookie and "Emma" in Bowlby One on
+// the Snowman, whose letters are split to lie flat; each with a symbol.
 //
 //   - the plates: the body, the letters as their own part, the hanger; no words keyed into the body
 //   - the slots: 0.2 mm round every piece's sides (no body inside 0.19 mm, body inside 0.21)
@@ -9,7 +10,9 @@
 //     leaning out past 30° (no supports); the pieces in reading order on the plate
 //   - the body: the slot ceilings that lean out past 30° are short bridges (their spans printed)
 //   - the provenance mark is still buried in the body; the cavity moved in only as far as needed
-//   - joined script cut at its joins only where one flat face would stand too far off the body
+//   - joined script cut at its joins only where one flat face would stand too far off the body;
+//     a letter still too big split by straight cuts (the first screen at 50 mm: its J and h), and
+//     only one no cuts make flat refused, said before the build exactly as by it, and still shown
 //   - the choice is kept by load / undo (`coerceSettings`) and Surprise me; the Crossword hidden
 //
 // Run: pnpm --filter ornament-studio test
@@ -118,12 +121,22 @@ interface Case {
   tag: string;
   s: OrnamentSettings;
   font: string;
+  /** The words' pieces, and how many letters are split to lie flat: pinned, so a change to how
+   *  words are cut shows here. */
+  pieces: number;
+  split: number;
 }
-const base: OrnamentSettings = { ...DEFAULT_SETTINGS, printMode: 'glue', symbols: [{ id: STAR, size: 12, rotate: 0, around: 90, upDown: 0, repeat: 2 }] };
+// On the 70 mm Classic the cases were drawn for, where every letter lies flat whole (their pieces
+// as before letters were split); and at 50 mm, the size the app opens at, where the first screen's
+// J and h, a second script face's and a bold face's letters are split to lie flat.
+const base: OrnamentSettings = { ...DEFAULT_SETTINGS, size: 70, printMode: 'glue', symbols: [{ id: STAR, size: 12, rotate: 0, around: 90, upDown: 0, repeat: 2 }] };
 const CASES: Case[] = [
-  { tag: '"John" Pacifico, Classic 70', s: { ...base }, font: 'pacifico' },
-  { tag: '"EMMA" Paytone One, Classic 70', s: { ...base, line1: 'EMMA', font: 'paytone-one' }, font: 'paytone-one' },
-  { tag: '"John" Pacifico, Tree 90', s: { ...base, style: 'tree', size: 90, hanger: 'star' }, font: 'pacifico' },
+  { tag: '"John" Pacifico, Classic 70', s: { ...base }, font: 'pacifico', pieces: 4, split: 0 },
+  { tag: '"EMMA" Paytone One, Classic 70', s: { ...base, line1: 'EMMA', font: 'paytone-one' }, font: 'paytone-one', pieces: 4, split: 0 },
+  { tag: '"John" Pacifico, Tree 90', s: { ...base, style: 'tree', size: 90, hanger: 'star' }, font: 'pacifico', pieces: 3, split: 0 },
+  { tag: '"John" Pacifico, Classic 50', s: { ...base, size: DEFAULT_SETTINGS.size }, font: 'pacifico', pieces: 6, split: 2 },
+  { tag: '"John" Cookie, Classic 50', s: { ...base, size: 50, font: 'cookie' }, font: 'cookie', pieces: 7, split: 1 },
+  { tag: '"Emma" Bowlby One, Snowman 50', s: { ...base, size: 50, style: 'snowman', line1: 'Emma', font: 'bowlby-one', symbols: [{ ...base.symbols[0]!, size: 8, upDown: 10 }] }, font: 'bowlby-one', pieces: 6, split: 2 },
 ];
 
 const table: string[] = [];
@@ -152,6 +165,8 @@ for (const c of CASES) {
   const plan = gluePieces(wasm, outline, prep.layout!, prep.islands, { raise: c.s.raise });
   const symPlan = gluePieces(wasm, outline, prep.symbols[0]!.layout, [prep.symbols[0]!.islands], { raise: c.s.raise });
   check(plan.refused.length === 0 && symPlan.refused.length === 0, `${c.tag}: no piece refused`);
+  check(plan.pieces.length === c.pieces && plan.split === c.split && L.split === plan.split + 2 * symPlan.split, `${c.tag}: ${c.pieces} pieces, ${c.split} letters split (${plan.pieces.length}, ${plan.split}; the card's ${L.split})`);
+  check(plan.pieces.every((p) => p.sag <= GLUE.sagMax), `${c.tag}: every piece within ${GLUE.sagMax} mm of the body under its face`);
   const pieces = [...plan.pieces, ...symPlan.pieces];
   check(L.letters === plan.pieces.length && L.symbols === 2 * symPlan.pieces.length, `${c.tag}: the plate holds every piece (${plan.pieces.length} + 2 × ${symPlan.pieces.length})`);
 
@@ -169,20 +184,27 @@ for (const c of CASES) {
   let tight = 0;
   let loose = 0;
   let thin = 0;
-  for (const piece of pieces) {
+  // Every piece's slot and a hair more: a joined word's or a split letter's pieces share one slot,
+  // so where a neighbour's meets a piece's side there is no body, by design.
+  const slotsOf = pieces.map((p) => prismOf(p, GLUE.clearance + 0.01, -(GLUE.depth + p.sag + 3), p.top + 1));
+  for (const [i, piece] of pieces.entries()) {
     const far = -(GLUE.depth + piece.sag + 3);
     const near = prismOf(piece, GLUE.clearance - 0.01, far, piece.top + 1);
     const wide = prismOf(piece, GLUE.clearance + 0.01, far, piece.top + 1);
     const a = near.intersect(inSlot);
     const b = wide.intersect(inSlot);
     const inNear = a.intersect(body).volume();
-    const inWide = b.intersect(body).volume();
     if (inNear > 1e-4) {
       tight++;
       if (process.env.DEBUG) console.log(`  tight: line ${piece.line} at ${piece.at.map((v) => v.toFixed(1))} sag ${piece.sag.toFixed(2)} top ${piece.top.toFixed(2)}: ${inNear.toFixed(4)} mm³ at`, a.intersect(body).boundingBox());
     }
-    // A ring 0.02 wide all round, a slot deep: at least a fifth of it is body.
-    if (!(inWide > 0.2 * (b.volume() - a.volume()))) loose++;
+    // A ring 0.02 wide all round, a slot deep: at least a fifth of it is body, but where it meets a
+    // neighbour's slot.
+    const others = slotsOf.length > 1 ? wasm.Manifold.union(slotsOf.filter((_, j) => j !== i)) : null;
+    const ring = others ? b.subtract(a).subtract(others) : b.subtract(a);
+    if (!(ring.intersect(body).volume() > 0.2 * ring.volume())) loose++;
+    ring.delete();
+    others?.delete();
     const wall = prismOf(piece, GLUE.clearance, far, piece.top + 1);
     const under = wall.intersect(underFloor);
     const missing = under.volume() - under.intersect(body).volume();
@@ -192,6 +214,7 @@ for (const c of CASES) {
   check(tight === 0, `${c.tag}: no body within 0.19 mm of any piece's side (${tight} of ${pieces.length})`);
   check(loose === 0, `${c.tag}: the slot's side is there at 0.21 mm round every piece (${loose} of ${pieces.length} missing)`);
   check(thin === 0, `${c.tag}: the whole ${outline.wall} mm wall is solid under every slot (${thin} of ${pieces.length} thin)`);
+  for (const x of slotsOf) x.delete();
   inSlot.delete();
   underFloor.delete();
 
@@ -234,7 +257,7 @@ console.log(table.join('\n'));
 {
   const face = faceOf('pacifico');
   const supports = (t: string) => [...t].every((ch) => /\s/.test(ch) || face.charToGlyph(ch).index !== 0);
-  const s: OrnamentSettings = { ...DEFAULT_SETTINGS, printMode: 'glue' };
+  const s: OrnamentSettings = { ...DEFAULT_SETTINGS, size: 70, printMode: 'glue' };
   const prep = prepare(s, face, supports);
   const joined = gluePieces(wasm, prep.outline, prep.layout!, prep.islands, { raise: s.raise, sagMax: 100 });
   const cut = gluePieces(wasm, prep.outline, prep.layout!, prep.islands, { raise: s.raise });
@@ -247,25 +270,63 @@ console.log(table.join('\n'));
   // Too small to handle: a dot under 1.2 mm across is refused, in words.
   const tiny = gluePieces(wasm, prep.outline, prep.layout!, prep.islands.map((l) => l.map((isl) => isl.map((r) => r.map(([x, y]) => [x * 0.05, y * 0.05] as [number, number])))), { raise: s.raise });
   check(tiny.refused.some((r) => r.why === 'small'), 'a piece under 1.2 mm across is refused');
+}
 
-  // A letter too big to lie flat is said before the build (`prepare`, no manifold), as the build
-  // says it: so Surprise me never lands on one. The styles that refuse the first screen's "J":
+// The first screen (Classic 50, Twist, "John" in Pacifico) in Glue-in: at the size AMS lays it out,
+// nothing to fix; the J and the h are split, the toast and the card are told.
+{
+  const face = faceOf('pacifico');
+  const supports = (t: string) => [...t].every((ch) => /\s/.test(ch) || face.charToGlyph(ch).index !== 0);
+  const s: OrnamentSettings = { ...DEFAULT_SETTINGS, printMode: 'glue' };
+  const prep = prepare(s, face, supports);
+  const ams = prepare({ ...s, printMode: 'ams' }, face, supports);
+  check(prep.diagnostics.length === 0, `the first screen in Glue-in: nothing to fix before the build (${prep.diagnostics.map((d) => d.message).join('; ')})`);
+  check(!!prep.layout && Math.abs(prep.layout.cap - ams.layout!.cap) < 1e-9, `the first screen in Glue-in: the letters keep their size (${prep.layout?.cap.toFixed(2)} mm, AMS ${ams.layout!.cap.toFixed(2)})`);
+  const r = buildBauble(wasm, { ...requestOf(s, prep, NONE), resolution: 'coarse' });
+  check(r.diagnostics.length === 0 && !!r.letters && r.letters.split === 2, `the first screen in Glue-in: builds with nothing to fix, J and h split (${r.diagnostics.map((d) => d.message).join('; ')}; split ${r.letters?.split})`);
+}
+
+// A letter too big to lie flat, even split, is said before the build (`prepare`, no manifold)
+// exactly as the build says it: so Surprise me never lands on one, and the status line never says
+// what the build will not. The first screen's "John" on every style, and faces and words that split
+// hard, by their plans; then one full build of a design that is refused, which still shows every
+// letter, in its place and on the plate.
+{
+  const designs: { style: OrnamentSettings['style']; font: string; line1: string }[] = [
+    ...STYLE_TILES.map(({ value: style }) => ({ style, font: 'pacifico', line1: 'John' })),
+    { style: 'spindle', font: 'pacifico', line1: 'Kylie' },
+    { style: 'icicle', font: 'cookie', line1: 'Kylie' },
+    { style: 'classic', font: 'allura', line1: 'John' },
+    { style: 'classic', font: 'alex-brush', line1: 'Emma' },
+  ];
+  let agreed = 0;
+  const disagreed: string[] = [];
   const refusing: string[] = [];
-  let agreed = true;
-  for (const { value: style } of STYLE_TILES) {
-    const st: OrnamentSettings = { ...s, style, hanger: style === 'tree' ? 'star' : s.hanger };
+  for (const d of designs) {
+    const face = faceOf(d.font);
+    const supports = (t: string) => [...t].every((ch) => /\s/.test(ch) || face.charToGlyph(ch).index !== 0);
+    const st: OrnamentSettings = { ...DEFAULT_SETTINGS, printMode: 'glue', ...d, hanger: d.style === 'tree' ? 'star' : DEFAULT_SETTINGS.hanger };
     const p = prepare(st, face, supports);
-    if (!p.layout || p.diagnostics.some((d) => d.code !== 'glue-big' && d.level === 'error')) continue;
-    const early = p.diagnostics.some((d) => d.code === 'glue-big');
-    if (!early) continue;
-    refusing.push(style);
-    if (refusing.length === 1) {
-      const r = buildBauble(wasm, { ...requestOf(st, p, NONE), resolution: 'coarse' });
-      agreed = r.diagnostics.some((d) => d.code === 'glue-big');
-    }
+    if (!p.layout) continue;
+    const tag = `${d.line1} ${d.font} ${d.style}`;
+    const early = p.diagnostics.some((x) => x.code === 'glue-big');
+    const late = gluePieces(wasm, p.outline, p.layout, p.islands, { raise: st.raise }).refused.some((x) => x.why === 'big');
+    if (early === late) agreed++;
+    else disagreed.push(tag);
+    if (early) refusing.push(tag);
   }
-  check(agreed, `the build refuses what prepare refused (${refusing[0] ?? 'none refused'})`);
-  console.log(`"John" in Pacifico, glue-in at 70 mm: refused on ${refusing.join(', ') || 'none'}`);
+  check(disagreed.length === 0 && agreed >= 10, `prepare and the build agree on what is too big (${agreed} designs${disagreed.length ? `; not on ${disagreed.join(', ')}` : ''})`);
+  console.log(`At 50 mm, too big even split: ${refusing.join(', ') || 'none'}`);
+
+  const face = faceOf('alex-brush');
+  const supports = (t: string) => [...t].every((ch) => /\s/.test(ch) || face.charToGlyph(ch).index !== 0);
+  const st: OrnamentSettings = { ...DEFAULT_SETTINGS, printMode: 'glue', font: 'alex-brush', line1: 'Emma' };
+  const p = prepare(st, face, supports);
+  const plan = gluePieces(wasm, p.outline, p.layout!, p.islands, { raise: st.raise });
+  const r = buildBauble(wasm, { ...requestOf(st, p, NONE), resolution: 'coarse' });
+  check(p.diagnostics.some((x) => x.code === 'glue-big') && r.diagnostics.some((x) => x.code === 'glue-big'), '"Emma" in Alex Brush at 50 mm: too big, said before the build and by it');
+  const shown = plan.pieces.filter((x) => x.refused === 'big');
+  check(shown.length > 0 && r.letters?.letters === plan.pieces.length && r.words.triVerts.length > 0, `"Emma" in Alex Brush: the refused letter is still drawn, in its place and on the plate (${shown.length} refused of ${plan.pieces.length} pieces, ${r.letters?.letters} on the plate)`);
 }
 
 // The cavity moves in only as far as the slots need: not at all under a deep pattern.

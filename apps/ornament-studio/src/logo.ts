@@ -162,7 +162,9 @@ async function pictureIslands(key: string, src: LogoSource, detail: number): Pro
   const [t, img] = await Promise.all([trace(), pictureOf(key, src)]);
   // The tracer works on the pixels it is given: a copy, so the next look starts from the picture.
   const copy = { data: new Uint8ClampedArray(img.data), width: img.width, height: img.height };
-  const set = t.processImage(copy, 1, { removeBg: true, smoothing: (100 - detail) / 100, designMm: TRACE_MM });
+  // One colour prints only ink or no ink, so a light area is background wherever it is: a line
+  // drawing keeps its lines, not the outline filled in.
+  const set = t.processImage(copy, 1, { removeBg: true, background: 'everywhere', smoothing: (100 - detail) / 100, designMm: TRACE_MM });
   return set.regions.flatMap((r) => r.components.map((c) => c.rings)) as Ring[][];
 }
 
@@ -259,11 +261,11 @@ async function importSvg(file: File): Promise<string | null> {
 
 // ---- a project file ----------------------------------------------------------------------------
 
-/** Every logo the settings place (on a bauble and on a flat ornament), by key: what a project file
- *  must carry for them, JSON-safe. A key nothing here knows is left out. */
-export function logoAssetsOf(s: Pick<OrnamentSettings, 'symbols' | 'flatSymbols'>): Record<string, LogoSource> {
+/** Every logo the settings place (on a bauble, a flat ornament and the Family ring), by key: what a
+ *  project file must carry for them, JSON-safe. A key nothing here knows is left out. */
+export function logoAssetsOf(s: Pick<OrnamentSettings, 'symbols' | 'flatSymbols'> & Partial<Pick<OrnamentSettings, 'ringSymbols'>>): Record<string, LogoSource> {
   const out: Record<string, LogoSource> = {};
-  for (const item of [...s.symbols, ...s.flatSymbols]) {
+  for (const item of [...s.symbols, ...s.flatSymbols, ...(s.ringSymbols ?? [])]) {
     if (!isLogoId(item.id)) continue;
     const key = logoKeyOf(item.id);
     const src = sources.get(key);

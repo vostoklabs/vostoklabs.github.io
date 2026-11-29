@@ -47,7 +47,7 @@ import type { FlatRequest, FlatResult, FlatShapeId, FlatWords, TreeRequest } fro
 import type { MeshOut } from '../src/geometry/build';
 import { layLines, strokeOf, type Face } from '../src/words';
 import { FLAT_DETAILED, FLAT_HANGER_TILES, FLAT_LOOKS, FLAT_SHAPE_TILES, GOLD, HOLDER_RANGE } from '../src/state';
-import { applyHolder, distanceToOutline, hangingPoint, HOLDER, type HolderKind } from '../src/geometry/holder';
+import { applyHolder, distanceToOutline, hangingPoint, HOLDER, holderCentre, type HolderKind } from '../src/geometry/holder';
 import type { FlatSymbolIn } from '../src/geometry/flatTypes';
 import { decodeOutline } from '../../../packages/symbols/src/outline';
 import { bboxOf, mapShapes, type Shapes } from '@vostok/shapes';
@@ -546,6 +546,42 @@ function eyeIn(rings: Ring[], d: number): { at: Pt; radius: number; material: nu
     const want = 90 - (along / 100) * 360;
     const off = Math.abs(((deg - want + 540) % 360) - 180);
     check(h.footprint.length === 1 && off < 4, `round, along ${along} %: one piece, the loop at ${deg.toFixed(0)}° (want ${want.toFixed(0)}°)`);
+  }
+  // Dragged, as Laser Studio's ring is: where `holderCentre` puts it (the 2D view's own maths) is
+  // where the build puts it; a loop or a tab anywhere, welded on, one piece, its eye walled; a hole
+  // held where its border stays on the shape; a loop pulled back within reach of the edge.
+  {
+    const moves: Pt[] = [[25, -20], [-30, -45], [0, -35], [45, -35], [0, 40], [60, 0], [-200, 200]];
+    for (const shape of ['round', 'heart', 'star', 'candy-cane', 'wreath'] as FlatShapeId[])
+      for (const kind of KINDS)
+        for (const moved of moves) {
+          const what = `${shape} 70 ${kind} moved ${moved.join(', ')}`;
+          const o = flatOutline(wasm, shape, 70).outline;
+          const rest = applyHolder(wasm, o, { kind, eye: 4, along: 0 });
+          const h = applyHolder(wasm, o, { kind, eye: 4, along: 0, moved });
+          const want = holderCentre(o, kind, 4, rest.rest, moved);
+          check(h.footprint.length === 1 && Math.hypot(h.eye[0] - want[0], h.eye[1] - want[1]) < 1e-9 && h.rest[0] === rest.rest[0] && h.rest[1] === rest.rest[1], `${what}: one piece, the eye where the view put it`);
+          const eye = eyeIn(h.footprint.flat(), 4);
+          check(!!eye && eye.material >= (kind === 'hole' ? HOLDER.border : HOLDER.bar) - 0.06, `${what}: the eye walled (${eye ? eye.material.toFixed(2) : '-'} mm)`);
+          const gap = distanceToOutline(o, h.eye);
+          if (kind !== 'hole' && !insideShapes(o, h.eye)) check(gap <= 2 + HOLDER.bar + HOLDER.reach + 1e-6, `${what}: within reach of the edge (${gap.toFixed(1)} mm)`);
+          const near = disc(h.eye, 2 + HOLDER.bar + 14);
+          const extra = { gaps: flaws(h.footprint, near).gaps - flaws(o, near).gaps, thin: flaws(h.footprint, near).thin - flaws(o, near).thin };
+          check(extra.gaps < 0.05 && extra.thin < 0.05, `${what}: a clean join (${extra.gaps.toFixed(3)}, ${extra.thin.toFixed(3)} mm²)`);
+        }
+    // A hole dragged off a round is held on it, its border kept; one dragged inside stays put.
+    const round = flatOutline(wasm, 'round', 70).outline;
+    const rest = applyHolder(wasm, round, { kind: 'hole', eye: 4, along: 0 }).rest;
+    const off = holderCentre(round, 'hole', 4, rest, [0, 20]);
+    check(insideShapes(round, off) && Math.abs(distanceToOutline(round, off) - (2 + HOLDER.border)) < 0.3, `round hole dragged off the top: held ${distanceToOutline(round, off).toFixed(2)} mm in (its border)`);
+    const inside = holderCentre(round, 'hole', 4, rest, [10, -20]);
+    check(Math.hypot(inside[0] - rest[0] - 10, inside[1] - rest[1] + 20) < 1e-9, 'round hole dragged inside: it goes where it was put');
+    // Through the whole build: the words fit round a loop dragged onto the face, and stay clear of it.
+    const r = buildFlat(wasm, request('round', 70, { hanger: 'loop', holder: { eye: 4, along: 0, moved: [0, -30] }, words: wordsOf('Emma') }));
+    const e = r.design!.eye!;
+    const ring = Math.PI * (e.r + HOLDER.bar) ** 2;
+    const onRing = withSolids([partsOf(r, 'words')[0]!.mesh], (s) => { const c = s.slice(T + RAISE / 2); const ci = new wasm.CrossSection([disc(e.at, e.r + HOLDER.bar - 0.01)[0]![0]!]); const i = c.intersect(ci); const a = i.area(); for (const x of [c, ci, i]) x.delete(); return a; });
+    check(pieces(baseOf(r).mesh) === 1 && onRing < 1e-3 && !!r.design?.holder && r.design.holder.kind === 'loop', `round 70 loop dragged onto the face: one base, the words off its ring (${onRing.toFixed(4)} of ${ring.toFixed(1)} mm²)`);
   }
   // The eye's size, from the smallest to the biggest, on a few shapes and every kind.
   for (const eyeD of [HOLDER_RANGE.eyeMin, HOLDER_RANGE.eyeMax])

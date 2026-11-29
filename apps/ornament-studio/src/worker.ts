@@ -65,7 +65,7 @@ function meshesOf(r: WorkerReply): MeshOut[] {
     case 'hangers':
       return r.meshes;
     case 'bauble':
-      return [r.body, ...(r.stripes ? [r.stripes] : []), ...(r.hanger ? [r.hanger] : []), ...(r.top ? [r.top] : []), ...(r.words ? [r.words] : []), ...(r.letters ? [r.letters] : []), ...(r.extras ?? []).map((x) => x.mesh)];
+      return [r.body, ...(r.stripes ? [r.stripes] : []), ...(r.hanger ? [r.hanger] : []), ...(r.top ? [r.top] : []), ...(r.words ? [r.words] : []), ...(r.items ?? []), ...(r.letters ? [r.letters] : []), ...(r.extras ?? []).map((x) => x.mesh)];
     case 'flat':
     case 'tree':
     case 'ported':

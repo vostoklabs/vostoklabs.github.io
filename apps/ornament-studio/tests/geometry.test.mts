@@ -134,7 +134,7 @@ const build = (s: OrnamentSettings, seeds = NONE) => {
   const project = JSON.parse(strFromU8(zip['Metadata/project_settings.config']!));
   check(/plater_name" value="Ornament"/.test(cfg) && /plater_name" value="Hanger"/.test(cfg), 'file: plates named Ornament and Hanger');
   check((cfg.match(/<object id=/g) ?? []).length === 2 && (cfg.match(/<part id=/g) ?? []).length === 3, 'file: two objects, three parts');
-  check(project.enable_support === '0' && project.print_sequence === 'by layer' && project.wall_loops === '2', 'file: no supports, by layer, two walls');
+  check(project.brim_type === 'outer_only' && project.brim_width === processFor(prep.outline).brim_width, `file: the brim over the stock profile (${project.brim_type} ${project.brim_width} mm)`);
   check(new Set(project.filament_colour).size === 3, `file: three filaments (${project.filament_colour})`);
   for (const x of [body, words, hanger, both, whole, seated, clash]) x.delete();
 }
@@ -175,7 +175,8 @@ console.log(table.join('\n'));
     ['custom round', { pattern: 'custom', ...RELIEF_DEFAULTS.custom, ...custom[1] }],
   ];
   for (const [name, over] of cases) {
-    const s = { ...DEFAULT_SETTINGS, ...over };
+    // On the 70 mm Classic these numbers were set for (the app opens Small).
+    const s = { ...DEFAULT_SETTINGS, size: 70, ...over };
     const { prep, result } = build(s);
     check(prep.diagnostics.length === 0, `${name}: no problems`);
     const body = solidOf(result.body);
@@ -204,7 +205,8 @@ console.log(table.join('\n'));
   ];
   const times: string[] = [];
   for (const [name, over] of cases) {
-    const s = { ...DEFAULT_SETTINGS, ...over };
+    // At 70 mm: a 50 mm-tall Tree has no room for the default words in Pacifico.
+    const s = { ...DEFAULT_SETTINGS, size: 70, ...over };
     const { prep, result } = build(s);
     check(!prep.diagnostics.some((d) => d.level === 'error'), `${name}: nothing refused (${prep.diagnostics.map((d) => d.message).join('; ')})`);
     const body = solidOf(result.body);
@@ -241,7 +243,10 @@ console.log(table.join('\n'));
 // z = 0 and ends at the knob's top.
 {
   const s: OrnamentSettings = { ...DEFAULT_SETTINGS, hangerType: 'hole' };
-  const { result } = build(s, SEEDS);
+  const { prep, result } = build(s, SEEDS);
+  // The hole runs the way the words face (their centre's angle about the axis).
+  const facing = prep.layout!.lines[0]!.theta;
+  const along = [Math.cos(facing), Math.sin(facing)];
   const screwed = build({ ...DEFAULT_SETTINGS }, SEEDS).result;
   check(result.hanger === null && result.seat === null, 'Hole: no hanger, no seat');
   const body = solidOf(result.body);
@@ -259,10 +264,15 @@ console.log(table.join('\n'));
     for (const k of [solid, unit, cube, both]) k.delete();
     return v;
   };
-  // Along the hole (x), air; across it (y), the knob's own plastic.
-  const inHole = probe(result.body, 0, 0) + probe(result.body, TOPS.knob.radius - 1, 0);
-  const beside = probe(result.body, 0, hole.r + 1);
-  check(inHole < 1e-3 && beside > 0.1, `Hole: the string goes through the knob's middle (${inHole.toFixed(3)} mm³ there, ${beside.toFixed(3)} beside it)`);
+  // Along the hole (towards the words), air; across it, the knob's own plastic.
+  const k = TOPS.knob.radius - 1;
+  const inHole = probe(result.body, 0, 0) + probe(result.body, along[0]! * k, along[1]! * k);
+  const beside = probe(result.body, -along[1]! * (hole.r + 1), along[0]! * (hole.r + 1));
+  check(inHole < 1e-3 && beside > 0.1, `Hole: the string goes through the knob's middle, facing the words (${inHole.toFixed(3)} mm³ there, ${beside.toFixed(3)} beside it)`);
+  // The screw-in Ring, screwed home, faces the words too: its hole runs along y as modelled.
+  const deg = (a: number) => ((a % 360) + 360) % 360;
+  const off = deg(screwed.seat!.turn - ((facing * 180) / Math.PI + 90));
+  check(Math.min(off, 360 - off) < 0.01, `Ring: screwed home facing the words (${off.toFixed(3)}° off)`);
   check(Math.abs(result.body.zMin) < 1e-6 && Math.abs(result.body.zMax - o.height) < 1e-3, `Hole: the body stands on z = 0 and ends at the knob's top (${result.body.zMax.toFixed(2)}, ${(o.height - screwed.body.zMax).toFixed(1)} mm over the neck's)`);
   for (const x of [body, words, both]) x.delete();
   console.log(`Hole: ${result.ms.toFixed(0)} ms, body ${(result.body.volume * 1.24e-3).toFixed(1)} g (with the thread ${(screwed.body.volume * 1.24e-3).toFixed(1)} g)`);

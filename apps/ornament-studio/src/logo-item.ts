@@ -3,6 +3,7 @@
 // those); the item holds the key, its place, and its own two settings, Invert and Detail. Here is
 // everything about it that needs no picture: the id, the ranges, and the print minimums at the
 // size it prints. No DOM: the screen, the worker's request and the node tests all run this.
+import { bboxOfPoints, segmentDistance, type Box, type Pt } from '@vostok/shapes';
 import type { Ring } from '@vostok/turned';
 
 const PREFIX = 'logo:';
@@ -63,11 +64,52 @@ const areaOf = (ring: Ring): number => {
 };
 
 /**
- * A logo's islands (its own frame) as they print `size` mm tall: specks left off, and no more
- * than `LOGO_PRINT.islands` (the biggest kept, in their order). How many of each went, for the
- * status line.
+ * How many of a drawing's islands come closer than `reach` to another: what the worker's
+ * `closeGaps` joins (out by half the gap and back in joins two parts exactly when they are under
+ * the gap apart). Only the edges near the other island's box are compared.
  */
-export function printableLogo(unit: Ring[][], size: number): { islands: Ring[][]; dropped: number; capped: number } {
+function joinedCount(islands: Ring[][], reach: number): number {
+  const boxes = islands.map((isl) => bboxOfPoints(isl[0] ?? []));
+  const near = (b: Box, c: Box) => c.maxX >= b.minX - reach && c.minX <= b.maxX + reach && c.maxY >= b.minY - reach && c.minY <= b.maxY + reach;
+  /** Island `i`'s edges within reach of box `b`. */
+  const edgesNear = (i: number, b: Box) => {
+    const out: [Pt, Pt][] = [];
+    for (const ring of islands[i]!)
+      for (let k = 0, j = ring.length - 1; k < ring.length; j = k++) {
+        const p = ring[j]!;
+        const q = ring[k]!;
+        if (near(b, bboxOfPoints([p, q]))) out.push([p, q]);
+      }
+    return out;
+  };
+  const joined = new Set<number>();
+  for (let i = 0; i < islands.length; i++)
+    for (let j = i + 1; j < islands.length; j++) {
+      const a = boxes[i]!;
+      if (!near(boxes[j]!, a)) continue;
+      const mine = edgesNear(i, boxes[j]!);
+      const theirs = mine.length ? edgesNear(j, a) : [];
+      if (mine.some(([p, q]) => theirs.some(([r, s]) => segmentDistance(p, q, r, s) < reach))) {
+        joined.add(i);
+        joined.add(j);
+      }
+    }
+  return joined.size;
+}
+
+/**
+ * A logo's islands (its own frame) as they print `size` mm tall: specks left off, and no more
+ * than `LOGO_PRINT.islands` (the biggest kept, in their order). How many of each went, and how
+ * many of those kept the worker joins to another (`joined`: closer than `LOGO_PRINT.gap`), for
+ * the status line.
+ */
+export function printableLogo(unit: Ring[][], size: number): { islands: Ring[][]; dropped: number; capped: number; joined: number } {
+  const kept = keptLogo(unit, size);
+  const h = heightOf(unit);
+  return { ...kept, joined: h > 0 && size > 0 ? joinedCount(kept.islands, (LOGO_PRINT.gap * h) / size) : 0 };
+}
+
+function keptLogo(unit: Ring[][], size: number): { islands: Ring[][]; dropped: number; capped: number } {
   const h = heightOf(unit);
   if (!(h > 0) || !(size > 0)) return { islands: [], dropped: 0, capped: 0 };
   const k = size / h;
@@ -94,11 +136,12 @@ export function printableLogo(unit: Ring[][], size: number): { islands: Ring[][]
   return { islands: kept.filter((_, i) => big.has(i)), dropped, capped: kept.length - LOGO_PRINT.islands };
 }
 
-/** What the status line says when a logo lost parts to print. */
-export function logoNotes(r: { dropped: number; capped: number }): string[] {
+/** What the status line says when a logo lost parts to print, or had parts joined. */
+export function logoNotes(r: { dropped: number; capped: number; joined?: number }): string[] {
   const out: string[] = [];
   if (r.dropped) out.push(`Specks under ${LOGO_PRINT.speck} mm left off your logo`);
   if (r.capped) out.push(`Your logo kept to its ${LOGO_PRINT.islands} biggest parts`);
+  if (r.joined) out.push(`Gaps under ${LOGO_PRINT.gap} mm in your logo closed`);
   return out;
 }
 

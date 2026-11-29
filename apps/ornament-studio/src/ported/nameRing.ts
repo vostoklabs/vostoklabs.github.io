@@ -78,9 +78,9 @@ function radialBand(shapes: Shapes): { lo: number; hi: number } {
  * each name's baseline moves by however far its own ink missed the midline. The size starts at
  * Laser Studio's, raised to the face's printable size.
  */
-function ringOfNames(face: Face, minCap: number, names: string[], midline: number, rim: number): { shapes: Shapes; cap: number } {
+function ringOfNames(face: Face, minCap: number, names: string[], midline: number, rim: number): { shapes: Shapes; cap: number; tallest: number } {
   const n = names.length;
-  if (!n) return { shapes: [], cap: 0 };
+  if (!n) return { shapes: [], cap: 0, tallest: 0 };
   const slot = (2 * Math.PI) / n;
   const cap0 = Math.max(minCap, Math.min(5.5, Math.max(3, 0.52 * rim)));
   const size0 = emFor(face, cap0);
@@ -99,7 +99,9 @@ function ringOfNames(face: Face, minCap: number, names: string[], midline: numbe
     const offset = ((b.lo + b.hi) / 2 - midline) * k;
     return arcShapes(face, name, size1 * k, RIM_TRACKING, midline - offset, centreOf(i), dirOf(centreOf(i)));
   });
-  return { shapes, cap: (cap0 * size1 * k) / size0 };
+  // `tallest` as a share of the capitals the slots allow: how far this lettering's ink stands past
+  // its capitals on the curve.
+  return { shapes, cap: (cap0 * size1 * k) / size0, tallest: tallest / ((cap0 * size1) / size0) };
 }
 
 /** The centre name grown until its farthest ink reaches `reach` from the centre (three passes
@@ -128,12 +130,23 @@ export function layoutNameRing(input: NameRingInput): NameRingOut {
   const dropped = Math.max(0, input.names.length - NAME_RING_MAX);
   const refused: NameRingOut['refused'] = [];
   // Laser Studio's rim, widened to hold the caption face's printable capitals when it must.
-  const rim = Math.min(0.45 * r, Math.max(rimWidthFor(d), names.length ? rimFor(input.rimMinCap) : 0));
-  const midline = r - rim / 2;
-  let ring = ringOfNames(input.rimFace, input.rimMinCap, names, midline, rim);
+  const widest = 0.45 * r;
+  let rim = Math.min(widest, Math.max(rimWidthFor(d), names.length ? rimFor(input.rimMinCap) : 0));
+  let ring = ringOfNames(input.rimFace, input.rimMinCap, names, r - rim / 2, rim);
+  // `rimFor` allows the capitals 5 % for overshoot. Round letters and figures on the curve (a 2
+  // or a 3 reading inward at the foot) stand further out than that, so names that fit their slots
+  // came out a hair under their printable size and the whole rim was refused. The rim is widened
+  // to hold the ink these names really have, a few passes at most (a wider rim moves the midline
+  // in, so the slots shrink a little); names too long for their slots are refused as before.
+  for (let pass = 0; pass < 3 && ring.shapes.length && ring.cap < input.rimMinCap - 1e-6; pass++) {
+    const need = Math.min(widest, rimFor((input.rimMinCap * ring.tallest) / 1.05) + 0.01);
+    if (need <= rim + 1e-6) break;
+    rim = need;
+    ring = ringOfNames(input.rimFace, input.rimMinCap, names, r - rim / 2, rim);
+  }
   if (ring.shapes.length && ring.cap < input.rimMinCap - 1e-6) {
     refused.push('rim');
-    ring = { shapes: [], cap: 0 };
+    ring = { shapes: [], cap: 0, tallest: 0 };
   }
   const windowR = Math.max(4, r - rim);
   let centre = weldedName(input.centreFace, input.centre.normalize('NFC').trim(), windowR + WELD_BITE);

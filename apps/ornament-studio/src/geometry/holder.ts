@@ -3,9 +3,15 @@
 // holder (its keyring section, and the engine's hole track and hold-inside) for a printed
 // ornament, and kept here rather than moved: the two apps may part ways.
 //
-// Every holder starts from the shape's own hanging point (`hangingPoint`): the middle of its top,
-// so a stocking hangs by its cuff, a candy cane by its hook, a star by its top point and a heart
-// by its cleft. "Along the edge" slides it round the outline from there, a share of the way round.
+// Every holder rests at the shape's own hanging point (`hangingPoint`): the middle of its top, so a
+// stocking hangs by its cuff, a candy cane by its hook, a star by its top point and a heart by its
+// cleft. A design with a hole of its own (the names tree's topper, the snowflake tag) rests its
+// Hole there instead. A project saved before the drag may carry "along the edge", a share of the
+// way round the outline from that point: it still rests where it was saved.
+//
+// From its resting place the customer drags it in the 2D view, the way Laser Studio's ring is
+// dragged (`holderCentre`, the same maths in the view and in the build): a loop or a tab goes
+// anywhere, across the edge or inside it, and is welded on; a hole keeps its border on the shape.
 //
 //   loop   the eye's ring welded on the edge. Its centre rises off the edge until the eye is clear
 //          by half a bar of the outline's hull there (the outline with its dips bridged), so in a
@@ -22,6 +28,7 @@
 // the shelf's `applyKeyring`. Millimetres, Y up, the outline centred as `flatOutline` makes it.
 import { withScope } from '@vostok/manifold';
 import { applyKeyring, fromCS, toCS } from '@vostok/laser/csg2d';
+import { holdInside, holeTrack, nearestOutlinePoint } from '@vostok/laser/keyring';
 import { bboxOf, circleRing, convexHull, insideShapes, placeShapes, pointInRing, pointSegmentDistance, roundedRectRing, signedArea, type Pt, type Ring, type Shapes } from '@vostok/shapes';
 
 export type HolderKind = 'loop' | 'tab' | 'hole';
@@ -35,8 +42,11 @@ export const HOLDER = {
   border: 2.5,
   /** How far a tab's ring stands clear of the outline, mm. */
   tabGap: 3,
-  /** Along the edge, % of the way round from the hanging point, + to the right. */
+  /** Along the edge, % of the way round from the hanging point, + to the right (a saved place). */
   along: { min: -50, max: 50, default: 0 },
+  /** How far past its own ring a moved loop's or tab's ring may stand off the outline, mm: the
+   *  stem that welds it back on stays short and stout. */
+  reach: 6,
 } as const;
 
 export interface HolderSpec {
@@ -45,6 +55,11 @@ export interface HolderSpec {
   eye: number;
   /** % of the way round the outline from the hanging point; + goes right across the top. */
   along: number;
+  /** Where the customer moved the eye, mm from where it rests (`Holder.rest`). Absent or 0, 0:
+   *  it rests. */
+  moved?: Pt;
+  /** The design's own hole (a star topper's middle, a tag's top): where the Hole rests. */
+  own?: Pt | null;
 }
 
 export interface Holder {
@@ -53,11 +68,13 @@ export interface Holder {
   /** The eye's centre and radius. */
   eye: Pt;
   eyeR: number;
-  /** Where raised parts give way: a hole's border. Empty for a loop or a tab (their ring is off
-   *  the face). */
+  /** Where raised parts give way: a hole's border, and a moved loop's or tab's ring where it
+   *  stands on the face. Empty for a loop or a tab at rest (their ring is off the face). */
   keepOff: Shapes;
   /** Where the holder meets the outline. */
   anchor: Pt;
+  /** Where the eye rests before anyone moves it: what `HolderSpec.moved` is measured from. */
+  rest: Pt;
 }
 
 const UP: Pt = [0, 1];
@@ -345,43 +362,130 @@ function knobAbove(shapes: Shapes, at: Pt, out: Pt, until: number): { d: number;
   return null;
 }
 
+/**
+ * The eye on a boss of its own: a disc `ring` mm round it welded to the outline, sealed as a
+ * loop's weld is and trimmed, so there is no notch where its fillet meets the outline and no wedge
+ * where it crosses an edge. Raised parts give way round the disc.
+ */
+function boss(wasm: any, outline: Shapes, c: Pt, eye: number, ring: number, anchor: Pt): Holder {
+  const eyeR = eye / 2;
+  const k = { mode: 'outside', side: 'top', along: 0.5, dia: eye, ring } as const;
+  const sealed = sealCrevices(wasm, applyKeyring(wasm, outline, c, k), outline, c, eyeR);
+  // Trimming a wedge can leave a notch where it was: sealed once more.
+  const footprint = sealCrevices(wasm, trimSlivers(wasm, sealed, outline, c, eyeR), outline, c, eyeR);
+  return { footprint, eye: c, eyeR, keepOff: [[circleRing(c[0], c[1], eyeR + ring, 64)]], anchor, rest: c };
+}
+
+/** The hole punched through the shape at `c`, its border the shape's own material. */
+function punched(wasm: any, outline: Shapes, c: Pt, eye: number, anchor: Pt): Holder {
+  const k = { mode: 'inside', side: 'top', along: 0.5, dia: eye, ring: HOLDER.border } as const;
+  return { footprint: applyKeyring(wasm, outline, c, k), eye: c, eyeR: eye / 2, keepOff: [[circleRing(c[0], c[1], eye / 2 + HOLDER.border, 64)]], anchor, rest: c };
+}
+
+/** Whether a hole of this eye at `c` keeps its border of the shape's own material all round. */
+const holeFits = (outline: Shapes, c: Pt, eye: number): boolean => insideShapes(outline, c) && distanceToOutline(outline, c) >= eye / 2 + HOLDER.border - 0.05;
+
+/**
+ * Where a moved holder's eye goes, from where it rests and how far it was moved: Laser Studio's
+ * ring drag, the same in the 2D view (live, as it is dragged) and in the build.
+ *
+ *   loop, tab   free: inside the shape, across its edge or off it, and welded on wherever it lands.
+ *               Off the shape it is held within `HOLDER.reach` past its own ring, so the stem that
+ *               welds it back on stays short.
+ *   hole        kept where its border stays on the shape: one that would break the edge is pulled
+ *               to the nearest place that keeps it (`holdInside`). Where nothing near does (a
+ *               candy cane's hook), it stays where it was put, on the shape, on a boss of its own.
+ *
+ * `outline` is the one the holder is applied to (each island's outer ring first).
+ */
+export function holderCentre(outline: Shapes, kind: HolderKind, eye0: number, rest: Pt, moved: Pt): Pt {
+  const eye = Math.min(HOLDER.eye.max, Math.max(HOLDER.eye.min, eye0));
+  const eyeR = eye / 2;
+  const want: Pt = [rest[0] + moved[0], rest[1] + moved[1]];
+  if (!outline.length) return want;
+  const inside = insideShapes(outline, want);
+  if (kind === 'hole') {
+    if (holeFits(outline, want, eye)) return want;
+    // Off the shape: from the nearest point of its edge.
+    const on = inside ? want : nearestOutlinePoint(outline, want, { holes: true });
+    const clear = eyeR + HOLDER.border;
+    const held = holdInside(outline, on, clear, holeTrack(outline, { mode: 'inside', dia: eye, ring: HOLDER.border }), { holes: true });
+    return holeFits(outline, held, eye) && Math.hypot(held[0] - on[0], held[1] - on[1]) <= clear + 0.5 ? held : on;
+  }
+  if (inside) return want;
+  const q = nearestOutlinePoint(outline, want, { holes: true });
+  const gap = Math.hypot(want[0] - q[0], want[1] - q[1]);
+  const most = eyeR + HOLDER.bar + HOLDER.reach;
+  return gap <= most ? want : [q[0] + ((want[0] - q[0]) * most) / gap, q[1] + ((want[1] - q[1]) * most) / gap];
+}
+
+/** The holder built where it was moved to (`holderCentre` says where). */
+function movedHolder(wasm: any, outline: Shapes, kind: HolderKind, eye: number, c: Pt, rest: Pt): Holder {
+  const eyeR = eye / 2;
+  const anchor = nearestOutlinePoint(outline, c, { holes: true });
+  const inside = insideShapes(outline, c);
+  if (kind === 'hole') {
+    const h = holeFits(outline, c, eye) ? punched(wasm, outline, c, eye, anchor) : boss(wasm, outline, c, eye, HOLDER.border, anchor);
+    return { ...h, rest };
+  }
+  // Inside the shape a loop or a tab is its ring on the face: welded as a boss is.
+  if (inside) return { ...boss(wasm, outline, c, eye, HOLDER.bar, anchor), rest };
+  const bar = HOLDER.bar;
+  const lugR = eyeR + bar;
+  const gap = Math.hypot(c[0] - anchor[0], c[1] - anchor[1]);
+  const k = { mode: 'outside', side: 'top', along: 0.5, dia: eye, ring: bar } as const;
+  // As at rest: a tab always stands on its stem; a loop gets a neck once its ring no longer
+  // covers the edge it hangs from.
+  const neck = kind === 'tab' || gap > lugR - 0.5 ? stem(anchor, c, eye + bar) : undefined;
+  const welded = applyKeyring(wasm, outline, c, k, neck ? { neck } : {});
+  const mid: Pt = [(anchor[0] + c[0]) / 2, (anchor[1] + c[1]) / 2];
+  const footprint = fillPockets(wasm, sealCrevices(wasm, welded, outline, c, eyeR), outline, c, mid, gap / 2 + lugR + 2 * bar);
+  // Nearer the edge than a loop rests, the eye reaches over the face: raised parts give way round
+  // its ring there, as they do round a hole's border.
+  const keepOff: Shapes = gap < eyeR + bar / 2 - 0.05 ? [[circleRing(c[0], c[1], lugR, 64)]] : [];
+  return { footprint, eye: c, eyeR, keepOff, anchor, rest };
+}
+
 /** The outline with its holder: the ring welded on, or the hole punched, and where raised parts
- *  must give way. */
+ *  must give way; where the customer moved it, or where it rests. */
 export function applyHolder(wasm: any, outline: Shapes, spec: HolderSpec): Holder {
   const eye = Math.min(HOLDER.eye.max, Math.max(HOLDER.eye.min, spec.eye));
+  const rested = restingHolder(wasm, outline, spec, eye);
+  const m = spec.moved;
+  if (!m || Math.hypot(m[0], m[1]) < 0.05) return rested;
+  return movedHolder(wasm, outline, spec.kind, eye, holderCentre(outline, spec.kind, eye, rested.rest, m), rested.rest);
+}
+
+/** The holder where it rests: at the shape's hanging point (or a saved share of the way round
+ *  from it), or a Hole at the design's own. */
+function restingHolder(wasm: any, outline: Shapes, spec: HolderSpec, eye: number): Holder {
   const eyeR = eye / 2;
   const b = bboxOf(outline);
   const reach = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+
+  if (spec.kind === 'hole' && spec.own) {
+    // The design's own hole (the names tree's topper, the snowflake tag): punched there, or, for
+    // an eye bigger than the design made room for, on a boss round the same middle, so the piece
+    // still hangs straight from it.
+    const c = spec.own;
+    return holeFits(outline, c, eye) ? punched(wasm, outline, c, eye, c) : boss(wasm, outline, c, eye, HOLDER.border, c);
+  }
 
   if (spec.kind === 'hole') {
     const border = HOLDER.border;
     const clear = eyeR + border;
     const { at, out } = holderAnchor(outline, spec.along, clear);
     const centre = (d: number): Pt => [at[0] - out[0] * d, at[1] - out[1] * d];
-    const legal = (d: number) => {
-      const c = centre(d);
-      return insideShapes(outline, c) && distanceToOutline(outline, c) >= clear - 0.05;
-    };
+    const legal = (d: number) => holeFits(outline, centre(d), eye);
     // In from the edge as far as it takes, but never past the middle of the shape.
     const d = firstAlong(clear, reach * 0.45, legal);
-    const k = { mode: 'outside', side: 'top', along: 0.5, dia: eye, ring: border } as const;
     // Never past a knob's neck into the body: a knob too small for the hole and its border is
     // grown round its own middle into a boss that is (a tree's ball, a snowflake's top bead).
     const knob = knobAbove(outline, at, out, d ?? reach * 0.45);
-    // A boss's weld sealed as a loop's is, and trimmed: no notch where its fillet meets the
-    // outline, no wedge where it crosses an edge.
-    const boss = (c: Pt): Holder => {
-      const sealed = sealCrevices(wasm, applyKeyring(wasm, outline, c, k), outline, c, eyeR);
-      // Trimming a wedge can leave a notch where it was: sealed once more.
-      return { footprint: sealCrevices(wasm, trimSlivers(wasm, sealed, outline, c, eyeR), outline, c, eyeR), eye: c, eyeR, keepOff: [[circleRing(c[0], c[1], clear, 64)]], anchor: at };
-    };
-    if (knob && knob.r < clear - 0.05) return boss(centre(knob.d));
-    if (d !== null && d <= DEEPEST * clear) {
-      const c = centre(d);
-      return { footprint: applyKeyring(wasm, outline, c, { ...k, mode: 'inside' }), eye: c, eyeR, keepOff: [[circleRing(c[0], c[1], clear, 64)]], anchor: at };
-    }
+    if (knob && knob.r < clear - 0.05) return boss(wasm, outline, centre(knob.d), eye, border, at);
+    if (d !== null && d <= DEEPEST * clear) return punched(wasm, outline, centre(d), eye, at);
     // Too thin anywhere near: the hole on a boss of its own, resting where the border would be.
-    return boss(centre(clear));
+    return boss(wasm, outline, centre(clear), eye, border, at);
   }
 
   const bar = HOLDER.bar;
@@ -405,5 +509,5 @@ export function applyHolder(wasm: any, outline: Shapes, spec: HolderSpec): Holde
   const mid: Pt = [(at[0] + c[0]) / 2, (at[1] + c[1]) / 2];
   const r = d / 2 + lugR + 2 * bar;
   const footprint = fillPockets(wasm, sealCrevices(wasm, welded, outline, c, eyeR), outline, c, mid, r);
-  return { footprint, eye: c, eyeR, keepOff: [], anchor: at };
+  return { footprint, eye: c, eyeR, keepOff: [], anchor: at, rest: c };
 }

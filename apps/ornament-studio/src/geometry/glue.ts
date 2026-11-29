@@ -3,19 +3,24 @@
 // the body they glue into, and the plate they print on.
 //
 //   pieces   each connected letter flat, face down; a joined script word cut at its joins where
-//            one flat face would stand too far off the body (the core's rules and numbers)
+//            one flat face would stand too far off the body, and a letter that alone would split
+//            by a straight cut or two into parts that each lie flat (the core's rules and numbers)
 //   slots    the pieces grown by 0.2 mm round their sides, 1.2 mm deep all over: the build cuts
 //            them from the body with the rest of its inside cuts
 //   plate    the pieces in reading order: a row a line of words, then the added texts, then the
-//            symbols (every copy of a repeated one), left to right, 3 mm apart; a row that would
-//            run past 150 mm goes on in the next. Plate 2, in the words' colour.
+//            symbols (every copy of a repeated one), left to right (a split letter's parts side by
+//            side), 3 mm apart; a row that would run past 150 mm goes on in the next. Plate 2, in
+//            the words' colour.
+//
+// A piece that will not do (too big to lie flat even split, or too small to handle) is still drawn
+// in its place, on the body and on the plate, while the status line says what to fix.
 //
 // The pieces carry no mark of their own, as the words' part never has: the body's foot and the
 // hanger's stub carry it, as in every other mode.
 import type { Diagnostic } from '@vostok/ui-kit';
 import { csOf, type Keep } from '@vostok/manifold';
 import { ringLength } from '@vostok/shapes';
-import { GLUE, glueFloor, gluePieces, glueSagOf, glueSolids, type BodyOutline, type Ring, type WrapLayout } from '@vostok/turned';
+import { glueFits, glueFloor, gluePieces, glueSolids, type BodyOutline, type Ring, type WrapLayout } from '@vostok/turned';
 
 /** One thing that prints as glue-in pieces: the words (a block of lines), an added text or a
  *  symbol (a line of its own), with every copy's turn about the axis, degrees. */
@@ -31,16 +36,18 @@ export interface GlueItem {
 export function glueSays(why: 'big' | 'small', what: GlueItem['what']): Diagnostic {
   if (why === 'big') return what === 'symbol'
     ? { level: 'error', code: 'glue-big-symbol', message: 'A symbol is too big to lie flat on the ornament', fix: 'Make it smaller, or the ornament bigger.' }
-    : { level: 'error', code: 'glue-big', message: 'A letter is too big to lie flat on the ornament', fix: 'Make the words smaller, or the ornament bigger.' };
+    // The letters are already as small as the face prints (`prepare` makes them smaller first).
+    : { level: 'error', code: 'glue-big', message: 'A letter is too big to lie flat on the ornament', fix: 'Pick a bolder font, or make the ornament bigger.' };
   return what === 'symbol'
     ? { level: 'error', code: 'glue-small-symbol', message: 'A symbol has a part too small to glue in', fix: 'Make it bigger.' }
     : { level: 'error', code: 'glue-small', message: 'A letter is too small to glue in', fix: 'Make the words bigger.' };
 }
 
 /** Before the build, with no manifold: whether a letter (or a symbol's part) of this layout would
- *  stand too far off the body under one flat face to glue in. */
+ *  stand too far off the body to glue in, even split into parts under flat faces of their own:
+ *  exactly what the build refuses. */
 export function glueTooBig(outline: BodyOutline, layout: WrapLayout, islands: Ring[][][]): boolean {
-  return glueSagOf(outline, layout, islands) > GLUE.sagMax;
+  return !glueFits(outline, layout, islands);
 }
 
 /** How the pieces lie on their plate, mm. */
@@ -56,6 +63,9 @@ export interface GlueBuild {
   /** Pieces of words and texts, and of symbols (each copy counted). */
   letters: number;
   symbols: number;
+  /** Letters and symbols split into parts to lie flat (each copy counted): their parts are
+   *  among the pieces, so the card and the toast say pieces. */
+  split: number;
   /** The pieces' footprint on the bed, mm² and mm (for the estimate). */
   area: number;
   perimeter: number;
@@ -76,11 +86,13 @@ export function buildGlue(wasm: any, keep: Keep, outline: BodyOutline, items: Gl
   const small = new Set<GlueItem['what']>();
   let letters = 0;
   let symbols = 0;
+  let split = 0;
   let area = 0;
   let perimeter = 0;
   for (const item of items) {
     const plan = gluePieces(wasm, outline, item.layout, item.islands, { raise });
     for (const r of plan.refused) (r.why === 'big' ? big : small).add(item.what);
+    split += plan.split * item.turns.length;
     const solids = glueSolids(wasm, plan.pieces, floor);
     const lines: any[][] = [];
     plan.pieces.forEach((piece, i) => {
@@ -130,5 +142,5 @@ export function buildGlue(wasm: any, keep: Keep, outline: BodyOutline, items: Gl
     if (small.has(what)) diagnostics.push(glueSays('small', what));
   }
   const one = (list: any[]) => (list.length ? keep(wasm.Manifold.union(list)) : null);
-  return { slots: one(slots), placed: one(placed), printed: one(laid), letters, symbols, area, perimeter, diagnostics };
+  return { slots: one(slots), placed: one(placed), printed: one(laid), letters, symbols, split, area, perimeter, diagnostics };
 }

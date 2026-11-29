@@ -177,14 +177,16 @@ export const FLAT_HANGER_TILES: { value: FlatHanger; label: string }[] = [
   { value: 'hole', label: 'Hole' },
 ];
 
-/** The holder's two numbers: the eye's size, and how far round the edge it sits from the shape's
- *  own hanging point (% of the way round, + to the right). Holder.ts holds the same ranges. */
+/** The holder's numbers: the eye's size, how far round the edge a saved one rests from the
+ *  shape's own hanging point (% of the way round, + to the right), and the most a drag moves it
+ *  from there, mm. Holder.ts holds the same ranges. */
 export const HOLDER_RANGE = {
   eyeMin: 3,
   eyeMax: 8,
   eyeDefault: 4,
   alongMin: -50,
   alongMax: 50,
+  moveMax: 200,
 } as const;
 
 /** The kit's filament colours the defaults use. */
@@ -409,7 +411,7 @@ export interface OrnamentSettings {
   textSize: number;
   /** mm the letters stand off the surface. */
   raise: number;
-  /** % of the letter size. */
+  /** % of the letter size, over the face's own (`spacingOf`): 0 sets it as it is meant to be. */
   letterSpacing: number;
   /** Baseline to baseline, % of the letter size. */
   lineSpacing: number;
@@ -427,6 +429,8 @@ export interface OrnamentSettings {
   symbols: BaubleSymbol[];
   /** The flat ornament's symbols. */
   flatSymbols: FlatSymbol[];
+  /** The Family ring's symbols, placed on it as the flat ornament's are. */
+  ringSymbols: FlatSymbol[];
   /** The flat ornament's words where the customer put them, or null where the engine fits them. */
   flatWordsAt: FlatPlacement | null;
   /** The texts added on the flat ornament, in the order they were added (typed on the right). */
@@ -447,6 +451,9 @@ export interface OrnamentSettings {
   wordsColor: string;
   hangerColor: string;
   printMode: PrintMode;
+  /** The symbols' colour (your logo's too), on every kind that takes symbols; empty: the words'
+   *  colour, following it (`symbolsColourOf`). */
+  symbolsColor: string;
 
   // ---- Flat ornament
   flatShape: FlatTileId;
@@ -460,9 +467,13 @@ export interface OrnamentSettings {
   flatHanger: FlatHanger;
   /** The holder's eye (a loop's, a tab's or the hole), mm across. */
   holeSize: number;
-  /** Where the holder sits: % of the way round the edge from the shape's own hanging point, + to
-   *  the right. 0 hangs it straight. */
+  /** Where the holder rests: % of the way round the edge from the shape's own hanging point, + to
+   *  the right. No control sets it any more (the holder is dragged in the 2D view); a project
+   *  saved with it still rests its holder there. */
   holderAlong: number;
+  /** Where the customer dragged the holder's eye, mm from where it rests, +y up. 0, 0: it rests. */
+  holderDx: number;
+  holderDy: number;
   flatBaseColor: string;
   flatDetailsColor: string;
   flatWordsColor: string;
@@ -537,10 +548,30 @@ export function defaultFontOf(s: Pick<OrnamentSettings, 'kind' | 'style'>): stri
   return s.kind === 'bauble' && s.style === 'sleigh-bell' ? KIND_FONTS.flat : KIND_FONTS[s.kind];
 }
 
+/**
+ * The letters' spacing as laid out, % of the letter size: Letter spacing 0 % is the face as it is
+ * meant to be set. A script's letters join where the face draws them, and anything more opens the
+ * joins into gaps (Pacifico's do at 4 %), so a script gets nothing added;
+ * every other face keeps the 4 % more it has always been set with.
+ */
+export function spacingOf(s: Pick<OrnamentSettings, 'letterSpacing'>, font: string): number {
+  return s.letterSpacing + (FONTS.find((f) => f.id === font)?.category === 'Script' ? 0 : 4);
+}
+
+/** The bauble's three sizes, picked above its Size slider: mm across a round style, foot to top
+ *  for a tall one (`BODY_STYLE_SIZE`), as the slider counts. Any other size is the slider's. */
+export const BAUBLE_SIZES = [
+  { value: 'small', label: 'Small', size: 50 },
+  { value: 'normal', label: 'Normal', size: 65 },
+  { value: 'big', label: 'Big', size: 75 },
+] as const;
+export type BaubleSizePick = (typeof BAUBLE_SIZES)[number]['value'];
+
 export const DEFAULT_SETTINGS: OrnamentSettings = {
   kind: 'bauble',
   style: 'classic',
-  size: BODY.sizeDefault,
+  // A bauble opens Small.
+  size: BAUBLE_SIZES[0].size,
   curve: null,
   // The first screen (Ian, fixes 1): a round bauble, Twist, "John" in Pacifico on a smooth patch.
   pattern: 'twist',
@@ -554,7 +585,8 @@ export const DEFAULT_SETTINGS: OrnamentSettings = {
   // The most the capitals get: the engine fits the words to the front (prepare.ts).
   textSize: 20,
   raise: 0.8,
-  letterSpacing: 4,
+  // The face's own spacing (`spacingOf`).
+  letterSpacing: 0,
   lineSpacing: 150,
   around: 0,
   upDown: 0,
@@ -563,6 +595,7 @@ export const DEFAULT_SETTINGS: OrnamentSettings = {
   plateCorners: PLATE.cornersDefault,
   symbols: [],
   flatSymbols: [],
+  ringSymbols: [],
   flatWordsAt: null,
   flatTexts: [],
   baubleTexts: [],
@@ -575,6 +608,7 @@ export const DEFAULT_SETTINGS: OrnamentSettings = {
   wordsColor: '#f7f7f5',
   hangerColor: GOLD,
   printMode: 'ams',
+  symbolsColor: '',
 
   // The flat ornament opens on the Snow crystal (Ian, fixes 1), its words its own ("Alex",
   // flat-samples.ts) and its colours its own.
@@ -585,6 +619,8 @@ export const DEFAULT_SETTINGS: OrnamentSettings = {
   flatHanger: 'loop',
   holeSize: HOLDER_RANGE.eyeDefault,
   holderAlong: 0,
+  holderDx: 0,
+  holderDy: 0,
   flatBaseColor: FLAT_LOOKS['snow-crystal'].base,
   flatDetailsColor: FLAT_LOOKS['snow-crystal'].details,
   flatWordsColor: FLAT_LOOKS['snow-crystal'].words,
@@ -821,6 +857,12 @@ export function coerceSettings(raw: unknown): OrnamentSettings {
   out.symbols = coerceList(r.symbols, ['id'], ['size', 'rotate', 'around', 'upDown', 'repeat'], logoFields) as unknown as BaubleSymbol[];
   for (const s of out.symbols) s.repeat = Math.max(1, Math.min(12, Math.round(s.repeat)));
   out.flatSymbols = coerceList(r.flatSymbols, ['id'], ['size', 'rotate', 'x', 'y'], logoFields) as unknown as FlatSymbol[];
+  out.ringSymbols = coerceList(r.ringSymbols, ['id'], ['size', 'rotate', 'x', 'y'], logoFields) as unknown as FlatSymbol[];
+  // The holder's place has no slider to hold it to a range: held here. The drag is held to what
+  // prints by the engine (`holderCentre`); this only keeps a hand-edited file sane.
+  out.holderAlong = Math.max(HOLDER_RANGE.alongMin, Math.min(HOLDER_RANGE.alongMax, out.holderAlong));
+  out.holderDx = Math.max(-HOLDER_RANGE.moveMax, Math.min(HOLDER_RANGE.moveMax, out.holderDx));
+  out.holderDy = Math.max(-HOLDER_RANGE.moveMax, Math.min(HOLDER_RANGE.moveMax, out.holderDy));
   out.flatWordsAt = coerceList([r.flatWordsAt], [], ['x', 'y', 'scale', 'rotate'])[0] as unknown as FlatPlacement | undefined ?? null;
   out.flatTexts = coerceTexts(r.flatTexts);
   out.baubleTexts = coerceBaubleTexts(r.baubleTexts);
@@ -841,6 +883,7 @@ export function coerceSettings(raw: unknown): OrnamentSettings {
   if (!FLAT_HANGER_TILES.some((x) => x.value === out.flatHanger)) out.flatHanger = DEFAULT_SETTINGS.flatHanger;
   if (out.flatPrint !== 'ams' && out.flatPrint !== 'swap') out.flatPrint = DEFAULT_SETTINGS.flatPrint;
   for (const k of COLOR_KEYS) if (!HEX.test(out[k])) out[k] = DEFAULT_SETTINGS[k];
+  if (out.symbolsColor && !HEX.test(out.symbolsColor)) out.symbolsColor = '';
   if (!FONTS.some((f) => f.id === out.font)) out.font = DEFAULT_SETTINGS.font;
   coercePorted(out);
   return out;
@@ -856,6 +899,31 @@ function coercePorted(out: OrnamentSettings) {
   for (const k of ['treeFont', 'ringFont', 'crosswordFont', 'crosswordBandFont', 'tagFont'] as const) {
     if (!FONTS.some((f) => f.id === out[k])) out[k] = DEFAULT_SETTINGS[k];
   }
+}
+
+/** Which list holds the symbols placed flat and moved in the 2D view, for the kind on screen: the
+ *  flat ornament's or the Family ring's; null for a kind that has none placed so (the bauble's go
+ *  round it, the others take none). The snowflake tag lays itself out: none. */
+export function flatSymbolsKey(s: Pick<OrnamentSettings, 'kind' | 'flatShape'>): 'flatSymbols' | 'ringSymbols' | null {
+  if (s.kind === 'ring') return 'ringSymbols';
+  return s.kind === 'flat' && s.flatShape !== 'snowflake-tag' ? 'flatSymbols' : null;
+}
+
+/**
+ * The colour the symbols (your logo too) print in on the kind on screen: their own once picked,
+ * else the words' (the Family ring's name's). Where the print allows only the words' filament
+ * above the base (a manual swap, a glue-in plate) they take it; in One colour, the body's.
+ */
+export function symbolsColourOf(s: OrnamentSettings): string {
+  if (s.kind === 'flat') return s.flatPrint === 'ams' ? s.symbolsColor || s.flatWordsColor : flatColours(s).words;
+  if (s.kind === 'ring') return s.flatPrint === 'ams' ? s.symbolsColor || s.ringNameColor : ringColours(s).name;
+  if (s.printMode === 'one') return s.bodyColor;
+  return s.printMode === 'ams' ? s.symbolsColor || s.wordsColor : s.wordsColor;
+}
+
+/** Whether a Symbols colour can be picked here: the symbols can print in a filament of their own. */
+export function symbolsColourShown(s: OrnamentSettings): boolean {
+  return s.kind === 'flat' ? s.flatPrint === 'ams' : s.kind === 'ring' ? s.flatPrint === 'ams' : s.kind === 'bauble' && s.printMode === 'ams';
 }
 
 /** The name ring's colours: with a manual swap, the name takes the frame's. */

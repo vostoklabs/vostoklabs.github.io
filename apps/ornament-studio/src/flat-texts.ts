@@ -7,7 +7,7 @@
 // colour, its capitals held to the least the face prints, like the words.
 import type { Diagnostic } from '@vostok/ui-kit';
 import { bboxOf, insideShapes, type Pt } from '@vostok/shapes';
-import { FLAT_TEXT, type FlatText, type OrnamentSettings } from './state';
+import { FLAT_TEXT, spacingOf, type FlatText, type OrnamentSettings } from './state';
 import { layLines, type Face } from './words';
 import { minCapOf } from './prepare';
 import type { DesignBoxMm, FlatDesign, FlatTextIn } from './geometry/flatTypes';
@@ -31,7 +31,7 @@ export function flatTextsOf(s: OrnamentSettings, face: Face, supports: (text: st
       diagnostics.push({ level: 'error', code: 'glyphs', message: `This font cannot write some letters of Text ${index + 1}`, fix: 'Choose a font without a mark, or change the text.' });
       return;
     }
-    const line = layLines(face, [text], t.size, s.letterSpacing)[0]!;
+    const line = layLines(face, [text], t.size, spacingOf(s, s.font))[0]!;
     texts.push({ index, line, cap: t.size, minCap, rotate: t.rotate, x: t.x, y: t.y });
   });
   return { texts, diagnostics };

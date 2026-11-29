@@ -7,9 +7,9 @@
 import type { Diagnostic } from '@vostok/ui-kit';
 import { csOf, ringsOf, withScope, type Keep } from '@vostok/manifold';
 import { bboxOf, circleRing, mapShapes, signedArea, type Pt, type Ring, type Shapes } from '@vostok/shapes';
-import { fromCS, intersectShapes, toCS } from '@vostok/laser/csg2d';
-import { buildPiece, holderFor, type Raised } from '../geometry/flat';
-import type { FlatResult } from '../geometry/flatTypes';
+import { fromCS, intersectShapes, offsetShapes, subtractShapes, toCS } from '@vostok/laser/csg2d';
+import { BOX_CLEAR, buildPiece, holderDesign, holderFor, placeSymbols, WORD_CLEAR, type Raised } from '../geometry/flat';
+import type { FlatDesign, FlatResult } from '../geometry/flatTypes';
 import type { Grown, PortedRequest } from './types';
 
 /** Half the thinnest stroke a 0.4 mm nozzle lays reliably: a raised part is shrunk by this and
@@ -107,12 +107,14 @@ function bar(a: Pt, b: Pt, w: number): Ring {
  *  lines goes, and nothing grows past the edge it had. */
 const opened = (keep: Keep, cs: any): any => keep(keep(keep(keep(keep(cs.offset(-HALF_LINE, 'Round', 2, ROUND)).simplify(1e-3)).offset(HALF_LINE, 'Round', 2, ROUND)).simplify(1e-3)).intersect(cs));
 
-/** The base outline and the raised parts, booleans done, in the layout's frame. */
-export function portedShapes(wasm: any, req: Pick<PortedRequest, 'layout'>): { base: Shapes; raised: (Omit<Raised, 'shapes'> & { shapes: Shapes; lost: number })[]; bridges: number } {
+/** The base outline and the raised parts, booleans done, in the layout's frame. `solid` is all
+ *  the raised material before anything was cut out of it (the frame with its names filled in):
+ *  what a symbol gives way to. */
+export function portedShapes(wasm: any, req: Pick<PortedRequest, 'layout'>): { base: Shapes; raised: (Omit<Raised, 'shapes'> & { shapes: Shapes; lost: number })[]; bridges: number; solid: Shapes } {
   const L = req.layout;
   return withScope((keep) => {
     let base = unionOf(wasm, keep, L.base);
-    if (!base) return { base: [], raised: [], bridges: 0 };
+    if (!base) return { base: [], raised: [], bridges: 0, solid: [] };
     if (L.fillBase) base = filled(wasm, keep, base);
     let bridges = 0;
     if (L.bridge > 0) {
@@ -122,9 +124,11 @@ export function portedShapes(wasm: any, req: Pick<PortedRequest, 'layout'>): { b
     }
     if (L.holes.length) base = keep(base.subtract(toCS(wasm, L.holes, keep)));
     let taken: any = null;
+    let solid: any = null;
     const raised = L.raised.map((r) => {
       let m = unionOf(wasm, keep, r.material);
       if (!m) return { role: r.role, name: r.name, colour: r.colour, shapes: [] as Shapes, lost: 0 };
+      solid = solid ? keep(solid.add(m)) : m;
       const cut = unionOf(wasm, keep, r.cut);
       if (cut) m = keep(m.subtract(cut));
       m = keep(m.intersect(base));
@@ -135,16 +139,17 @@ export function portedShapes(wasm: any, req: Pick<PortedRequest, 'layout'>): { b
       // `lost`: what the opening took, mm² (corners rounded, slivers gone), for the tests.
       return { role: r.role, name: r.name, colour: r.colour, shapes: fromCS(m, keep) as Shapes, lost: before - m.area() };
     });
-    return { base: fromCS(base, keep) as Shapes, raised, bridges };
+    return { base: fromCS(base, keep) as Shapes, raised, bridges, solid: solid ? (fromCS(keep(solid.intersect(base)), keep) as Shapes) : [] };
   });
 }
 
 /** A design as it prints: the base `thickness` thick, the raised parts on it, the loop, the
- *  voids, one part per colour; centred on the base's box as every flat piece is. */
+ *  voids, one part per colour; centred on the base's box as every flat piece is. With it, the
+ *  design as the 2D view draws it: the holder to drag, and the Family ring's symbols. */
 export function buildPorted(wasm: any, req: PortedRequest): FlatResult {
   const t0 = performance.now();
   const diagnostics: Diagnostic[] = [];
-  const { base, raised } = portedShapes(wasm, req);
+  const { base, raised, solid } = portedShapes(wasm, req);
   if (base.length !== 1) {
     diagnostics.push({ level: 'error', code: 'ported-loose', message: 'Some of it would come loose: shorten or change the names' });
   }
@@ -153,12 +158,35 @@ export function buildPorted(wasm: any, req: PortedRequest): FlatResult {
   const cy = Number.isFinite(b.minY) ? (b.minY + b.maxY) / 2 : 0;
   const centred = (s: Shapes): Shapes => mapShapes(s, ([x, y]) => [x - cx, y - cy]);
   const outline = centred(base);
+  // The design's own hole (the names tree's topper, the snowflake tag's top), moved with the
+  // base: the Hole rests there, as Laser Studio hangs the design, and not wherever a hole walking
+  // in from the top edge would first fit (high in the star's top point).
+  const own: Pt | null = req.layout.hole ? [req.layout.hole.at[0] - cx, req.layout.hole.at[1] - cy] : null;
   // The holder first, and the raised parts held to the outline it leaves: welding a loop or
   // punching a hole redraws the outline's edges by a few microns, and the raised parts stand on
   // exactly what prints.
-  const holder = req.hanger === 'spinner' || !outline.length ? null : holderFor(wasm, outline, req.hanger, req.holder);
+  const holder = req.hanger === 'spinner' || !outline.length ? null : holderFor(wasm, outline, req.hanger, req.holder, own);
   const onBase = (s: Shapes): Shapes => (holder && s.length ? intersectShapes(wasm, s, holder.footprint) : s);
-  const roles = raised.map((r) => ({ role: r.role, name: r.name, colour: r.colour, shapes: onBase(centred(r.shapes)) }));
+  const roles: Raised[] = raised.map((r) => ({ role: r.role, name: r.name, colour: r.colour, shapes: onBase(centred(r.shapes)) }));
+  // The Family ring's symbols, placed as the flat ornament's are: on the base and inside its edge,
+  // giving way to the frame and the name (their solid, so none lands in a rim name's letters) and
+  // to the holder, raised in the name's colour.
+  const keepOff = holder?.keepOff ?? [];
+  const inset = req.symbols ? offsetShapes(wasm, outline, -BOX_CLEAR) : [];
+  const symbols = req.symbols?.length ? placeSymbols(wasm, req.symbols, inset, centred(solid), keepOff, diagnostics, 'the names') : [];
+  const symbolShapes = onBase(symbols.flatMap((s) => s.shapes));
+  if (symbolShapes.length) roles.push({ role: 'symbols', name: 'Symbols', colour: req.symbolColour ?? roles[roles.length - 1]?.colour ?? req.base.colour, shapes: symbolShapes });
   const piece = buildPiece(wasm, req, outline, roles, req.base, diagnostics, holder);
-  return { ...piece, diagnostics, notes: [], cap: req.layout.cap, resolution: req.resolution ?? 'full', ms: performance.now() - t0 };
+  const design: FlatDesign = {
+    footprint: holder?.footprint ?? outline,
+    details: [],
+    words: null,
+    symbols: symbols.map((s) => ({ id: s.id, shapes: s.local, box: s.box })),
+    eye: holder ? { at: holder.eye, r: holder.eyeR } : null,
+    ...(holder && req.hanger !== 'spinner' ? { holder: holderDesign(outline, req.hanger, holder) } : {}),
+    raised: roles.filter((r) => r.role !== 'symbols').map((r) => ({ shapes: r.shapes, colour: r.colour })),
+    // Where a new symbol fits: inside the edge, clear of the frame, the name and the holder.
+    ...(req.symbols ? { room: subtractShapes(wasm, inset, [...offsetShapes(wasm, centred(solid), WORD_CLEAR), ...keepOff]) } : {}),
+  };
+  return { ...piece, diagnostics, notes: [], cap: req.layout.cap, design, resolution: req.resolution ?? 'full', ms: performance.now() - t0 };
 }
