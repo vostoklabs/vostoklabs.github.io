@@ -2049,7 +2049,7 @@ function raySegT(
 
 /** Point where a ray from the footprint centroid at `angleDeg` (0 = +X, CCW) exits the
  *  OUTERMOST boundary, plus the outward ray direction. Robust to holes/concavities. */
-function edgePointAt(footprint: Section, angleDeg: number): { p: [number, number]; dir: [number, number] } {
+export function edgePointAt(footprint: Section, angleDeg: number): { p: [number, number]; dir: [number, number] } {
   const rad = (angleDeg * Math.PI) / 180;
   const dir: [number, number] = [Math.cos(rad), Math.sin(rad)];
   let rings: [number, number][][] = [];

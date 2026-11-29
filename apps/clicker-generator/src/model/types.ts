@@ -30,6 +30,51 @@ export function buttonCount(p: Pick<ModelCutParams, 'buttons'>): number {
   return Math.max(1, Math.min(MAX_BUTTONS, Math.round(p.buttons ?? 1)));
 }
 
+/** The keyring loop, as Model mode builds it: the app's Keychain switch and Hole size (a loop
+ *  only; a tunnel needs a solid slab a model may not have). Where it goes is the cut's `loop`. */
+export interface ModelKeychain {
+  enabled: boolean;
+  holeDiameterMm: number;
+}
+
+/**
+ * Where the keyring loop sits, in the oriented model's frame (X/Y centred, bottom on Z 0), mm and
+ * degrees. (x, y, z) is the middle of its ring. It faces out along `spinDeg` round the vertical
+ * (0 = +X, counter-clockwise), raised `tiltDeg` from lying flat (0) to standing up (90), and its
+ * arm runs back the other way, into the model.
+ */
+export interface ModelLoopPose {
+  x: number;
+  y: number;
+  z: number;
+  spinDeg: number;
+  tiltDeg: number;
+}
+
+/** The loop's thickness, mm: the flat clicker's thickest. */
+export const LOOP_TAB_MM = 3;
+/** Tilt's range, degrees: lying flat to standing up. Both print without support. */
+export const LOOP_TILT_DEG: readonly [number, number] = [0, 90];
+/** How far the loop's arm reaches into the piece past where it meets it, mm, so it welds solid. */
+export const LOOP_WELD_MM = 2.5;
+/** How far back the loop's arm looks for the model, mm. */
+export const LOOP_REACH_MM = 60;
+
+/** The piece a build welded the loop to, as it was before: its index in the build's parts and
+ *  its mesh. The viewer shows it under the loop's preview while the loop is being moved. */
+export interface LoopBase {
+  index: number;
+  numProp: number;
+  vertProperties: Float32Array;
+  triVerts: Uint32Array;
+}
+
+/** The loop's ring for a hole size: its outer radius R and the hole's radius r, mm. */
+export function loopRadii(holeDiameterMm: number): { R: number; r: number } {
+  const r = Math.max(1.5, holeDiameterMm / 2);
+  return { R: Math.max(3.2, r + 1.8), r };
+}
+
 /** Everything the worker needs to cut the cached model. Millimetres and degrees. */
 export interface ModelCutParams {
   cutter: CutterKind;
@@ -81,6 +126,12 @@ export interface ModelCutParams {
   /** Switch press travel, mm. */
   travel: number;
   colors: { top: RGB; body: RGB; model: RGB };
+  /** A keyring loop. Absent = none. It is the app's Keychain, sent with each build rather than
+   *  kept in the cut. */
+  keychain?: ModelKeychain;
+  /** Where the loop goes, once it has been moved by hand. Absent or null = let the build choose:
+   *  flat on the bed, just outside the clicker seen from above. */
+  loop?: ModelLoopPose | null;
 }
 
 /** What the import made of the file. Shown on the file line and in the status. */
@@ -123,6 +174,11 @@ export interface ModelMeta {
   /** Bottom of the parts in the assembly frame, so the viewer's overlays can follow the model
    *  the viewer re-seats on its plate. */
   assemblyMinZ: number;
+  /** Where the keyring loop was built (or tried), the build's choice until it is moved by hand.
+   *  Null with the keychain off. Absent from a build before loops were placed. */
+  loopAt?: ModelLoopPose | null;
+  /** Whether that build welded the loop on; false when it said why it could not. */
+  loopWelded?: boolean;
 }
 
 export const DEFAULT_MODEL_CUT: ModelCutParams = {
@@ -138,6 +194,7 @@ export const DEFAULT_MODEL_CUT: ModelCutParams = {
   switchNudge: { x: 0, y: 0, rotation: 0 },
   buttons: 1,
   more: [],
+  loop: null,
   tolerance: 0.4,
   stemFitMm: 0,
   socketFitPct: 0,

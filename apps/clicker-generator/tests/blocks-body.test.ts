@@ -505,6 +505,95 @@ check('even a textured 3x3 builds quickly', slowest < 3000, `slowest ${slowest.t
     drift = Math.max(drift, Math.abs(lowBody.vertProperties[i] - stdBody.vertProperties[i]));
   }
   check('Low profile sits in the Standard body', drift < 1e-4, `${drift} mm apart at most`);
+
+  // -------------------------------------------------------------------------------------------
+  // The keycap's width, length and height, and the body round it, each set on its own. None of
+  // them may move how a cap meets its switch: the stem, its socket and the skirt's inside stay.
+  // -------------------------------------------------------------------------------------------
+  const sizeOf = (part: ClickerPart) => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < part.vertProperties.length; i += part.numProp) {
+      x0 = Math.min(x0, part.vertProperties[i]); x1 = Math.max(x1, part.vertProperties[i]);
+      y0 = Math.min(y0, part.vertProperties[i + 1]); y1 = Math.max(y1, part.vertProperties[i + 1]);
+    }
+    return [x1 - x0, y1 - y0];
+  };
+  const cap0 = (out: { parts: ClickerPart[] }) => out.parts.find((p) => p.name === 'cap-0')!;
+  const asDrawn = build(R(2), {});
+  const [dw, dl] = sizeOf(cap0(asDrawn));
+  const dz = zOf(asDrawn.parts, isCap);
+
+  const wide = build(R(2), { blockCapGrowXMm: 2, blockCapGrowYMm: 1 });
+  const [ww, wl] = sizeOf(cap0(wide));
+  check('Keycap width +2 and length +1: the caps are that much wider and longer',
+    Math.abs(ww - dw - 2) < 0.02 && Math.abs(wl - dl - 1) < 0.02, `${dw.toFixed(2)} x ${dl.toFixed(2)} -> ${ww.toFixed(2)} x ${wl.toFixed(2)} mm`);
+  // Near the bottom of the skirt: the skirt's inside (the widest ring under the outside) and the
+  // stem's rings, as drawn.
+  const inner = (part: ClickerPart, z: number) => ringsAt(part, z).slice(0, -1).filter((w) => w > 10);
+  const stemRings = (part: ClickerPart, z: number) => ringsAt(part, z).filter((w) => w < 10);
+  const zs = [dz.lo + 0.3, dz.lo + 3, dz.lo + 6];
+  check('…their insides and their stems are exactly as drawn at every height',
+    zs.every((z) => {
+      const a = [...inner(cap0(asDrawn), z), ...stemRings(cap0(asDrawn), z)];
+      const b = [...inner(cap0(wide), z), ...stemRings(cap0(wide), z)];
+      return a.length >= 2 && a.length === b.length && a.every((w, i) => Math.abs(w - b[i]) < 0.01);
+    }), zs.map((z) => `${inner(cap0(asDrawn), z).map((w) => w.toFixed(2))} -> ${inner(cap0(wide), z).map((w) => w.toFixed(2))}`).join('; '));
+  check('…they sit on the same seat, stand as tall, are closed, and are free in their wells',
+    Math.abs(zOf(wide.parts, isCap).lo - dz.lo) < 1e-3 && Math.abs(zOf(wide.parts, isCap).hi - dz.hi) < 1e-3
+      && wide.parts.filter((p) => isCap(p.name)).every(closed) && closed(bodyOf(wide.parts)[0]) && capsInBody(wide.parts) < 1e-3,
+    `${capsInBody(wide.parts).toFixed(4)} mm³ of cap inside the body`);
+  const [bw0, bl0] = sizeOf(bodyOf(asDrawn.parts)[0]);
+  const [bw1, bl1] = sizeOf(bodyOf(wide.parts)[0]);
+  check('…and the body grows round them: 2 mm a key across, 1 mm front to back',
+    Math.abs(bw1 - bw0 - 4) < 0.02 && Math.abs(bl1 - bl0 - 1) < 0.02, `${bw0.toFixed(2)} x ${bl0.toFixed(2)} -> ${bw1.toFixed(2)} x ${bl1.toFixed(2)} mm`);
+  const narrow = build(R(1), { blockCapGrowXMm: -9 });
+  check('narrower stops at 0.8 mm off, where the wall is two lines', Math.abs(sizeOf(cap0(narrow))[0] - (dw - 0.8)) < 0.02,
+    `${sizeOf(cap0(narrow))[0].toFixed(2)} mm`);
+
+  for (const profile of BLOCK_KEYCAP_IDS) {
+    const drawn = build(R(1), { blockKeycap: profile });
+    const tall = build(R(1), { blockKeycap: profile, blockCapTallerMm: 3 });
+    const [a, b] = [zOf(drawn.parts, isCap), zOf(tall.parts, isCap)];
+    const socketTop = a.lo + BLOCK_KEYCAPS[profile].socketMm;
+    // The cross hole, just under the drawn socket's top, and solid stem 1 mm over it.
+    const hole = (out: { parts: ClickerPart[] }, z: number) => stemRings(cap0(out), z).length;
+    check(`${profile} 3 mm taller: its top rises 3 mm and its bottom stays`,
+      Math.abs(b.hi - a.hi - 3) < 1e-3 && Math.abs(b.lo - a.lo) < 1e-3, `${(a.hi - a.lo).toFixed(2)} -> ${(b.hi - b.lo).toFixed(2)} mm tall`);
+    check(`…its socket is as deep as drawn, solid above`,
+      hole(tall, socketTop - 0.3) === hole(drawn, socketTop - 0.3) && hole(tall, socketTop - 0.3) >= 2 && hole(tall, socketTop + 1) === 1,
+      `rings under the top ${hole(drawn, socketTop - 0.3)} -> ${hole(tall, socketTop - 0.3)}, over it ${hole(tall, socketTop + 1)}`);
+    check(`…closed, and free in its well`, closed(cap0(tall)) && capsInBody(tall.parts) < 1e-3, `${capsInBody(tall.parts).toFixed(4)} mm³`);
+  }
+
+  const snug = build(R(3), { blockGapMm: 0.4, blockWallMm: 2.5, blockInnerWallMm: 1.4 });
+  const [sw0] = sizeOf(bodyOf(build(R(3), {}).parts)[0]);
+  const [sw1, sl1] = sizeOf(bodyOf(snug.parts)[0]);
+  const want = 3 * (dw + 0.8) + 2 * 1.4 + 2 * 2.5;
+  check('Gap 0.4, outer wall 2.5, wall between keys 1.4: the body is that size, and the caps still free',
+    Math.abs(sw1 - want) < 0.05 && Math.abs(sl1 - (dl + 0.8 + 5)) < 0.05 && capsInBody(snug.parts) < 1e-3 && closed(bodyOf(snug.parts)[0]),
+    `${sw0.toFixed(2)} -> ${sw1.toFixed(2)} x ${sl1.toFixed(2)} mm (asked ${want.toFixed(2)})`);
+  const openSnug = solidOfPart(bodyOf(build(R(3), { blockStyle: 'open', blockGapMm: 0.3 }).parts)[0]);
+  const wells = openSnug.slice(4).toPolygons().length;
+  openSnug.delete();
+  check('Borders off with the smallest gap: still one well round every key', wells === 2, `${wells} rings at Z 4 (outside + one well)`);
+
+  const low = build(R(2), { blockRimRaiseMm: -3 });
+  const lowest = build(R(2), { blockRimRaiseMm: -40 });
+  const rimOf = (out: { parts: ClickerPart[] }) => zOf(out.parts, (n) => n.startsWith('block-')).hi;
+  check('Body rim height 3 mm lower: the rim comes down 3 mm; asked lower, it stops at the caps\' skirts',
+    Math.abs(rimOf(low) - (BODY_DIMS.rimZ - 3)) < 1e-3 && Math.abs(rimOf(lowest) - dz.lo) < 1e-3 && closed(bodyOf(lowest.parts)[0]),
+    `rim ${rimOf(low).toFixed(3)}, lowest ${rimOf(lowest).toFixed(3)}, skirt at ${dz.lo.toFixed(3)} mm`);
+
+  // A whole number on one key: as big as the letters where it fits, smaller where it does not,
+  // and never shrinking the letters beside it.
+  const glyph = (w: number, h: number): [number, number][] => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
+  const key = (k: number, w: number, own = false): BuildRegion => ({ ...region(k), rings: [glyph(w, 1)], ...(own ? { ownFit: true } : {}) });
+  const inkW = (out: { parts: ClickerPart[] }, k: number) => sizeOf(out.parts.find((p) => p.name === `top-color-${k}-0`)!)[0];
+  const letters = build([key(0, 0.7), key(1, 0.7)], {});
+  const withNumber = build([key(0, 0.7), key(1, 1.6, true)], {});
+  check('a key with "25" on it leaves the letter beside it its size, and fits the cap top itself',
+    Math.abs(inkW(withNumber, 0) - inkW(letters, 0)) < 0.01 && inkW(withNumber, 1) < 15.2 - 4.2 + 0.01 && inkW(withNumber, 1) > inkW(letters, 0),
+    `letter ${inkW(letters, 0).toFixed(2)} -> ${inkW(withNumber, 0).toFixed(2)} mm, number ${inkW(withNumber, 1).toFixed(2)} mm`);
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nthe generated block body holds');

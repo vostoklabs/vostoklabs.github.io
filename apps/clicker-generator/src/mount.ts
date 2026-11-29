@@ -67,7 +67,7 @@ import {
   importFontFile,
 } from './image/letter';
 import {
-  arrangeBlocks, blockBuildParams, changeLayout, clampBlockCap, gridFor, isSymbolChar, lineSymbols, loadedBlocks, loadedSymbols,
+  arrangeBlocks, blockBuildParams, changeLayout, clampBlockCap, clampBlockSizes, DEFAULT_BLOCK_SIZES, gridFor, isSymbolChar, lineSymbols, loadedBlocks, loadedSymbols,
   presetText, pruneSymbols, resizeCells, toggleKey, tracedSymbols,
 } from './geometry/blockLayout';
 import { BLOCK_KEYCAP_IDS, BLOCK_KEYCAPS } from './geometry/blockKeycaps';
@@ -110,7 +110,7 @@ import { closeAllDialogs, closeColorPopover, dialog, ICONS, stageHandle, stepper
 import { setAssetBase, assetBase } from './assets';
 import { TEMPLATE } from './template';
 import { createModelMode, type ModelMode } from './ui/modelMode';
-import { DEFAULT_MODEL_CUT } from './model/types';
+import { DEFAULT_MODEL_CUT, type LoopBase } from './model/types';
 import type { SampleId } from './model/samples';
 import { deflateSync, inflateSync } from 'fflate';
 
@@ -472,6 +472,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     blockRimRaiseMm: 0,
     blockKeycap: 'standard',
     blockCapLowerMm: 0,
+    blockCapTallerMm: 0,
+    ...DEFAULT_BLOCK_SIZES,
     legendScale: 1,
     legendBold: 0,
     keychainEnd: 'left',
@@ -564,6 +566,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   /** The model `latestParts` were cut from, by name, or null when they were not cut from one.
    *  Set with them, so the file's credit follows the parts and not the mode. */
   let latestModel: string | null = null;
+  /** The piece `latestParts` welded the keyring loop to, without it (Model mode), or null. */
+  let latestLoopBase: LoopBase | null = null;
   let assetsReady = false;
   let defaultClickerLoaded = false;
   /** What Export exports: the build on screen, once it has landed (export/shownBuild.ts). Every
@@ -575,7 +579,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     tiles: () => fitStripParts,
     designPending: () =>
       debouncedRebuild.pending() || debouncedQuietRebuild.pending() || debouncedReprocess.pending()
-      || designHolds > 0 || modelMode.isLoading(),
+      || designHolds > 0 || modelMode.isLoading() || modelMode.buildWanted(),
     tilesPending: () => debouncedFitStrip.pending(),
   });
   /** The parts on screen right now, by the tracker's own two sources. */
@@ -835,6 +839,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
 
   /** The rail category open now, as the rail reports it: the preview marks what it moves. */
   let railCategory: string | null = null;
+  /** Keychain put a cut model together to place its loop: the view to go back to on leaving. */
+  let explodedBeforeLoop = false;
   /** The outlines of the clicker the preview shows (null for a block set, a cut model or the fit
    *  test's tiles): where its marks go. */
   let shownLayout: DesignLayout | null = null;
@@ -1194,9 +1200,25 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       // its first category before the store exists).
       const side = id === 'bottom' ? 'bottom' : was === 'bottom' ? 'top' : null;
       if (side) queueMicrotask(() => setDesignSide(side));
+      // A cut model's loop is placed on the model put together: its gizmo works where the pieces
+      // really are, and an exploded top sits a gap above where a loop on it goes. Keychain shows
+      // it assembled, and leaving puts Exploded back if that is what it was — also when it is left
+      // for another source, which opens that source's first category.
+      queueMicrotask(() => {
+        const s = store.get();
+        if (id === 'keychain' && s.importMode === 'model' && s.view === 'exploded') {
+          explodedBeforeLoop = true;
+          setViewMode('assembled');
+        } else if (was === 'keychain' && id !== 'keychain' && explodedBeforeLoop) {
+          explodedBeforeLoop = false;
+          if (s.view === 'assembled') setViewMode('exploded');
+        }
+      });
       // The rail opens its first category while the app is still being put together.
       queueMicrotask(() => {
         markPreview();
+        // Model mode's loop gizmo shows while Keychain is open.
+        modelMode?.sync(store.get());
         // Opening Clicker picks the lit switch on the Design view too, as picking it in the list does.
         const s = store.get();
         if (id === 'switch' && s.designView) designView.select(`switch:${litSwitch(s)}`);
@@ -1540,7 +1562,12 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       debouncedRebuild();
     },
     onBlockCapLower: (mm) => {
-      store.set(clampBlockCap({ ...store.get(), blockCapLowerMm: mm }));
+      store.set(clampBlockCap({ ...store.get(), blockCapLowerMm: Math.max(0, mm), blockCapTallerMm: Math.max(0, -mm) }));
+      debouncedRebuild();
+    },
+    // The keycap's width and length, the gap round it and the walls: each held to its range.
+    onBlockSize: (field, mm) => {
+      store.set(clampBlockSizes({ ...store.get(), [field]: mm }));
       debouncedRebuild();
     },
     onBlockRimRaise: (mm) => {
@@ -1592,6 +1619,13 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     },
     onKeychainPositionReset: () => {
       holeFind = false;
+      // A cut model's loop goes back to where the build puts it.
+      if (store.get().importMode === 'model') {
+        const s = store.get();
+        store.set({ modelCut: { ...s.modelCut, loop: null } });
+        debouncedRebuild();
+        return;
+      }
       const kc = store.get().keychain;
       store.set({ keychain: { ...kc, angleDeg: DEFAULT_KEYCHAIN.angleDeg, offsetMm: DEFAULT_KEYCHAIN.offsetMm } });
       // A hole goes back where a new one goes: the place nearest the start that fits, which on a
@@ -1736,7 +1770,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     },
     stage: container.querySelector<HTMLElement>('#viewport')!,
     rebuildSoon: (live) => (live ? debouncedQuietRebuild() : debouncedRebuild()),
+    buildsInFlight: () => onScreen.designsInFlight,
     reframeNext: () => { pendingReframe = true; },
+    railCategory: () => railCategory,
     resetHistoryNext: () => { pendingHistoryReset = true; },
     showColorPopoverAt: (x, y, hex, options, handlers) => ui.showColorPopoverAt(x, y, hex, options, { ...handlers, design: designColours() }),
   });
@@ -2122,7 +2158,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     'modelCut',
     // Blocks: the look. What is ON the keys (layout, lines) re-traces, which starts a new
     // baseline the way typing does in Text mode, so it is not in here.
-    'blockStyle', 'blockTexture', 'blockRimRaiseMm', 'blockKeycap', 'blockCapLowerMm', 'legendScale', 'legendBold',
+    'blockStyle', 'blockTexture', 'blockRimRaiseMm', 'blockKeycap', 'blockCapLowerMm', 'blockCapTallerMm',
+    'blockCapGrowXMm', 'blockCapGrowYMm', 'blockGapMm', 'blockWallMm', 'blockInnerWallMm', 'legendScale', 'legendBold',
   ] as const;
   let history: string[] = [];
   let histIndex = -1;
@@ -2662,7 +2699,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       hasParts: latestParts.length > 0,
       status: statusBeforeFitTest,
     });
-    viewer.setParts(latestParts, false);
+    viewer.setParts(latestParts, false, latestLoopBase);
     viewer.setView(store.get().view);
     viewer.setSwitchPlacements(latestSwitchPlacements);
     viewer.showSwitch(store.get().showSwitch);
@@ -2717,6 +2754,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           break;
         }
         latestParts = msg.parts;
+        latestLoopBase = msg.loopBase ?? null;
         // Only a Model-mode build reports `modelMeta`.
         latestModel = msg.modelMeta ? modelMode.snapshot()?.name ?? 'an uploaded model' : null;
         latestSwitchPlacements = msg.switchPlacements ?? [];
@@ -2736,7 +2774,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           // Re-frame the camera only when the SUBJECT changed (a new image, icon, SVG, or a
           // different import mode). Editing what is already on screen — the text, the font,
           // the legend size — must leave the view exactly where the user put it.
-          viewer.setParts(msg.parts, !pendingReframe);
+          viewer.setParts(msg.parts, !pendingReframe, latestLoopBase);
           pendingReframe = false;
           viewer.setView(store.get().view);
           // Seat one preview switch per (clamped) placement the geometry was built around.
@@ -2875,6 +2913,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         pendingLoadNotes = [];
         break;
     }
+    // A live Model build held back while another was out can go now that this one is in.
+    modelMode.answered();
   };
   worker.onerror = (e) => {
     const status = 'Worker failed: ' + e.message;
@@ -2912,6 +2952,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         triVerts: new Uint32Array(p.triVerts),
       }));
       latestParts = parts;
+      latestLoopBase = null;
       latestModel = null;
       onScreen.shown();
       viewer.setParts(parts, false);
@@ -3555,6 +3596,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
             rings: blank ? [] : comp.rings,
             partName,
             ...(comp.layers && !blank ? { layers: comp.layers } : {}),
+            ...(r.ownFit ? { ownFit: true } : {}),
           });
         });
       });
@@ -3771,6 +3813,12 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         blockRimRaiseMm: s.blockRimRaiseMm,
         blockKeycap: s.blockKeycap,
         blockCapLowerMm: s.blockCapLowerMm,
+        blockCapTallerMm: s.blockCapTallerMm,
+        blockCapGrowXMm: s.blockCapGrowXMm,
+        blockCapGrowYMm: s.blockCapGrowYMm,
+        blockGapMm: s.blockGapMm,
+        blockWallMm: s.blockWallMm,
+        blockInnerWallMm: s.blockInnerWallMm,
         legendScale: s.legendScale,
         legendBold: s.legendBold,
         keychainEnd: s.keychainEnd,
@@ -4069,6 +4117,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         blockRimRaiseMm: 0,
         blockKeycap: 'standard',
         blockCapLowerMm: 0,
+        // …and one from before the keycap and the body could be sized has them as drawn.
+        blockCapTallerMm: 0,
+        ...DEFAULT_BLOCK_SIZES,
         // Blocks: a project from before blocks were saved opens on the defaults, not on the
         // last design's blocks.
         blockLayout: DEFAULTS.blockLayout,
@@ -4264,6 +4315,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         showParts: (parts) => {
           exitFitTest();
           latestParts = parts;
+          latestLoopBase = null;
           latestModel = null; // a batch row is built like a picture, never cut from a model
           onScreen.shown();
           viewer.setParts(parts, false);

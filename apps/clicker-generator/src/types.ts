@@ -1,6 +1,6 @@
 // Shared types: the walking-skeleton subset of the full data model.
 import type { CropBox, PaintLayer, PictureEdit } from '@vostok/trace';
-import type { ModelCutParams, ModelInfo, ModelMeta } from './model/types';
+import type { LoopBase, ModelCutParams, ModelInfo, ModelMeta } from './model/types';
 import type { BottomPlace } from './geometry/bottomPlace';
 
 export type { PaintLayer, BottomPlace };
@@ -56,8 +56,9 @@ export interface LegendLook {
 }
 
 export interface RegionSet {
-  /** One entry per palette color actually used. `legend` is set on a letter block's symbol. */
-  regions: { quantRgb: RGB; components: { rings: Ring[]; coverage: number; layers?: PaintLayer[] }[]; coverage: number; legend?: LegendLook }[];
+  /** One entry per palette color actually used. `legend` is set on a letter block's symbol, and
+   *  `ownFit` on a letter block holding several characters (BuildRegion says why). */
+  regions: { quantRgb: RGB; components: { rings: Ring[]; coverage: number; layers?: PaintLayer[] }[]; coverage: number; legend?: LegendLook; ownFit?: boolean }[];
   /** Union silhouette of all foreground pixels. */
   outline: Ring[];
   /** Aspect (width/height) of the source silhouette, for reference. */
@@ -288,6 +289,20 @@ export interface BuildParams {
   /** How far the keycap is cut shorter from below, mm: its top comes down by this and its seat on
    *  the switch stays. Absent = 0, the cap as drawn. */
   blockCapLowerMm?: number;
+  /** How much taller than drawn the keycap is made, mm: a band in its skirt and as much on its
+   *  stem, so its seat and socket stay. Ignored while it is cut shorter. Absent = 0. */
+  blockCapTallerMm?: number;
+  /** How much wider (across) and longer (front to back) than drawn the keycap is, mm; negative
+   *  is narrower. Its inside stays as drawn. Absent = 0. */
+  blockCapGrowXMm?: number;
+  blockCapGrowYMm?: number;
+  /** The gap between each keycap and the walls round it, per side, mm. Absent = the standard
+   *  body's 1.08. */
+  blockGapMm?: number;
+  /** The body's outer wall, mm. Absent = the standard body's 1.75. */
+  blockWallMm?: number;
+  /** The wall between two keys, mm. Absent = the outer wall. */
+  blockInnerWallMm?: number;
   /** Columns per row when the layout is 'grid'. */
   blockColumns?: number;
   /** Which cells hold a key, one per region in reading order. A key can have nothing printed
@@ -400,6 +415,9 @@ export interface BuildRegion {
   partName: string;
   /** Letter blocks: this legend's own size and offset (a symbol's inspector). */
   legend?: LegendLook;
+  /** Letter blocks: a key with several characters on it (a whole number). It is sized to fit its
+   *  own cap, never setting the size the single letters share. */
+  ownFit?: boolean;
   /** The rings are already in cap millimetres — words placed on the design — not normalised
    *  artwork: no scale, offset or rotation is applied to them. They are still clipped to the
    *  image area and carved in the same priority loop; give them coverage 0 and they win at
@@ -531,7 +549,7 @@ export type GeometryResponse =
   // both. `layout` is the design seen from above, for the 2D view.
   | {
     type: 'parts'; parts: ClickerPart[]; switchPlacements: SwitchPlacement[]; warnings: string[];
-    requestId?: string; modelMeta?: ModelMeta; blocking?: string[]; layout?: DesignLayout;
+    requestId?: string; modelMeta?: ModelMeta; loopBase?: LoopBase; blocking?: string[]; layout?: DesignLayout;
   }
   | { type: 'modelInfo'; info: ModelInfo }
   // `request` and `requestId` name the request that failed, so what Export waits for

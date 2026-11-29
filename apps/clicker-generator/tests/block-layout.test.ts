@@ -16,11 +16,11 @@
       && node apps/clicker-generator/.block-layout-test.mjs
 */
 import {
-  arrangeBlocks, arrangementOf, blockBuildParams, changeLayout, clampBlockCap, gridFor, keysPerRow, lineSymbols, loadedBlocks,
-  loadedSymbols, pruneSymbols,
+  arrangeBlocks, arrangementOf, blockBodySize, blockBuildParams, changeLayout, clampBlockCap, clampBlockSizes, DEFAULT_BLOCK_SIZES, gridFor,
+  keysPerRow, lineKeys, lineSymbols, loadedBlocks, loadedSymbols, pruneSymbols,
   presetText, resizeCells, RIM_RAISE_MAX_MM, toggleKey, type BlockState,
 } from '../src/geometry/blockLayout.ts';
-import { CAP_LOWER_MAX_MM, capLowerMax, rimRaiseMax } from '../src/geometry/blockKeycaps.ts';
+import { CAP_LOWER_MAX_MM, CAP_TALLER_MAX_MM, capLowerMax, rimLowerMax, rimRaiseMax } from '../src/geometry/blockKeycaps.ts';
 
 let failures = 0;
 const check = (name: string, ok: boolean, detail: string) => {
@@ -151,9 +151,10 @@ const state = (over: Partial<BlockState>): BlockState => ({
     !('blockLayout' in bad) && bad.blockGridRows === 6 && !('blockCells' in bad) && !('blockLines' in bad)
       && !('blockStyle' in bad) && !('blockRimRaiseMm' in bad) && !('legendScale' in bad) && Object.keys(bad.blockSymbols ?? {}).length === 0,
     JSON.stringify(bad));
-  check('a rim saved higher than the slider goes loads at the slider\'s top',
-    loadedBlocks({ blockRimRaiseMm: 40 }).blockRimRaiseMm === RIM_RAISE_MAX_MM && loadedBlocks({ blockRimRaiseMm: -3 }).blockRimRaiseMm === 0,
-    `${loadedBlocks({ blockRimRaiseMm: 40 }).blockRimRaiseMm}`);
+  check('a rim saved higher than the slider goes loads at the slider\'s top, and one lower than the skirts at the skirts',
+    loadedBlocks({ blockRimRaiseMm: 40 }).blockRimRaiseMm === RIM_RAISE_MAX_MM && loadedBlocks({ blockRimRaiseMm: -3 }).blockRimRaiseMm === -3
+      && loadedBlocks({ blockRimRaiseMm: -40 }).blockRimRaiseMm === -rimLowerMax('standard'),
+    `${loadedBlocks({ blockRimRaiseMm: 40 }).blockRimRaiseMm}, ${loadedBlocks({ blockRimRaiseMm: -40 }).blockRimRaiseMm}`);
   check('a project from before blocks were saved sets nothing', Object.keys(loadedBlocks({ importMode: 'image' })).length === 0, '{}');
   const rimOnly = loadedBlocks({ blockStyle: 'walls', blockRimRaiseMm: 2.4 });
   check('…and one from before the keycap could be picked sets no keycap and no cut', !('blockKeycap' in rimOnly) && !('blockCapLowerMm' in rimOnly)
@@ -178,9 +179,9 @@ const state = (over: Partial<BlockState>): BlockState => ({
   check('…a name every object answers to included', !('blockKeycap' in proto), JSON.stringify(proto));
   const lowCut = loadedBlocks({ blockKeycap: 'low', blockCapLowerMm: 3 });
   check('a cut on a cap that cannot be cut loads as none', lowCut.blockKeycap === 'low' && lowCut.blockCapLowerMm === 0, JSON.stringify(lowCut));
-  const deep = loadedBlocks({ blockCapLowerMm: 9, blockRimRaiseMm: -2 });
-  check('a cut past the limit loads at it, and a rim below the body at the body',
-    deep.blockCapLowerMm === CAP_LOWER_MAX_MM && deep.blockRimRaiseMm === 0, JSON.stringify(deep));
+  const deep = loadedBlocks({ blockCapLowerMm: 9, blockRimRaiseMm: -9 });
+  check('a cut past the limit loads at it, and a rim below the skirts at the skirts',
+    deep.blockCapLowerMm === CAP_LOWER_MAX_MM && deep.blockRimRaiseMm === -rimLowerMax('standard'), JSON.stringify(deep));
   const lowRim = loadedBlocks({ blockKeycap: 'low', blockRimRaiseMm: 5 });
   const cutRim = loadedBlocks({ blockCapLowerMm: 4.5, blockRimRaiseMm: 5 });
   check('then the rim is held below the cap it has: Low profile\'s 2.3, the shortest Standard\'s 1.6',
@@ -199,6 +200,57 @@ const state = (over: Partial<BlockState>): BlockState => ({
   const nothing = clampBlockCap({});
   check('no fields at all: Standard as drawn, the standard body', nothing.blockKeycap === 'standard' && nothing.blockCapLowerMm === 0 && nothing.blockRimRaiseMm === 0,
     JSON.stringify(nothing));
+}
+
+// --- a whole number is one key, in a row or a column -------------------------------------------
+{
+  const keys = (t: string) => lineKeys(t, false).join('|');
+  check('"25" is one key', keys('25') === '25', keys('25'));
+  check('"Ian25" is I, a, n and 25', keys('Ian25') === 'I|a|n|25', keys('Ian25'));
+  check('spaces keep digits apart: "1 2 3" is three keys', keys('1 2 3') === '1|2|3', keys('1 2 3'));
+  check('a number between letters stays whole: "A10B"', keys('A10B') === 'A|10|B', keys('A10B'));
+  check('a grid row is still one key per character, so the number pad is 1 to 9',
+    lineKeys('123', true).join('|') === '1|2|3', lineKeys('123', true).join('|'));
+  const row = arrangeBlocks('row', 3, 3, null, ['Ian25'], {});
+  check('a row of "Ian25" has four keys, the last one printing 25',
+    row.slots.length === 4 && row.slots[3].kind === 'char' && (row.slots[3] as { ch: string }).ch === '25', JSON.stringify(row.slots));
+  const pad = arrangeBlocks('grid', 3, 3, null, presetText('grid', 3, 3).lines, {});
+  check('the grid preset is still nine keys', pad.slots.filter((x) => x.kind === 'char').length === 9, `${pad.slots.length}`);
+}
+
+// --- the keycap's height both ways, and the sizes ----------------------------------------------
+{
+  const taller = clampBlockCap({ blockKeycap: 'low', blockCapTallerMm: 2.5 });
+  check('every cap can be made taller, Low profile included', taller.blockCapTallerMm === 2.5 && taller.blockCapLowerMm === 0, JSON.stringify(taller));
+  const both = clampBlockCap({ blockCapLowerMm: 2, blockCapTallerMm: 3 });
+  check('a cap is cut shorter or made taller, never both', both.blockCapLowerMm === 2 && both.blockCapTallerMm === 0, JSON.stringify(both));
+  check('taller is held to its most', clampBlockCap({ blockCapTallerMm: 40 }).blockCapTallerMm === CAP_TALLER_MAX_MM, '');
+  check('a taller cap lets the rim rise further', rimRaiseMax('low', 0, 3) > rimRaiseMax('low'), `${rimRaiseMax('low')} -> ${rimRaiseMax('low', 0, 3)}`);
+  const lows = { standard: rimLowerMax('standard'), low: rimLowerMax('low'), thocky: rimLowerMax('thocky') };
+  check('the rim comes down as far as each cap\'s skirt at rest: 3.6, 0.8, 1.3',
+    lows.standard === 3.6 && lows.low === 0.8 && lows.thocky === 1.3, JSON.stringify(lows));
+
+  const sizes = clampBlockSizes({});
+  check('no sizes at all: the cap as drawn in the standard body', JSON.stringify(sizes) === JSON.stringify(DEFAULT_BLOCK_SIZES), JSON.stringify(sizes));
+  const wild = clampBlockSizes({ blockCapGrowXMm: 30, blockCapGrowYMm: -9, blockGapMm: 0, blockWallMm: 'thick', blockInnerWallMm: 99 });
+  check('every size is held to its range, and a word is the default',
+    wild.blockCapGrowXMm === 5 && wild.blockCapGrowYMm === -0.8 && wild.blockGapMm === 0.3 && wild.blockWallMm === 1.75 && wild.blockInnerWallMm === 5,
+    JSON.stringify(wild));
+  const loaded = loadedBlocks({ blockGapMm: 0.4, blockWallMm: 2.5, blockCapTallerMm: 1 });
+  check('a saved gap, wall and taller cap read back, and nothing else is set',
+    loaded.blockGapMm === 0.4 && loaded.blockWallMm === 2.5 && loaded.blockCapTallerMm === 1 && !('blockCapGrowXMm' in loaded) && !('blockInnerWallMm' in loaded),
+    JSON.stringify(loaded));
+
+  const base = { blockLayout: 'row' as const, blockGridRows: 3, blockGridCols: 3, blockCells: null, blockLines: ['ABCD'], blockSymbols: {},
+    blockStyle: 'walls' as const, blockKeycap: 'standard' as const };
+  const [w0, l0] = blockBodySize({ ...base, ...DEFAULT_BLOCK_SIZES });
+  // Four keys at the standard pitch (well 18.136 + 2 x 1.08, wall 1.75), plus the outer walls.
+  const well = 18.136 + 2 * 1.08;
+  check('the body line reads the standard row of four', Math.abs(w0 - (3 * (well + 1.75) + well + 3.5)) < 1e-6 && Math.abs(l0 - (well + 3.5)) < 1e-6,
+    `${w0.toFixed(3)} x ${l0.toFixed(3)}`);
+  const [w1, l1] = blockBodySize({ ...base, ...DEFAULT_BLOCK_SIZES, blockGapMm: 0.4, blockCapGrowYMm: 1 });
+  check('a smaller gap makes the body smaller by twice the change a key, and a longer cap makes it longer',
+    Math.abs(w0 - w1 - 4 * 2 * 0.68) < 1e-6 && Math.abs(l1 - (l0 - 2 * 0.68 + 1)) < 1e-6, `${w1.toFixed(3)} x ${l1.toFixed(3)}`);
 }
 
 // --- symbols in the text: what the lines still hold, and what a project brings back ----------------

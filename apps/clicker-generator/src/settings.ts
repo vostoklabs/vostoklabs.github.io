@@ -24,7 +24,7 @@ import type { KeychainParams, KeychainSide, PreprocessParams, RGB } from './type
 import { DEFAULT_PREPROCESS } from './types';
 import { STEM_FIT_MAX_MM, STEM_FIT_MIN_MM, STEM_OUTER_MAX_MM, STEM_OUTER_MIN_MM } from './geometry/stemFit';
 import { DESIGN_SCALE_MAX, DESIGN_SCALE_MIN, TEXT_SCALE_MIN } from './geometry/sizeLimits';
-import { buttonCount, DEFAULT_MODEL_CUT, MAX_BUTTONS, type ExtraButton, type ModelCutParams } from './model/types';
+import { buttonCount, DEFAULT_MODEL_CUT, LOOP_TILT_DEG, MAX_BUTTONS, type ExtraButton, type ModelCutParams, type ModelLoopPose } from './model/types';
 
 /** A clicker project file: every one saved carries `version` and `settings` (see
  *  `buildProject`), so a file without them, or one another app saved, is refused on Load. */
@@ -50,7 +50,8 @@ export const SAVED_SETTINGS = [
   'letterSpacing', 'textBold', 'textScale', 'componentHeights', 'colourLevels', 'words',
   'wordsColorRgb', 'wordsLevel', 'blank', 'blockLayout', 'blockGridRows', 'blockGridCols',
   'blockCells', 'blockLines', 'blockSymbols', 'blockStyle', 'blockTexture', 'blockRimRaiseMm',
-  'blockKeycap', 'blockCapLowerMm', 'legendScale', 'legendBold', 'keychainEnd', 'keychainSlideMm',
+  'blockKeycap', 'blockCapLowerMm', 'blockCapTallerMm', 'blockCapGrowXMm', 'blockCapGrowYMm', 'blockGapMm',
+  'blockWallMm', 'blockInnerWallMm', 'legendScale', 'legendBold', 'keychainEnd', 'keychainSlideMm',
   'modelCut',
 ] as const;
 
@@ -242,6 +243,16 @@ export function coerceModelCut(raw: unknown): ModelCutParams {
   const rotation = Array.isArray(r.rotation) && r.rotation.length === 3 && r.rotation.every(isNum)
     ? (r.rotation as [number, number, number])
     : D.rotation;
+  // The loop where it was put, its tilt held to lying flat … standing up; anything else is the
+  // build's to place.
+  const l = isObj(r.loop) ? r.loop : null;
+  const loop: ModelLoopPose | null = l && [l.x, l.y, l.z, l.spinDeg, l.tiltDeg].every(isNum)
+    ? {
+      x: l.x as number, y: l.y as number, z: l.z as number,
+      spinDeg: (((l.spinDeg as number) % 360) + 360) % 360,
+      tiltDeg: clamp(l.tiltDeg as number, LOOP_TILT_DEG),
+    }
+    : null;
   return {
     ...D,
     ...r,
@@ -253,6 +264,7 @@ export function coerceModelCut(raw: unknown): ModelCutParams {
     colors: part('colors'),
     buttons: buttonCount({ buttons: isNum(r.buttons) ? r.buttons : 1 }),
     more,
+    loop,
   } as ModelCutParams;
 }
 

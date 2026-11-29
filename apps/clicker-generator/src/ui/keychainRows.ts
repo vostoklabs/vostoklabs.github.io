@@ -23,9 +23,10 @@ export const LOOP_HOLE_MM: readonly [number, number] = [3.2, 8];
 /** The tunnel's bore, mm: what the engine will make. */
 export const TUNNEL_BORE_MM: readonly [number, number] = [HOLE.BORE_MIN, HOLE.BORE_MAX];
 
-/** Whether the Style row shows: everywhere a keyring goes round the edge, not on a block set. */
+/** Whether the Style row shows: everywhere a keyring goes round the edge, not on a block set,
+ *  and not on a cut model, whose foot may have no solid slab for a tunnel: both make a loop. */
 export function keychainStyleShown(importMode: string): boolean {
-  return importMode !== 'blocks';
+  return importMode !== 'blocks' && importMode !== 'model';
 }
 
 /** The style that is built: a block set always makes a loop. */

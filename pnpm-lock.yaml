@@ -151,6 +151,9 @@ importers:
       '@vostok/ui-kit':
         specifier: workspace:*
         version: link:../../packages/ui-kit
+      '@vostok/viewer':
+        specifier: workspace:*
+        version: link:../../packages/viewer
       '@vostok/watermark':
         specifier: workspace:*
         version: link:../../packages/watermark

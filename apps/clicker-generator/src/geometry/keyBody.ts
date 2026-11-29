@@ -48,12 +48,16 @@ export type BodyTexture = BlockTexture;
  * chamfer. Only the well is square now (the shells were 0.34 mm wider than deep).
  */
 export interface KeyBodyDims {
-  /** The keycap's footprint, square. */
+  /** The keycap's footprint across (X). */
   cap: number;
+  /** The keycap's footprint front to back (Y). Absent = `cap`, a square cap. */
+  capY?: number;
   /** Gap between the cap and the wall, per side. */
   clearance: number;
-  /** Outer wall, and the wall between two keys. */
+  /** The outer wall. */
   wall: number;
+  /** The wall between two keys. Absent = `wall`. */
+  innerWall?: number;
   /** Key spacing with no wall between keys — standard keyboard pitch. */
   openPitch: number;
   /** Top of the body (the rim) above the plate plane. */
@@ -88,24 +92,59 @@ export const BODY_DIMS: KeyBodyDims = {
  *  before it raises the rim. */
 export const BODY_HEIGHT_MM = BODY_DIMS.rimZ - BODY_DIMS.bottomZ;
 
-/** Width of one key's well. */
+/** Width of one key's well (X). */
 export function wellSize(d: KeyBodyDims): number {
   return d.cap + 2 * d.clearance;
 }
 
-/** Centre-to-centre spacing of two neighbouring keys. */
+/** One key's well, across and front to back. */
+export function wellSizeXY(d: KeyBodyDims): [number, number] {
+  return [d.cap + 2 * d.clearance, (d.capY ?? d.cap) + 2 * d.clearance];
+}
+
+/** How far apart two open-style caps stand at keyboard pitch: a wider cap moves its neighbours
+ *  out by as much, so two caps never rub. */
+const OPEN_CAP_GAP = BODY_DIMS.openPitch - BODY_DIMS.cap;
+
+/** Centre-to-centre spacing of two neighbouring keys, across. */
 export function keyPitch(style: BodyStyle, d: KeyBodyDims = BODY_DIMS): number {
-  return style === 'open' ? d.openPitch : wellSize(d) + d.wall;
+  return keyPitchXY(style, d)[0];
+}
+
+/** Centre-to-centre spacing of two neighbouring keys, across and front to back. */
+export function keyPitchXY(style: BodyStyle, d: KeyBodyDims = BODY_DIMS): [number, number] {
+  const [wx, wy] = wellSizeXY(d);
+  if (style === 'open') {
+    return [Math.max(d.openPitch, d.cap + OPEN_CAP_GAP), Math.max(d.openPitch, (d.capY ?? d.cap) + OPEN_CAP_GAP)];
+  }
+  const inner = d.innerWall ?? d.wall;
+  return [wx + inner, wy + inner];
 }
 
 /** Where each cell's key sits, the arrangement centred on the origin. Rows run down (−Y). */
-export function keyCentres(cells: KeyCell[], pitch: number): [number, number][] {
+export function keyCentres(cells: KeyCell[], pitch: number | [number, number]): [number, number][] {
   if (!cells.length) return [];
+  const [px, py] = typeof pitch === 'number' ? [pitch, pitch] : pitch;
   const rows = cells.map((c) => c.row);
   const cols = cells.map((c) => c.col);
   const midRow = (Math.min(...rows) + Math.max(...rows)) / 2;
   const midCol = (Math.min(...cols) + Math.max(...cols)) / 2;
-  return cells.map((c) => [(c.col - midCol) * pitch, -(c.row - midRow) * pitch]);
+  return cells.map((c) => [(c.col - midCol) * px, -(c.row - midRow) * py]);
+}
+
+/** The body's outer size seen from above, mm, across and front to back: the keys' extent plus
+ *  each end key's well and the outer wall. What the Body category reads out (no keyring loop,
+ *  no texture). */
+export function bodySizeOf(cells: KeyCell[], style: BodyStyle, d: KeyBodyDims): [number, number] {
+  if (!cells.length) return [0, 0];
+  const [px, py] = keyPitchXY(style, d);
+  const [wx, wy] = wellSizeXY(d);
+  const cols = cells.map((c) => c.col);
+  const rows = cells.map((c) => c.row);
+  return [
+    (Math.max(...cols) - Math.min(...cols)) * px + wx + 2 * d.wall,
+    (Math.max(...rows) - Math.min(...rows)) * py + wy + 2 * d.wall,
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -126,7 +165,10 @@ export interface KeyBody {
   solid: Solid;
   /** Key centres, in the order of `cells`. */
   centres: [number, number][];
+  /** Key spacing across. */
   pitch: number;
+  /** Key spacing across and front to back. */
+  pitchXY: [number, number];
   /** The body's outline at full size (before chamfers and texture). */
   outline: Ring[];
 }
@@ -147,15 +189,20 @@ export function buildKeyBody(wasm: Wasm, cells: KeyCell[], opts: KeyBodyOptions)
   };
 
   try {
-    const pitch = keyPitch(opts.style, d);
-    const centres = keyCentres(cells, pitch);
-    const well = wellSize(d);
+    const pitchXY = keyPitchXY(opts.style, d);
+    const centres = keyCentres(cells, pitchXY);
+    const [wellX, wellY] = wellSizeXY(d);
     const wellR = Math.max(0.3, d.cornerR - d.wall);
 
     // The wells: sharp squares unioned, THEN rounded, so two overlapping wells in the open
     // style merge into one clean pocket instead of leaving a notch where their corners met.
-    const squares = centres.map(([x, y]) => track(track(CrossSection.square([well, well], true)).translate([x, y])));
-    const merged = track(CrossSection.union(squares));
+    const squares = centres.map(([x, y]) => track(track(CrossSection.square([wellX, wellY], true)).translate([x, y])));
+    let merged = track(CrossSection.union(squares));
+    // Open: one well round every key, even when a small gap leaves the squares short of meeting.
+    const reach = Math.max(pitchXY[0] - wellX, pitchXY[1] - wellY) / 2;
+    if (opts.style === 'open' && reach > 0) {
+      merged = track(track(merged.offset(reach + 0.05, 'Miter', 2)).offset(-(reach + 0.05), 'Miter', 2));
+    }
     const wells = track(track(merged.offset(-wellR, 'Miter', 2)).offset(wellR, 'Round', 2, 48));
 
     // The outline: the wells grown by the wall (which carries their rounding out to the outer
@@ -192,7 +239,7 @@ export function buildKeyBody(wasm: Wasm, cells: KeyCell[], opts: KeyBodyOptions)
     // Hand the result out of the trash.
     const i = trash.indexOf(body);
     if (i >= 0) trash.splice(i, 1);
-    return { solid: body, centres, pitch, outline };
+    return { solid: body, centres, pitch: pitchXY[0], pitchXY, outline };
   } finally {
     for (const o of trash) {
       try {

@@ -372,7 +372,7 @@ export function parseBlockChain(
 
   // Every slot produces a region, INCLUDING empties and glyphs the font can't draw: the
   // builder positions cells by index, so a hole has to keep its place in the grid.
-  const raw: { rings: Ring[]; icon: boolean; legend?: LegendLook }[] = [];
+  const raw: { rings: Ring[]; icon: boolean; legend?: LegendLook; ownFit?: boolean }[] = [];
   for (const slot of slots) {
     if (slot.kind === 'empty' || slot.kind === 'blank') {
       // A blank key still has a cap; it just has nothing printed on it. Which cells are keys
@@ -401,16 +401,28 @@ export function parseBlockChain(
         icon: true,
         ...(look ? { legend: { scale: look.scale, dx: look.dx, dy: look.dy } } : {}),
       });
+    } else if (Array.from(slot.ch).length > 1) {
+      // Several characters on one key (a whole number, "25"): set side by side at the face's
+      // own advances, and sized to fit its cap by itself.
+      const rings: Ring[] = [];
+      let pen = 0;
+      for (const ch of Array.from(slot.ch)) {
+        for (const ring of font.rings(ch, 100)) rings.push(ring.map(([x, y]) => [x + pen, y] as [number, number]));
+        pen += font.advance(ch, 100);
+      }
+      raw.push({ rings, icon: false, ownFit: true });
     } else {
       raw.push({ rings: font.rings(slot.ch, 100), icon: false });
     }
   }
   if (!slots.some((s) => s.kind !== 'empty')) throw new Error('Add a key first.');
 
-  // One scale for every letter: the tallest/widest glyph in the chain sets it.
+  // One scale for every letter: the tallest/widest glyph in the chain sets it. A key of several
+  // characters is wider than any letter, so it only sets the scale when every key is one.
+  const allOwn = raw.every((r) => r.icon || r.ownFit || !r.rings.length);
   let charMax = 0;
   for (const r of raw) {
-    if (r.icon) continue;
+    if (r.icon || (r.ownFit && !allOwn)) continue;
     const b = ringBox(r.rings);
     charMax = Math.max(charMax, b.w, b.h);
   }
@@ -422,7 +434,10 @@ export function parseBlockChain(
   const regions = raw.map((r) => {
     const k = r.icon ? ICON_FILL : 1 / charMax;
     const rings = r.rings.map((ring) => ring.map(([x, y]) => [x * k, y * k] as [number, number]));
-    return { quantRgb: BLACK, components: [{ rings, coverage: 1.0 }], coverage: 1.0, ...(r.legend ? { legend: r.legend } : {}) };
+    return {
+      quantRgb: BLACK, components: [{ rings, coverage: 1.0 }], coverage: 1.0,
+      ...(r.legend ? { legend: r.legend } : {}), ...(r.ownFit ? { ownFit: true } : {}),
+    };
   });
 
   return { regions, outline: regions.flatMap((r) => r.components[0].rings), aspect: 1 };

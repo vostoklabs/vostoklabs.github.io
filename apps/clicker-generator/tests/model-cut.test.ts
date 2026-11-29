@@ -525,5 +525,188 @@ for (const sample of MODEL_SAMPLES) {
   tray.delete();
 }
 
+// ---- 7. A keyring loop, placed in 3D ----
+// Model mode's Keychain: a ring with an arm, where the customer puts it with the gizmo, or flat on
+// the bed outside the clicker until they do. Welded to whatever it reaches, one closed piece with
+// a hole through it, the switch pocket untouched, and never in the way of a press — whichever
+// piece it lands on. Nothing it does not reach, or that would be inside the model, is built.
+{
+  const KC = { enabled: true, holeDiameterMm: 5.2 };
+  const R = 4.4;
+  const pumpkin = (() => {
+    const bytes = readFileSync(join(appDir, 'public/assets/samples', 'pumpkin.3mf'));
+    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    return prepareModel(wasm, readModel(buf, 'pumpkin.3mf'), 'pumpkin.3mf').solid;
+  })();
+  type Out = ReturnType<typeof buildModelClicker>;
+  const same = (a: ClickerPart | undefined, b: ClickerPart | undefined) =>
+    !!a && !!b && a.vertProperties.length === b.vertProperties.length && a.vertProperties.every((v, k) => v === b.vertProperties[k]);
+  /** The worst overlap of any moving piece with any other piece, anywhere in the press, mm³. */
+  const pressOverlap = (out: Out) => {
+    const solids = out.parts.map((p) => ({ part: p, solid: solidFromPart(p) }));
+    let worst = 0;
+    for (const m of solids.filter((s) => s.part.group === 'top')) {
+      for (let d = 0; d <= TRAVEL_CHECK + 1e-9; d += 0.5) {
+        const down = m.solid.translate([0, 0, -d]);
+        for (const o of solids) {
+          if (o === m || (o.part.group === 'top' && (o.part.objectKey ?? '') === (m.part.objectKey ?? ''))) continue;
+          const hit = down.intersect(o.solid);
+          worst = Math.max(worst, hit.volume());
+          hit.delete();
+        }
+        down.delete();
+      }
+    }
+    for (const s of solids) s.solid.delete();
+    return worst;
+  };
+  /** Which piece the loop went on: the one whose mesh changed, and its genus before and after. */
+  const changed = (without: Out, withLoop: Out) => withLoop.parts
+    .map((q) => ({ q, o: without.parts.find((r) => r.name === q.name && (r.objectKey ?? '') === (q.objectKey ?? '')) }))
+    .filter(({ q, o }) => !same(q, o))
+    .map(({ q, o }) => {
+      const [a, b] = [solidFromPart(o!), solidFromPart(q)];
+      const r = { name: q.name, genus: [a.genus(), b.genus()], pieces: [a.decompose().length, b.decompose().length], closed: b.status() === 'NoError', grew: b.volume() - a.volume() };
+      a.delete();
+      b.delete();
+      return r;
+    });
+  const holeClear = (out: Out, pose: { x: number; y: number; z: number; spinDeg: number; tiltDeg: number }) => {
+    const hole = wasm.Manifold.cylinder(2.8, 2.5, 2.5, 32, true).rotate([0, -pose.tiltDeg, pose.spinDeg]).translate([pose.x, pose.y, pose.z]);
+    let v = 0;
+    for (const p of out.parts) {
+      const s = solidFromPart(p);
+      const h = s.intersect(hole);
+      v += h.volume();
+      h.delete();
+      s.delete();
+    }
+    hole.delete();
+    return v;
+  };
+  const pocketAt = (out: Out) => {
+    const sw = out.switchPlacements[0] ?? out.meta.switchAt;
+    const probe = wasm.Manifold.cube([1, 1, 1], true).translate([sw.x, sw.y, sw.z - 1]);
+    const body = solidFromPart(out.parts.find((q) => q.name === 'base-body')!);
+    const h = body.intersect(probe);
+    const v = h.volume();
+    for (const o of [h, probe, body]) o.delete();
+    return v;
+  };
+
+  // Left to the build: flat on the bed, at the top seen from above, on the body, clear overhead.
+  for (const cutter of ['slice', 'stand', 'button'] as const) {
+    const params = { ...DEFAULT_MODEL_CUT, sizeMm: 45, cutter, keychain: KC } as ModelCutParams;
+    const without = buildModelClicker(wasm, kit, pumpkin, { ...params, keychain: undefined });
+    const withLoop = buildModelClicker(wasm, kit, pumpkin, params);
+    const at = withLoop.meta.loopAt;
+    const ch = changed(without, withLoop);
+    // The part of the tab out past every piece seen from above, and anything over it.
+    const b0 = solidFromPart(without.parts.find((q) => q.name === 'base-body')!);
+    const b1 = solidFromPart(withLoop.parts.find((q) => q.name === 'base-body')!);
+    const tab = b1.subtract(b0);
+    const zb = b0.boundingBox().min[2];
+    const shadow = wasm.CrossSection.union(without.parts.map((q) => {
+      const sq = solidFromPart(q);
+      const pr = sq.project();
+      sq.delete();
+      return pr;
+    }));
+    const outside = tab.project().subtract(shadow);
+    const column = wasm.Manifold.extrude(outside, 200).translate([0, 0, zb + 3.05]);
+    let over = 0;
+    for (const q of withLoop.parts) {
+      const sq = solidFromPart(q);
+      const hit = sq.intersect(column);
+      over += hit.volume();
+      hit.delete();
+      sq.delete();
+    }
+    check(`pumpkin ${cutter}, loop left to the build: flat on the bed, on the body alone, one closed piece with a hole, clear overhead, pocket and press untouched`,
+      !!at && at.tiltDeg === 0 && Math.abs(at.z - zb - 1.5) < 1e-6 && withLoop.warnings.length === without.warnings.length
+        && ch.length === 1 && ch[0].name === 'base-body' && ch[0].closed && ch[0].pieces[0] === ch[0].pieces[1] && ch[0].genus[1] === ch[0].genus[0] + 1
+        && outside.area() > Math.PI * (R * R - 2.6 * 2.6) * 0.9 && over < 1e-3
+        && Math.abs(pocketAt(withLoop) - pocketAt(without)) < 1e-6 && pressOverlap(withLoop) < 0.01,
+      `at ${JSON.stringify(at)}; ${ch.map((c) => `${c.name} genus ${c.genus.join('->')}, +${c.grew.toFixed(0)} mm³`).join('; ')}; ${outside.area().toFixed(0)} mm² clear, ${over.toFixed(3)} mm³ over it; ${withLoop.warnings.join(' | ') || 'no warnings'}`);
+    for (const o of [b0, b1, tab, shadow, outside, column]) o.delete();
+    // What the viewer shows under the loop while it is being moved: the piece it went on, exactly
+    // as that piece is with no loop at all.
+    const lb = withLoop.loopBase;
+    const on = lb ? withLoop.parts[lb.index] : undefined;
+    const bare = on && without.parts.find((q) => q.name === on.name && (q.objectKey ?? '') === (on.objectKey ?? ''));
+    check(`pumpkin ${cutter}: the piece shown under a moved loop is that piece without the loop`,
+      withLoop.meta.loopWelded === true && !!lb && !!on && !!bare && same({ ...on, ...lb }, bare)
+        && lb.triVerts.length === bare.triVerts.length && lb.triVerts.every((v, k) => v === bare.triVerts[k]),
+      `${on?.name ?? 'no base'}`);
+  }
+
+  // Placed by hand, on Split.
+  const split = { ...DEFAULT_MODEL_CUT, sizeMm: 45, cutter: 'slice', keychain: KC } as ModelCutParams;
+  const plain = buildModelClicker(wasm, kit, pumpkin, { ...split, keychain: undefined });
+  const [w, , h] = plain.meta.sizeMm;
+  const cutZ = plain.meta.cutHeightMm ?? h / 2;
+  // The button rests a press above the seam, so its top is above the model's own height.
+  const topZ = Math.max(...plain.parts.map((p) => {
+    const s = solidFromPart(p);
+    const z = s.boundingBox().max[2];
+    s.delete();
+    return z;
+  }));
+  const placed = (name: string, pose: { x: number; y: number; z: number; spinDeg: number; tiltDeg: number }) => {
+    const out = buildModelClicker(wasm, kit, pumpkin, { ...split, loop: pose });
+    return { name, pose, out, ch: changed(plain, out) };
+  };
+  {
+    const c = placed('stood up on top', { x: 0, y: 0, z: topZ + R + 1, spinDeg: 90, tiltDeg: 90 });
+    const top = c.ch[0];
+    check(`pumpkin split, loop ${c.name}: on the button, the body untouched, one closed piece with a hole, clear in the press, hole open`,
+      c.ch.length === 1 && top.name !== 'base-body' && top.closed && top.pieces[0] === top.pieces[1] && top.genus[1] === top.genus[0] + 1
+        && same(c.out.parts.find((q) => q.name === 'base-body'), plain.parts.find((q) => q.name === 'base-body'))
+        && pressOverlap(c.out) < 0.01 && holeClear(c.out, c.pose) < 0.5 && c.out.warnings.length === plain.warnings.length,
+      `${c.ch.map((x) => `${x.name} genus ${x.genus.join('->')}, +${x.grew.toFixed(0)} mm³`).join('; ')}; ${c.out.warnings.join(' | ') || 'no warnings'}`);
+  }
+  {
+    const c = placed('flat on the bed, facing -X', { x: -(w / 2 + 6), y: 0, z: 1.5, spinDeg: 180, tiltDeg: 0 });
+    const body = c.ch[0];
+    check(`pumpkin split, loop ${c.name}: on the body, closed, one piece, a hole, clear in the press`,
+      c.ch.length === 1 && body.name === 'base-body' && body.closed && body.pieces[0] === body.pieces[1] && body.genus[1] === body.genus[0] + 1
+        && pressOverlap(c.out) < 0.01 && holeClear(c.out, c.pose) < 0.5 && c.out.warnings.length === plain.warnings.length,
+      `${c.ch.map((x) => `${x.name} genus ${x.genus.join('->')}`).join('; ')}; ${c.out.warnings.join(' | ') || 'no warnings'}`);
+  }
+  for (const dz of [-2, 0, 2]) {
+    // At the seam, where the button comes down: on one piece with the press touching nothing, or
+    // not built and it says the loop is in the button's way.
+    const c = placed(`at the seam ${dz >= 0 ? '+' : ''}${dz} mm`, { x: -(w / 2 + 5), y: 0, z: cutZ + dz, spinDeg: 180, tiltDeg: 0 });
+    const ok = c.ch.length === 1 ? c.ch[0].closed && c.ch[0].pieces[0] === c.ch[0].pieces[1] && pressOverlap(c.out) < 0.01
+      : c.ch.length === 0 && c.out.warnings.some((x) => /in the way of the button/.test(x));
+    check(`pumpkin split, loop ${c.name}: on one piece clear of the press, or refused as in the button's way`, ok,
+      `${c.ch.map((x) => `${x.name} genus ${x.genus.join('->')}`).join('; ') || 'not built'}; ${c.out.warnings.join(' | ') || 'no warnings'}`);
+  }
+  {
+    // Flat on the side of the body, well under the seam: built, and it says it needs supports.
+    const c = placed('flat on the side', { x: -(w / 2 + 6), y: 0, z: cutZ / 2, spinDeg: 180, tiltDeg: 0 });
+    check(`pumpkin split, loop ${c.name}: on the body, and it says it needs supports`,
+      c.ch.length === 1 && c.ch[0].name === 'base-body' && c.ch[0].genus[1] === c.ch[0].genus[0] + 1 && c.out.warnings.some((x) => /supports/.test(x)),
+      `${c.ch.map((x) => `${x.name} genus ${x.genus.join('->')}`).join('; ')}; ${c.out.warnings.join(' | ') || 'no warnings'}`);
+  }
+  {
+    const c = placed('far off in the air', { x: w + 80, y: 0, z: 1.5, spinDeg: 0, tiltDeg: 0 });
+    check(`pumpkin split, loop ${c.name}: nothing built, and it says so`,
+      c.ch.length === 0 && c.out.warnings.some((x) => /does not reach/.test(x)) && c.out.loopBase === null && c.out.meta.loopWelded === false,
+      c.out.warnings.join(' | ') || 'no warnings');
+  }
+  {
+    const c = placed('inside the model', { x: 0, y: 8, z: cutZ / 2, spinDeg: 0, tiltDeg: 0 });
+    check(`pumpkin split, loop ${c.name}: nothing built, and it says so`,
+      c.ch.length === 0 && c.out.warnings.some((x) => /inside the model/.test(x)) && c.out.loopBase === null && c.out.meta.loopWelded === false,
+      c.out.warnings.join(' | ') || 'no warnings');
+  }
+
+  const off = buildModelClicker(wasm, kit, pumpkin, { ...split, keychain: { ...KC, enabled: false }, loop: { x: 0, y: 0, z: h + 5, spinDeg: 0, tiltDeg: 90 } });
+  check('Keychain off builds exactly what no keychain does, wherever the loop was put',
+    off.parts.length === plain.parts.length && off.parts.every((q, i) => same(q, plain.parts[i])) && off.meta.loopAt === null && off.loopBase === null, `${off.parts.length} parts`);
+  pumpkin.delete();
+}
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

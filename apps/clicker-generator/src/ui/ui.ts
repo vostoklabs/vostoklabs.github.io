@@ -74,8 +74,14 @@ import { SETTING_LIMITS } from '../settings';
 import { designSizeRows, isOutlineBase } from './designSizeRows';
 import type { ModelCutParams, ModelInfo, ModelMeta } from '../model/types';
 import { modelFormatOf } from '@vostok/export/read';
-import { arrangeBlocks, GRID_MAX, isLineLayout, keysPerRow, RIM_RAISE_MAX_MM, type BlockArrangement, type BlockLayout, type BlockSymbol } from '../geometry/blockLayout';
-import { BLOCK_KEYCAPS, capLowerMax, CAP_LOWER_MAX_MM, rimRaiseMax } from '../geometry/blockKeycaps';
+import {
+  arrangeBlocks, blockBodySize, GRID_MAX, isLineLayout, keysPerRow, RIM_RAISE_MAX_MM, type BlockArrangement, type BlockLayout,
+  type BlockSizeState, type BlockSymbol,
+} from '../geometry/blockLayout';
+import {
+  BLOCK_GAP_RANGE_MM, BLOCK_KEYCAPS, BLOCK_WALL_RANGE_MM, capLowerMax, CAP_LOWER_MAX_MM, CAP_SIZE_RANGE_MM, CAP_TALLER_MAX_MM,
+  rimLowerMax, rimRaiseMax,
+} from '../geometry/blockKeycaps';
 import { BODY_HEIGHT_MM } from '../geometry/keyBody';
 import { assetUrl } from '../assets';
 import { lookOf, lookRings } from '../image/symbolRings';
@@ -90,7 +96,7 @@ import { nearestFilament } from './filamentName';
 import { statusTone } from './statusTone';
 
 /** The left panel's categories, in rail order. Which ones a mode shows: `RAIL_FOR_MODE`. */
-type RailId = 'layout' | 'shape' | 'cut' | 'model' | 'font' | 'lettering' | 'keycap' | 'body' | 'colors' | 'relief' | 'switch' | 'keychain' | 'bottom' | 'fit' | 'seller';
+type RailId = 'layout' | 'shape' | 'cut' | 'model' | 'font' | 'lettering' | 'keycap' | 'body' | 'texture' | 'colors' | 'relief' | 'switch' | 'keychain' | 'bottom' | 'fit' | 'seller';
 
 /** The licence and the seller tools: a category of their own, set apart at the end of the rail
  *  in every mode. Only the MakerWorld build has anything to put in it. */
@@ -102,12 +108,12 @@ const SELLER: RailId[] = MAKERLAB ? ['seller'] : [];
 const RAIL_FOR_MODE: Record<UiState['importMode'], { show: RailId[]; first: RailId }> = {
   // A picture's words are its Lettering category, called Text there, with the font in it too
   // (see `update()`): Add text is always there, and the font and the rest come with the words.
-  image: { show: ['shape', 'lettering', 'body', 'colors', 'relief', 'switch', 'keychain', 'bottom', 'fit', ...SELLER], first: 'shape' },
-  svg: { show: ['shape', 'lettering', 'body', 'colors', 'relief', 'switch', 'keychain', 'bottom', 'fit', ...SELLER], first: 'shape' },
-  icon: { show: ['shape', 'lettering', 'body', 'colors', 'relief', 'switch', 'keychain', 'bottom', 'fit', ...SELLER], first: 'shape' },
-  text: { show: ['shape', 'font', 'lettering', 'body', 'colors', 'relief', 'switch', 'keychain', 'bottom', 'fit', ...SELLER], first: 'shape' },
-  blocks: { show: ['layout', 'font', 'lettering', 'keycap', 'body', 'colors', 'keychain', 'fit', ...SELLER], first: 'layout' },
-  model: { show: ['cut', 'model', 'colors', 'fit', ...SELLER], first: 'cut' },
+  image: { show: ['shape', 'lettering', 'body', 'texture', 'colors', 'relief', 'switch', 'keychain', 'bottom', 'fit', ...SELLER], first: 'shape' },
+  svg: { show: ['shape', 'lettering', 'body', 'texture', 'colors', 'relief', 'switch', 'keychain', 'bottom', 'fit', ...SELLER], first: 'shape' },
+  icon: { show: ['shape', 'lettering', 'body', 'texture', 'colors', 'relief', 'switch', 'keychain', 'bottom', 'fit', ...SELLER], first: 'shape' },
+  text: { show: ['shape', 'font', 'lettering', 'body', 'texture', 'colors', 'relief', 'switch', 'keychain', 'bottom', 'fit', ...SELLER], first: 'shape' },
+  blocks: { show: ['layout', 'font', 'lettering', 'keycap', 'body', 'texture', 'colors', 'keychain', 'fit', ...SELLER], first: 'layout' },
+  model: { show: ['cut', 'model', 'colors', 'keychain', 'fit', ...SELLER], first: 'cut' },
 };
 
 /**
@@ -357,6 +363,14 @@ export interface UiState {
   blockKeycap: BlockKeycap;
   /** How far that keycap is cut shorter, mm (Keycap height reads the height that leaves). */
   blockCapLowerMm: number;
+  /** How much taller than drawn it is made, mm; 0 while it is cut shorter. */
+  blockCapTallerMm: number;
+  /** How much wider and longer than drawn it is, mm, and the gap and walls of the body round it. */
+  blockCapGrowXMm: number;
+  blockCapGrowYMm: number;
+  blockGapMm: number;
+  blockWallMm: number;
+  blockInnerWallMm: number;
   /** Legend size multiplier on the keycap (1 = default fit). */
   legendScale: number;
   /** Legend outline offset in mm — "boldness". */
@@ -575,8 +589,10 @@ export interface UiCallbacks {
   onBlockRimRaise(mm: number): void;
   /** The keycap profile every key wears. */
   onBlockKeycap(profile: BlockKeycap): void;
-  /** How far the keycap is cut shorter, mm. */
+  /** How far the keycap is cut shorter, mm; negative is that much taller. */
   onBlockCapLower(mm: number): void;
+  /** One of the keycap's and the body's sizes, mm. */
+  onBlockSize(field: keyof BlockSizeState, mm: number): void;
   onLegendScale(v: number): void;
   onLegendBold(mm: number): void;
   /** Keycap colour (shared by every cap in the chain). */
@@ -769,15 +785,21 @@ export function createUi(
     </div>
     <div data-rail="keycap">
       <div id="blockKeycapMount"></div>
+      <div class="prow-stacked" id="blockCapWidthRow"><div id="blockCapWidthMount"></div></div>
+      <div class="prow-stacked" id="blockCapLengthRow"><div id="blockCapLengthMount"></div></div>
       <div class="prow-stacked" id="blockCapHeightRow"><div id="blockCapHeightMount"></div></div>
     </div>
     <div data-rail="body">
-      <div id="blockTextureMount"></div>
       <div class="prow-stacked" id="blockRimRow"><div id="blockRimMount"></div></div>
+      <div class="prow-stacked" id="blockGapRow"><div id="blockGapMount"></div></div>
+      <div class="prow-stacked" id="blockWallRow"><div id="blockWallMount"></div></div>
+      <div class="prow-stacked" id="blockInnerWallRow"><div id="blockInnerWallMount"></div></div>
+      <p class="vl-hint" id="blockBodySize"></p>
       <div class="prow-stacked"><div id="topthickMount"></div></div>
       <div class="prow-stacked"><div id="capProudMount"></div></div>
       <div class="prow-stacked"><div id="hollowMount"></div></div>
     </div>
+    <div data-rail="texture"><div id="blockTextureMount"></div></div>
     <div data-rail="colors">
       <div id="blankMount"></div>
       <div class="field" id="colorCountField">
@@ -830,6 +852,7 @@ export function createUi(
         <div class="field" id="keychainStyleField"><div id="keychainStyleMount"></div></div>
         <div class="prow-stacked" id="keychainAngleRow"><div id="keychainAngleMount"></div></div>
         <div class="prow-stacked" id="keychainOffsetRow"><div id="keychainOffsetMount"></div></div>
+        <p class="vl-hint" id="keychainModelHint" hidden>Drag the arrows and rings on the model to place it.</p>
         <div id="keychainResetMount" hidden></div>
 
         <!-- Letter blocks: the loop welds onto an end block's outer face, so the choice is
@@ -875,7 +898,9 @@ export function createUi(
     // No heading: the first row is "Keycap", with its help, as Layout's is. The icon is a keycap
     // seen from above, its skirt round its top.
     { id: 'keycap', label: 'Keycap', icon: ICONS.frame, title: '' },
-    { id: 'body', label: 'Body', icon: ICONS.pattern },
+    // Body is its sizes; Texture is the pattern on its outside walls.
+    { id: 'body', label: 'Body', icon: ICONS.dimensions },
+    { id: 'texture', label: 'Texture', icon: ICONS.pattern },
     { id: 'colors', label: 'Colors', icon: ICONS.droplet },
     { id: 'relief', label: 'Relief', icon: ICONS.mountain },
     { id: 'switch', label: 'Clicker', icon: ICONS.target },
@@ -1743,7 +1768,7 @@ export function createUi(
   });
   $('blockStyleMount').append(blockBordersToggle);
 
-  /* Body: the outside of the body, each option a picture of a real one. Every clicker but a cut
+  /* Texture: the outside of the body, each option a picture of a real one. Every clicker but a cut
      model has it, one field for all of them (so a texture survives switching source); the flat
      clicker's body takes the same skin as the blocks' (buildClicker). */
   const TEXTURE_OPTIONS: { value: BlockTexture; label: string }[] = [
@@ -1771,7 +1796,7 @@ export function createUi(
   const blockRimRow = sliderRow({
     label: 'Body rim height',
     help: 'How tall the body is around the keycaps. Higher hides more of each keycap; they always stand proud enough to click.',
-    min: 0, max: RIM_RAISE_MAX_MM, step: 0.2, value: initial.blockRimRaiseMm,
+    min: -rimLowerMax(initial.blockKeycap), max: RIM_RAISE_MAX_MM, step: 0.2, value: initial.blockRimRaiseMm,
     format: (v) => `${(BODY_HEIGHT_MM + v).toFixed(1)} mm`,
     parse: (typed) => typed - BODY_HEIGHT_MM,
     onInput: (v) => cb.onBlockRimRaise(v),
@@ -1805,13 +1830,41 @@ export function createUi(
   const blockCapHeightRow = sliderRow({
     label: 'Keycap height',
     help: 'How tall the keycap stands.',
-    // The track holds minus the cut, so right is taller, as the number says.
-    min: -CAP_LOWER_MAX_MM, max: 0, step: 0.1, value: -initial.blockCapLowerMm,
+    // The track holds the band added less the cut, so right is taller, as the number says.
+    min: -CAP_LOWER_MAX_MM, max: CAP_TALLER_MAX_MM, step: 0.1, value: initial.blockCapTallerMm - initial.blockCapLowerMm,
     format: (v) => `${(capTopMm + v).toFixed(1)} mm`,
     parse: (typed) => typed - capTopMm,
     onInput: (v) => cb.onBlockCapLower(-v),
   });
   $('blockCapHeightMount').append(blockCapHeightRow);
+
+  /* The keycap's width and length, and the body round it: the gap, the outer wall and the wall
+     between keys. The store keeps how much wider or longer the cap is than drawn; the rows read
+     its size. The body's size follows from all of them, and the line under them says what it is. */
+  let capFootMm = BLOCK_KEYCAPS[initial.blockKeycap].footMm;
+  const sizeRow = (field: keyof BlockSizeState, label: string, help: string | undefined,
+    [min, max]: readonly [number, number], step: number, shown: (v: number) => number) =>
+    sliderRow({
+      label, ...(help ? { help } : {}), min, max, step, value: initial[field],
+      format: (v) => `${shown(v).toFixed(field === 'blockGapMm' ? 2 : 1)} mm`,
+      parse: (typed) => typed - shown(0),
+      onInput: (v) => cb.onBlockSize(field, v),
+    });
+  const capSize = (v: number) => capFootMm + v;
+  const asIs = (v: number) => v;
+  const blockCapWidthRow = sizeRow('blockCapGrowXMm', 'Keycap width', 'Side to side. Its inside stays as drawn, so it still fits the switch.',
+    CAP_SIZE_RANGE_MM, 0.1, capSize);
+  const blockCapLengthRow = sizeRow('blockCapGrowYMm', 'Keycap length', 'Front to back. Its inside stays as drawn, so it still fits the switch.',
+    CAP_SIZE_RANGE_MM, 0.1, capSize);
+  const blockGapRow = sizeRow('blockGapMm', 'Gap round each keycap', 'The room between a keycap and the walls round it, on each side.',
+    BLOCK_GAP_RANGE_MM, 0.05, asIs);
+  const blockWallRow = sizeRow('blockWallMm', 'Outer wall', undefined, BLOCK_WALL_RANGE_MM, 0.05, asIs);
+  const blockInnerWallRow = sizeRow('blockInnerWallMm', 'Wall between keys', undefined, BLOCK_WALL_RANGE_MM, 0.05, asIs);
+  $('blockCapWidthMount').append(blockCapWidthRow);
+  $('blockCapLengthMount').append(blockCapLengthRow);
+  $('blockGapMount').append(blockGapRow);
+  $('blockWallMount').append(blockWallRow);
+  $('blockInnerWallMount').append(blockInnerWallRow);
 
   /* The right panel: what is printed on the keys. A row or a column is one line of up to 24
      keys; a grid has a line per row of keys, as long as the row. Rebuilt only when the rows
@@ -3251,9 +3304,11 @@ export function createUi(
     }
     const keycapLink = document.getElementById('blocksKeycapLink');
     if (keycapLink) keycapLink.hidden = !isBlockMode;
-    // Body, and with it the texture, is not a category of a cut model at all.
+    // Body and Texture are not categories of a cut model at all.
     blockTextureCtl.setValue(state.blockTexture);
-    $('blockRimRow').hidden = !isBlockMode;
+    for (const id of ['blockRimRow', 'blockGapRow', 'blockWallRow', 'blockBodySize']) $(id).hidden = !isBlockMode;
+    // The wall between keys is there only while there is one.
+    $('blockInnerWallRow').hidden = !isBlockMode || state.blockStyle === 'open';
     // The font list draws what will be printed: the blocks' keys, Text mode's words, or the words
     // on a picture.
     if (isBlockMode) setFontSample(state.blockLines.join(' '));
@@ -3271,16 +3326,22 @@ export function createUi(
         blockKeyMap.set(arr.grid.rows, arr.grid.cols, arr.grid.on, keyLegends(state, arr));
       }
       blockBordersToggle.setValue(state.blockStyle !== 'open');
-      // Keycap: the height is there only for a cap that can be cut shorter, and the rim's highest
-      // setting follows the cap as it is.
+      // Keycap: it can be made taller whatever it is, and shorter as far as it can be cut; the
+      // rim's lowest and highest settings follow the cap as it is.
       blockKeycapCtl.setValue(state.blockKeycap);
-      const lowerMax = capLowerMax(state.blockKeycap);
-      $('blockCapHeightRow').hidden = lowerMax === 0;
       capTopMm = BLOCK_KEYCAPS[state.blockKeycap].topZ;
-      if (lowerMax > 0) blockCapHeightRow.setBounds(-lowerMax, 0);
-      blockCapHeightRow.setValue(-state.blockCapLowerMm);
-      blockRimRow.setBounds(0, rimRaiseMax(state.blockKeycap, state.blockCapLowerMm));
+      capFootMm = BLOCK_KEYCAPS[state.blockKeycap].footMm;
+      blockCapHeightRow.setBounds(-capLowerMax(state.blockKeycap), CAP_TALLER_MAX_MM);
+      blockCapHeightRow.setValue(state.blockCapTallerMm - state.blockCapLowerMm);
+      blockRimRow.setBounds(-rimLowerMax(state.blockKeycap), rimRaiseMax(state.blockKeycap, state.blockCapLowerMm, state.blockCapTallerMm));
       blockRimRow.setValue(state.blockRimRaiseMm);
+      blockCapWidthRow.setValue(state.blockCapGrowXMm);
+      blockCapLengthRow.setValue(state.blockCapGrowYMm);
+      blockGapRow.setValue(state.blockGapMm);
+      blockWallRow.setValue(state.blockWallMm);
+      blockInnerWallRow.setValue(state.blockInnerWallMm);
+      const [bw, bl] = blockBodySize(state);
+      $('blockBodySize').textContent = `Body: ${bw.toFixed(1)} × ${bl.toFixed(1)} mm`;
       renderBlockLines(state, arr);
       legendSizeRow.setValue(state.legendScale);
       legendBoldRow.setValue(state.legendBold);
@@ -3371,6 +3432,12 @@ export function createUi(
     for (const mount of ['topthickMount', 'imgdepthMount', 'capProudMount', 'hollowMount']) {
       hideForModel(document.getElementById(mount)?.closest('.prow-stacked') as HTMLElement | null);
     }
+    // A cut model's loop is placed in 3D with its gizmo, not round an edge: Position and Fine
+    // offset go, and Reset position puts it back where the build had it.
+    hideForModel(document.getElementById('keychainAngleRow'));
+    hideForModel(document.getElementById('keychainOffsetRow'));
+    $('keychainModelHint').hidden = !isModelMode;
+    if (isModelMode) $('keychainResetMount').hidden = !state.modelCut.loop;
     // Body: the image clicker's palette, or model mode's own colours.
     $('palette').hidden = isModelMode;
     // A model clicker is built by its own path, which has no maker's mark: its Seller/License

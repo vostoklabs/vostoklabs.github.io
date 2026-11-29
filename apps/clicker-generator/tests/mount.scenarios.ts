@@ -2190,9 +2190,10 @@ const regionNames = (msg: any) => (msg ? msg.regions.map((r: any) => r.partName)
   const savedKeys = [...SAVED_SETTINGS] as string[];
   const notSaved = Object.keys(NOT_SAVED);
   /** The saved keys the fixture cannot set off their start value, and why: the shape editor is
-   *  not in this build, and only it draws a shape whose points are saved; and only the Standard
-   *  keycap can be cut shorter, so the fixture keeps it to carry a cut. */
-  const SAME_AS_START = ['drawnShapeRings', 'blockKeycap'];
+   *  not in this build, and only it draws a shape whose points are saved; only the Standard
+   *  keycap can be cut shorter, so the fixture keeps it to carry a cut; and a cap cut shorter is
+   *  not also made taller, so its taller stays 0. */
+  const SAME_AS_START = ['drawnShapeRings', 'blockKeycap', 'blockCapTallerMm'];
 
   const unmount = await fresh();
   const startState = seen.state;

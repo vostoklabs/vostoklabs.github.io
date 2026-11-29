@@ -30,6 +30,17 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-11-29',
+    changes: [
+      { kind: 'added', text: 'Blocks: wider, longer or taller keycaps.' },
+      { kind: 'added', text: 'Blocks: the gap and the walls round the keys.' },
+      { kind: 'added', text: 'Blocks: a lower rim.' },
+      { kind: 'added', text: 'Blocks: a number stays on one key.' },
+      { kind: 'added', text: '3D model: a keychain loop you place in 3D.' },
+      { kind: 'changed', text: 'Texture has its own category.' },
+    ],
+  },
+  {
     date: '2026-11-18',
     changes: [
       { kind: 'added', text: 'Remove parts or a whole color from a picture.' },

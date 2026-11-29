@@ -7,6 +7,8 @@ import { loadPlateChoice, type PlateChoice } from '@vostok/plates';
 import type { ClickerPart, MeshData, RGB, SwitchPlacement, ViewMode } from '../types';
 import { MAKERLAB } from 'virtual:makerlab';
 import { themeColorHex } from '@vostok/ui-kit';
+import { createGizmo, type GizmoPhase, type GizmoPose } from '@vostok/viewer/gizmo';
+import { LOOP_REACH_MM, LOOP_TILT_DEG, LOOP_WELD_MM, type LoopBase } from '../model/types';
 
 /* Scene background = the `--bg` token, read live. These two literals used to be written out
    by hand here and in four sibling files; they are `--bg` in each theme, so the viewport
@@ -34,6 +36,13 @@ export type HoleCutterMark = { x: number; y: number; z: number; R: number; r: nu
 /** Where a switch sits, as the preview's MX switch is seated: centre and height in the parts'
  *  frame, mm, and its turn, degrees. */
 export type SwitchMark = { x: number; y: number; z: number; rotation: number };
+/** Model mode's keyring loop as its gizmo draws it: where it is, and its ring's outer radius,
+ *  hole radius and thickness, mm. */
+/** The keyring loop's gizmo. `state`: 'built', the loop on screen is the build's at this pose,
+ *  so only the handles show; 'moved', the pose is not built yet, so the piece it was welded to
+ *  shows without it and the loop is drawn where it goes, its arm run back to what it meets;
+ *  'refused', the build would not put it here, so it is drawn see-through. */
+export type LoopGizmoMark = { pose: GizmoPose; R: number; r: number; T: number; state: 'built' | 'moved' | 'refused' };
 
 /** A DOM grip the viewer places on the stage (the kit's `stageHandle()`): an element in the
  *  stage, positioned from the point it hangs off, or hidden with null. */
@@ -48,7 +57,10 @@ const FRAME_MUL = MAKERLAB ? 2.75 : 2.2;
 const FRAME_PAD = MAKERLAB ? 19 : 15;
 
 export interface Viewer {
-  setParts(parts: ClickerPart[], preserveCamera?: boolean): void;
+  /** `loopBase`: the piece a Model-mode build welded the keyring loop to, without the loop. It
+   *  stands in for that piece while the loop is being moved, and the frame is set on it, so
+   *  a loop moved and built never shifts the model. */
+  setParts(parts: ClickerPart[], preserveCamera?: boolean, loopBase?: LoopBase | null): void;
   setView(mode: ViewMode): void;
   /** Turn the cut on or off. Independent of assembled/exploded — you can cut either. */
   setSectionEnabled(on: boolean): void;
@@ -101,6 +113,12 @@ export interface Viewer {
    *  a part to recolour. */
   setPickMode(mode: 'part' | 'surface'): void;
   onSurfacePick(cb: (x: number, y: number, z: number) => void): void;
+  /** Model mode's keyring loop: its gizmo at the pose, with the loop drawn on it until the build
+   *  has it, or hidden with null. The pose is ignored while the gizmo is held: the drag owns it
+   *  till it lets go. */
+  setLoopGizmo(g: LoopGizmoMark | null): void;
+  /** A drag of the loop's gizmo, as the pose it makes; `constrain` holds the pose as it goes. */
+  onLoopGizmo(cb: (pose: GizmoPose, phase: GizmoPhase) => void, constrain?: (p: GizmoPose) => GizmoPose): void;
   dispose(): void;
 }
 
@@ -247,6 +265,116 @@ export function createViewer(container: HTMLElement): Viewer {
   const switchMarkGroup = new THREE.Group();
   marksGroup.add(switchMarkGroup);
   root.add(marksGroup);
+  /* Model mode's keyring loop: the shelf's gizmo, and the loop drawn on it, its arm run back to
+     what it meets on screen, so a drag shows where the loop goes at once and the build catches
+     up. A mark like the others, so no picture ever shows it; its press is claimed before an orbit
+     or a tap can start. */
+  const loopMarkGroup = new THREE.Group();
+  marksGroup.add(loopMarkGroup);
+  let loopCb: ((pose: GizmoPose, phase: GizmoPhase) => void) | null = null;
+  let loopConstrain: ((p: GizmoPose) => GizmoPose) | null = null;
+  const loopGizmo = createGizmo({
+    camera,
+    dom: renderer.domElement,
+    parent: loopMarkGroup,
+    orbit: controls,
+    tiltRange: LOOP_TILT_DEG,
+    constrain: (p) => (loopConstrain ? loopConstrain(p) : p),
+    onChange: (p, phase) => loopCb?.(p, phase),
+  });
+  let loopMark: LoopGizmoMark | null = null;
+  /** The loop drawn on the gizmo, and what it was drawn for ('' = nothing drawn). */
+  let loopShape: THREE.Mesh | null = null;
+  let loopShapeKey = '';
+  /** Bumped by every `setParts`: the loop's arm is measured against what is on screen. */
+  let partsSeq = 0;
+  /** The piece the build welded the loop to: its meshes (the part and its stencil pair), its
+   *  geometry as built, and without the loop. */
+  let loopSwap: { meshes: THREE.Mesh[]; built: THREE.BufferGeometry; base: THREE.BufferGeometry } | null = null;
+  const loopSolidMat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.5, side: THREE.DoubleSide });
+  let loopGhostMat: THREE.MeshBasicMaterial | null = null;
+  const loopRay = new THREE.Raycaster();
+
+  function showLoopBase(on: boolean) {
+    if (!loopSwap) return;
+    const geo = on ? loopSwap.base : loopSwap.built;
+    for (const m of loopSwap.meshes) m.geometry = geo;
+  }
+
+  /** How far back along its arm the loop meets a piece on screen, mm, and that piece's colour;
+   *  null when nothing is within reach. The build's own probe, as a ray: from the ring's middle,
+   *  the opposite way to the way it faces. Starting inside a piece is meeting it at once. */
+  function loopReach(p: GizmoPose): { at: number; color: THREE.Color } | null {
+    const s = (p.spinDeg * Math.PI) / 180;
+    const t = (p.tiltDeg * Math.PI) / 180;
+    const d = new THREE.Vector3(Math.cos(t) * Math.cos(s), Math.cos(t) * Math.sin(s), Math.sin(t));
+    root.updateMatrixWorld(true);
+    const c = new THREE.Vector3(p.x, p.y, p.z);
+    const from = loopMarkGroup.localToWorld(c.clone());
+    const dir = d.clone().negate().transformDirection(loopMarkGroup.matrixWorld);
+    loopRay.set(from, dir);
+    loopRay.far = LOOP_REACH_MM;
+    const hit = loopRay.intersectObjects(partMeshes, false)[0];
+    if (!hit) return null;
+    const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+    const inside = !!n && n.dot(dir) > 0;
+    const at = inside ? 0 : Math.max(0, -loopMarkGroup.worldToLocal(hit.point.clone()).sub(c).dot(d));
+    const mat = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    return { at, color: mat.color };
+  }
+
+  /** The loop flat and facing +X round the origin, the way the build makes it: a ring, and an
+   *  arm as wide as the ring running back `len` mm; no arm at 0. */
+  function loopGeometry(R: number, r: number, T: number, len: number): THREE.BufferGeometry {
+    const shape = new THREE.Shape();
+    if (len > 0) {
+      shape.moveTo(0, -R);
+      shape.absarc(0, 0, R, -Math.PI / 2, Math.PI / 2, false);
+      shape.lineTo(-len, R);
+      shape.lineTo(-len, -R);
+      shape.lineTo(0, -R);
+    } else {
+      shape.absarc(0, 0, R, 0, Math.PI * 2, false);
+    }
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, r, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false, curveSegments: 32 });
+    geo.translate(0, 0, -T / 2);
+    return geo;
+  }
+
+  /** Draw the loop for `loopMark`, and show the welded piece without it while it is moved. */
+  function drawLoop() {
+    const g = loopMark;
+    showLoopBase(!!g && g.state === 'moved');
+    const key = g && g.state !== 'built' ? JSON.stringify([g, partsSeq]) : '';
+    if (key === loopShapeKey) return;
+    loopShapeKey = key;
+    if (loopShape) {
+      loopGizmo.frame.remove(loopShape);
+      loopShape.geometry.dispose();
+      loopShape = null;
+    }
+    if (!g || g.state === 'built') return;
+    const hit = loopReach(g.pose);
+    // Joined to what it meets, until the build says otherwise: the colour of that piece.
+    const solid = g.state === 'moved' && !!hit;
+    if (solid) loopSolidMat.color.copy(hit.color);
+    else if (!loopGhostMat) {
+      loopGhostMat = markMaterials().skin;
+      loopGhostMat.opacity = 0.3;
+    }
+    loopShape = new THREE.Mesh(loopGeometry(g.R, g.r, g.T, hit ? hit.at + LOOP_WELD_MM : 0), solid ? loopSolidMat : loopGhostMat!);
+    if (!solid) loopShape.renderOrder = 999;
+    loopGizmo.frame.add(loopShape);
+  }
+
+  function setLoopGizmo(g: LoopGizmoMark | null) {
+    loopMark = g;
+    loopGizmo.setPose(g ? g.pose : null);
+    drawLoop();
+  }
   let holeCutterKey = '';
   /** The placed hole's cutter as drawn, for a press to grab. */
   let holeCutterMesh: THREE.Mesh | null = null;
@@ -332,9 +460,9 @@ export function createViewer(container: HTMLElement): Viewer {
       line: new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthTest: false }),
     };
   }
-  function clearMarks(g: THREE.Group, keep?: THREE.Object3D) {
+  function clearMarks(g: THREE.Group, ...keep: THREE.Object3D[]) {
     for (const child of [...g.children]) {
-      if (child === keep) continue;
+      if (keep.includes(child)) continue;
       g.remove(child);
       disposeTree(child);
     }
@@ -346,7 +474,7 @@ export function createViewer(container: HTMLElement): Viewer {
     const key = c ? JSON.stringify(c) : '';
     if (key === holeCutterKey) return;
     holeCutterKey = key;
-    clearMarks(marksGroup, switchMarkGroup);
+    clearMarks(marksGroup, switchMarkGroup, loopMarkGroup);
     holeCutterMesh = null;
     if (!c) return;
     const { skin, line } = markMaterials();
@@ -759,8 +887,14 @@ export function createViewer(container: HTMLElement): Viewer {
     }
   }
 
-  function setParts(parts: ClickerPart[], preserveCamera = false) {
+  function setParts(parts: ClickerPart[], preserveCamera = false, loopBase: LoopBase | null = null) {
     clearPlaceholder();
+    // The welded piece's own geometry back on it, so the clear below frees that one; the one
+    // without the loop is freed here.
+    showLoopBase(false);
+    loopSwap?.base.dispose();
+    loopSwap = null;
+    partsSeq++;
     clearGroup(capGroup);
     clearGroup(bodyGroup);
     clearCaps();
@@ -786,11 +920,21 @@ export function createViewer(container: HTMLElement): Viewer {
       group.add(mesh);
       // The stencil pair rides in the same group as the part, so it inherits the same
       // transform; the cap quad is world-space and lives with the other quads.
-      if (HAS_STENCIL) {
-        group.add(stencilGroupFor(mesh.geometry, i));
+      const stencil = HAS_STENCIL ? stencilGroupFor(mesh.geometry, i) : null;
+      if (stencil) {
+        group.add(stencil);
         capPlanes.add(capQuadFor(mat.color, i));
       }
+      if (loopBase?.index === i) {
+        loopSwap = {
+          meshes: [mesh, ...(stencil ? (stencil.children as THREE.Mesh[]) : [])],
+          built: mesh.geometry,
+          base: partToGeometry({ ...p, numProp: loopBase.numProp, vertProperties: loopBase.vertProperties, triVerts: loopBase.triVerts }),
+        };
+      }
     }
+    // Framed without the loop: where the model sits is the model's, wherever its loop goes.
+    showLoopBase(true);
 
     // Center X/Y, but place the bottom of the assembly at z = 0 so it sits on the grid.
     root.position.set(0, 0, 0);
@@ -819,6 +963,8 @@ export function createViewer(container: HTMLElement): Viewer {
     bounds.copy(size);
     explodeOffset = explodeGap ?? size.z * 0.8 + 10;
     applyView();
+    // The loop's place, measured against these parts.
+    drawLoop();
 
 
     if (!preserveCamera) {
@@ -1234,6 +1380,14 @@ export function createViewer(container: HTMLElement): Viewer {
 
   const onPointerMove = (e: PointerEvent) => {
     if (e.buttons !== 0) return; // mid orbit/pan — don't fight the controls
+    // Over the loop's gizmo: it has said so with its own cursor and highlight.
+    if (loopGizmo.hovering()) {
+      if (hoveredIndex !== null) {
+        hoveredIndex = null;
+        applyHighlight();
+      }
+      return;
+    }
 
     // Model mode: the cut plane is a handle, and says so; placing a button is aiming, not picking.
     if (overPlane(e.clientX, e.clientY)) {
@@ -1374,6 +1528,12 @@ export function createViewer(container: HTMLElement): Viewer {
     setPlaneHandle(null);
     setHoleHandle(null);
     setCutterOverlay(null);
+    loopGizmo.dispose();
+    showLoopBase(false);
+    loopSwap?.base.dispose();
+    loopShape?.geometry.dispose();
+    loopSolidMat.dispose();
+    loopGhostMat?.dispose();
     clearGroup(capGroup);
     clearGroup(bodyGroup);
     clearCaps();
@@ -1434,6 +1594,11 @@ export function createViewer(container: HTMLElement): Viewer {
       }
     },
     onSurfacePick: (cb) => { surfaceCb = cb; },
+    setLoopGizmo,
+    onLoopGizmo: (cb, constrain) => {
+      loopCb = cb;
+      loopConstrain = constrain ?? null;
+    },
     dispose,
   };
 }

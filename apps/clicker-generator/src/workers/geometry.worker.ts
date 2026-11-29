@@ -211,10 +211,11 @@ self.onmessage = async (e: MessageEvent<GeometryRequest>) => {
       if (!socket || !modelStem) throw new Error('Assets not initialized');
       if (!modelBase) throw new Error('No model loaded');
       const kit = makeSwitchKit(socket, modelStem);
-      const { parts, switchPlacements, warnings, meta } = buildModelClicker(wasm, kit, modelBase, msg.params);
+      const { parts, switchPlacements, warnings, meta, loopBase } = buildModelClicker(wasm, kit, modelBase, msg.params);
       const transfer: Transferable[] = [];
       for (const p of parts) transfer.push(p.vertProperties.buffer, p.triVerts.buffer);
-      post({ type: 'parts', parts, switchPlacements, warnings, requestId: msg.requestId, modelMeta: meta }, transfer);
+      if (loopBase) transfer.push(loopBase.vertProperties.buffer, loopBase.triVerts.buffer);
+      post({ type: 'parts', parts, switchPlacements, warnings, requestId: msg.requestId, modelMeta: meta, ...(loopBase ? { loopBase } : {}) }, transfer);
       return;
     }
 
