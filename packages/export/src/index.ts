@@ -683,12 +683,15 @@ export function buildThreeMF(parts: ExportPart<ArrayLike<number>>[], meta: Expor
     `<build>${buildItems}</build>` +
     `</model>`;
 
+  // The object's own filament is its first part's slot, not a fixed 1. Bambu Studio shows and
+  // slices an object of ONE part in the object's filament, whatever the part says, so a lone part
+  // in any colour but slot 1's came out in filament 1. With several parts each keeps its own slot.
   const objectsCfg = groups
     .map(
       (g, i) =>
         `<object id="${wrapperIdFor(i)}">` +
         `<metadata key="name" value="${esc(g.name)}"/>` +
-        `<metadata key="extruder" value="1"/>` +
+        `<metadata key="extruder" value="${extruders[g.indices[0]!]}"/>` +
         Object.entries(parts[g.indices[0]!]!.settings ?? {})
           .map(([k, v]) => `<metadata key="${esc(k)}" value="${esc(v)}"/>`)
           .join('') +

@@ -155,7 +155,7 @@ const GOLDEN: Record<string, Record<string, string>> = {
     '[Content_Types].xml': 'a1ed066344e85390',
     '_rels/.rels': '465f67e7a55f044d',
     '3D/3dmodel.model': '137bae879b3912ec',
-    'Metadata/model_settings.config': 'f6171afde8768ffa',
+    'Metadata/model_settings.config': '8bd91d09d63907ad',
     'Metadata/project_settings.config': 'e599fe61f0a327ba',
     'Metadata/vostok_labs.txt': 'd5fb8e26c1cf74b7',
   },
@@ -163,7 +163,7 @@ const GOLDEN: Record<string, Record<string, string>> = {
     '[Content_Types].xml': 'a1ed066344e85390',
     '_rels/.rels': '465f67e7a55f044d',
     '3D/3dmodel.model': '96eb7c89c9ba1530',
-    'Metadata/model_settings.config': '64dea1223e04870d',
+    'Metadata/model_settings.config': 'a4b8647daaddb428',
     'Metadata/project_settings.config': 'e599fe61f0a327ba',
     'Metadata/vostok_labs.txt': 'a3cc714246fb7238',
   },
@@ -354,7 +354,7 @@ const UNNAMED: Record<string, Record<string, string>> = {
     '[Content_Types].xml': 'a1ed066344e85390',
     '_rels/.rels': '465f67e7a55f044d',
     '3D/3dmodel.model': 'd9fd6bfbb6f2ecee',
-    'Metadata/model_settings.config': '39366ee172a90764',
+    'Metadata/model_settings.config': 'f6bc76df6ca82165',
     'Metadata/project_settings.config': 'e599fe61f0a327ba',
     'Metadata/vostok_labs.txt': 'a3cc714246fb7238',
   },
@@ -362,7 +362,7 @@ const UNNAMED: Record<string, Record<string, string>> = {
     '[Content_Types].xml': '0f6f00c642b1b578',
     '_rels/.rels': '115a1c1124d2978f',
     '3D/3dmodel.model': 'c28364c4ca6e0748',
-    'Metadata/model_settings.config': '73bc483e35594556',
+    'Metadata/model_settings.config': '4fc4f33747698de7',
     'Metadata/project_settings.config': '64f69a5717d60664',
     'Metadata/custom_gcode_per_layer.xml': 'da8a04268144c7c2',
     'Metadata/vostok_labs.txt': 'a3cc714246fb7238',
@@ -456,7 +456,7 @@ for (const [name, [parts, meta]] of Object.entries(UNNAMED_CASES)) {
     'settings: written in its own object only, escaped',
     objects.length === 3 &&
       !objects[0]!.includes('brim_type') &&
-      objects[1]!.includes('<metadata key="extruder" value="1"/><metadata key="brim_type" value="no_brim"/><metadata key="a&amp;b" value="&lt;1&gt;"/><part ') &&
+      objects[1]!.includes('<metadata key="extruder" value="4"/><metadata key="brim_type" value="no_brim"/><metadata key="a&amp;b" value="&lt;1&gt;"/><part ') &&
       !objects[2]!.includes('brim_type'),
   );
   const before = entriesOf(plain);
@@ -467,6 +467,37 @@ for (const [name, [parts, meta]] of Object.entries(UNNAMED_CASES)) {
       Object.keys(before).every((e) => (e === 'Metadata/model_settings.config') === (before[e] !== after[e])),
   );
   check('settings: the settings change nothing else', cfg.replace(/<metadata key="brim_type" value="no_brim"\/><metadata key="a&amp;b" value="&lt;1&gt;"\/>/, '') === textOf(plain, 'Metadata/model_settings.config'));
+}
+
+/* ------------------------------------------------------------------ an object's filament */
+
+// An object's filament is its first part's slot. Bambu Studio prints an object of one part in the
+// object's filament, so a bauble's gold hanger alone on plate 2 has to say gold's slot on the object
+// as well as on the part: a fixed 1 printed it in the body's red.
+{
+  const parts: ExportPart[] = [
+    part('body', [200, 16, 46], [-20, -20, 0, 40], { group: 'Bauble' }),
+    part('words', [247, 247, 245], [-10, -10, 20, 8], { group: 'Bauble' }),
+    part('hanger', [212, 175, 55], [-5, -5, 0, 10], { group: 'Hanger', plate: 2 }),
+  ];
+  const cfg = textOf(buildThreeMF(parts, { ...META, plateSize: [180, 180] }), 'Metadata/model_settings.config');
+  /** Each object's name, its own filament, and its parts' filaments. */
+  const objects = [...cfg.matchAll(/<object id="\d+">(.*?)<\/object>/g)].map((m) => {
+    const [head, ...partBlocks] = m[1]!.split('<part ');
+    return {
+      name: head!.match(/<metadata key="name" value="([^"]*)"\/>/)?.[1],
+      extruder: head!.match(/<metadata key="extruder" value="(\d+)"\/>/)?.[1],
+      parts: partBlocks.map((b) => b.match(/<metadata key="extruder" value="(\d+)"\/>/)?.[1]).join(),
+    };
+  });
+  check(
+    "object filament: a one-part object says its part's slot, and so does the part",
+    JSON.stringify(objects) ===
+      JSON.stringify([
+        { name: 'Bauble', extruder: '1', parts: '1,2' },
+        { name: 'Hanger', extruder: '3', parts: '3' },
+      ]),
+  );
 }
 
 /* ------------------------------------------------------------------ print pauses */
