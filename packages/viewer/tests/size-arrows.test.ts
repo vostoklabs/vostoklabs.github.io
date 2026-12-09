@@ -10,7 +10,8 @@ import { installPage } from './support/page';
 import { PARTS } from './support/parts';
 
 const page = installPage();
-const { createViewer, sizeArrows } = await import('../src/index');
+const { createViewer } = await import('../src/index');
+const { sizeArrows } = await import('../src/size-arrows');
 const { placeLabels } = await import('../src/size-arrows');
 
 let pass = 0;

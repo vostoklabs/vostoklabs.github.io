@@ -6,5 +6,9 @@
     { "name": "Part surface", "category": "print3d", "use": ["creasedSurface"], "with": ["cavityShade", "surfaceBuffers"], "for": "A part's crease-split normals and the shading of its own relief, worked out off the page (a worker beside the geometry, with no three.js) and handed to the 3D viewer with the mesh, so a model lands on the stage without a stall." },
     { "name": "Thumbnail painter", "category": "print3d", "use": ["thumbnailPainter"], "for": "Pictures for tiles and cards drawn from the real geometry, kept by key so a picture asked for again is not drawn again, by a viewer that is never on the page and gives back its WebGL context when the pictures stop." },
     { "name": "3D gizmo", "category": "print3d", "use": ["createGizmo"], "with": ["closestOnAxis"], "for": "Drag handles on a thing in the 3D view: arrows that move it along the three axes, a ring that spins it round the vertical and an arc that stands it up, in the accent colour at one size on screen; the app holds each drag back as it goes (snap, keep above the bed)." }
-  ]
+  ],
+  "internal": {
+    "why": "Label layout helper exported for size-arrows unit tests.",
+    "names": ["placeLabels"]
+  }
 }

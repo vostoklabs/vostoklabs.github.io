@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./surface": "./src/surface.ts",
-    "./gizmo": "./src/gizmo.ts"
+    "./gizmo": "./src/gizmo.ts",
+    "./size-arrows": "./src/size-arrows.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tests.json",

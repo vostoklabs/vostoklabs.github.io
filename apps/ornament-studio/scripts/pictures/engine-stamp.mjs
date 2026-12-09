@@ -26,9 +26,10 @@ export const ENGINE_SOURCES = [
   'apps/ornament-studio/src/worker.ts',
 ];
 
-/** Files inside those folders that never draw a picture: the 3D gizmo is drag handles for editing,
- *  its own subpath (`@vostok/viewer/gizmo`), which nothing here loads. */
-const LEFT_OUT = new Set(['packages/viewer/src/gizmo.ts']);
+/** Files inside those folders that never draw a picture: the 3D gizmo and size arrows are overlays
+ *  for editing, on their own subpaths (`@vostok/viewer/gizmo`, `@vostok/viewer/size-arrows`), which
+ *  nothing here loads. */
+const LEFT_OUT = new Set(['packages/viewer/src/gizmo.ts', 'packages/viewer/src/size-arrows.ts']);
 
 function files(root, path) {
   const full = join(root, path);

@@ -44,7 +44,8 @@ import {
   type ValueRow,
 } from '@vostok/ui-kit';
 import { BRAND } from '@vostok/brand';
-import { createViewer, sizeArrows, type ViewerPart } from '@vostok/viewer';
+import { createViewer, type ViewerPart } from '@vostok/viewer';
+import { sizeArrows } from '@vostok/viewer/size-arrows';
 import { buildHeight, mountPlatePicker, plateSize, loadPlateChoice, plateLabel, type PlateChoice } from '@vostok/plates';
 import { downloadThreeMF, downloadFile, buildObjMtl, exportPartOf } from '@vostok/export';
 import { BLANK_COVER, exportToHost, modelExport, type HostLink, type HostModelExportOptions } from '@vostok/export/makerlab';
