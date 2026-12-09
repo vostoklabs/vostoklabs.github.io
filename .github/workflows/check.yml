@@ -115,6 +115,7 @@ jobs:
           - photo-frame
           - pegboard
           - ornament-studio
+          - box-generator
           - '@vostok/turned'
     steps:
       - name: Checkout repository

@@ -115,6 +115,15 @@ export interface DesignCanvasOptions {
   /** The view moved: a pan, a zoom, a fit or a new canvas size. For whatever the app places over
    *  the canvas in pixels (`toScreen`), so it follows the drawing. Called after the drawing. */
   onView?(): void;
+  /**
+   * Lie over a picture the app shows itself (a 3D model seen from above) as a see-through layer:
+   * the app draws nothing in `content`, the canvas draws only the selection, its handles, the
+   * guides and the pill, and an object or a handle is all that takes a press. Every other press,
+   * and the wheel, reach whatever is under the canvas. The app places the millimetres with
+   * `setView`; the canvas itself never pans, zooms or fits, and Space does not pan. Default
+   * false: the canvas is a view of its own, exactly as before.
+   */
+  overlay?: boolean;
 }
 
 export interface DesignCanvasHandle {
@@ -160,6 +169,10 @@ export interface DesignCanvasHandle {
   zoom(): number;
   /** A point on the page (a pointer event's clientX/clientY) in the model, mm. */
   toModel(clientX: number, clientY: number): [number, number];
+  /** Put the model where the app says: `s` px a millimetre, the model's origin `ox`, `oy` px
+   *  from the canvas's top left, +y up. For an `overlay` canvas, which follows the picture under
+   *  it; that view is zoom 1. Fires nothing. */
+  setView(view: { s: number; ox: number; oy: number }): void;
   destroy(): void;
 }
 
@@ -220,6 +233,7 @@ type Gesture =
 
 export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
   const snapMm = opts.snapMm ?? 1.5;
+  const seeThrough = opts.overlay === true;
   const guides = { x: opts.guides?.x ?? [0], y: opts.guides?.y ?? [0] };
 
   // ------------------------------------------------------------------------------ the DOM --
@@ -250,7 +264,7 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
   // An application to a screen reader, so the arrow keys reach the canvas rather than the reading
   // cursor. Focusable by a click, not a Tab stop: Tab goes to the objects.
   const root = el('div', {
-    className: 'vl-design-canvas',
+    className: seeThrough ? 'vl-design-canvas vl-design-canvas--overlay' : 'vl-design-canvas',
     attrs: { role: 'application', 'aria-label': opts.label, tabindex: '-1' },
   }, [svg, pill, moveHint, deleteHint, said]);
 
@@ -307,6 +321,8 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
     if (!w || !h || (w === size.w && h === size.h)) return;
     const from = size;
     size = { w, h };
+    // An overlay's view is the app's: a new size moves nothing.
+    if (seeThrough) return;
     if (!moved || !from.w) refit();
     else view = resizeView(view, from, size);
   };
@@ -393,8 +409,6 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
       node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
 
-    // The drawing made while the canvas is being built moves nothing: the app does not hold the
-    // canvas yet, so it is not told.
     const seen = `${view.s} ${view.ox} ${view.oy} ${size.w} ${size.h}`;
     if (seen !== viewSeen) {
       const first = !viewSeen;
@@ -591,6 +605,14 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     measure();
     const [px, py] = local(e.clientX, e.clientY);
+    if (seeThrough) {
+      // Only an object or a handle takes a press here; nothing pans, so a second finger or the
+      // middle button is not the canvas's either.
+      if (gesture || e.button === 1) return;
+      const sel = find(selected);
+      const [x, y] = canvasToModel(view, px, py);
+      if (!(sel && hitHandle(view, sel.box, handleSpec(sel, e.pointerType), px, py)) && !hitObject(objects, x, y, bandFor(e.pointerType) / view.s)) return;
+    }
     if (e.pointerType === 'touch') touches.set(e.pointerId, [px, py]);
     // A second finger turns whatever the first was doing into a pinch.
     if (touches.size === 2 && e.pointerType === 'touch') {
@@ -720,6 +742,8 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
   });
 
   root.addEventListener('wheel', (e) => {
+    // An overlay leaves the wheel to the picture under it.
+    if (seeThrough) return;
     e.preventDefault();
     const [px, py] = local(e.clientX, e.clientY);
     // deltaMode 1 counts lines and 2 pages, rather than pixels.
@@ -776,7 +800,7 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Shift') shiftTo(true);
-    if (e.key !== ' ' || !spaceIsOurs(e)) return;
+    if (e.key !== ' ' || seeThrough || !spaceIsOurs(e)) return;
     e.preventDefault();
     if (!spaceHeld) {
       spaceHeld = true;
@@ -856,6 +880,7 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
     },
     selected: () => selected,
     fit(bounds, paddingPx = 24) {
+      if (seeThrough) return;
       framing = { bounds: { ...bounds }, padding: paddingPx };
       measure();
       refit();
@@ -863,11 +888,13 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
       opts.onZoom?.(1);
     },
     zoomBy(factor) {
+      if (seeThrough) return;
       measure();
       zoomAt(size.w / 2, size.h / 2, factor);
       draw();
     },
     panBy(dx, dy) {
+      if (seeThrough) return;
       measure();
       // Not `pan()`, which waits a frame: the app redraws the model in the same task, and a frame
       // between the two would show it moved and the view not yet.
@@ -880,6 +907,12 @@ export function designCanvas(opts: DesignCanvasOptions): DesignCanvasHandle {
       measure();
       const [px, py] = local(clientX, clientY);
       return canvasToModel(view, px, py);
+    },
+    setView(next) {
+      view = { s: next.s, ox: next.ox, oy: next.oy };
+      fitScale = next.s;
+      moved = true;
+      draw();
     },
     destroy() {
       cancelFrame();

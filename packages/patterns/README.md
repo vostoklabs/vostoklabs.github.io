@@ -41,7 +41,10 @@ pnpm --filter @vostok/patterns fetch-monster  # regenerate the Pattern Monster t
 4. **Inset** the region by `inset` (a vertex offset with a mitre cap; a corner rounder than the
    inset — a card's 3 mm corner under a 4 mm margin — collapses to the sharp corner its sides
    make). If the outline still cannot take it, a cut drops every hole nearer the bare outline
-   than the inset; a score or an engrave runs to the edge and says so.
+   than the inset; a score or an engrave runs to the edge and says so. The region's holes are
+   reserves, and they grow as the outline shrinks: one that comes out reaching past its island's
+   shrunk outline is taken out of the island (a reserve right across a band cuts it in two),
+   never read even-odd, which filled its part outside the outline.
 5. **Clip** by op:
    - `cut` — a closed shape is kept only when it is wholly on material and clears the edge by
      `web`; anything crossing the edge is dropped (a hole that touches the edge opens the

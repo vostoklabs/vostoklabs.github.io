@@ -236,11 +236,17 @@ const CHUNK = 60;
 const idle: (fn: () => void) => void =
   typeof requestIdleCallback === 'function' ? (fn) => void requestIdleCallback(fn) : (fn) => void setTimeout(fn, 0);
 
+export interface PatternGalleryOptions {
+  /** The line under each card that says what a laser does with it. Default true; an app that
+   *  prints passes false. */
+  laserNotes?: boolean;
+}
+
 /**
  * The picker. `current` is marked; `onPick` gets the chosen id and the dialog closes.
  * Escape and the backdrop close it too — that is the kit dialog's own behaviour.
  */
-export function openPatternGallery(current: string, onPick: (id: string) => void): void {
+export function openPatternGallery(current: string, onPick: (id: string) => void, opts: PatternGalleryOptions = {}): void {
   let query = '';
   let subject: Subject | 'all' | 'built-in' = 'all';
   let loaded = false;
@@ -297,7 +303,8 @@ export function openPatternGallery(current: string, onPick: (id: string) => void
       className: 'vp-pattern-card',
       onClick: () => { handle.close(); onPick(e.id); },
     });
-    tile.append(art, el('span', { className: 'vp-pattern-card__foot', text: e.foot }));
+    tile.append(art);
+    if (opts.laserNotes !== false) tile.append(el('span', { className: 'vp-pattern-card__foot', text: e.foot }));
     return tile;
   }
 

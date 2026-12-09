@@ -169,6 +169,12 @@ jobs:
       - name: Copy Pegboard Studio to Hub Dist
         run: cp -r apps/pegboard/dist apps/hub/dist/pegboard
 
+      - name: Build 3D Box Generator
+        run: pnpm build:box
+
+      - name: Copy 3D Box Generator to Hub Dist
+        run: cp -r apps/box-generator/dist apps/hub/dist/box-generator
+
       # After every app is in place: each app's own copies of the fonts go, the ones the apps
       # were built to fetch (VITE_SITE_FONTS) are put there, and each app's stylesheet is pointed
       # at them. Checks first, and fails without changing anything if an app would lose a face.

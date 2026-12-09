@@ -7,10 +7,10 @@
   inset: 0;
   background: var(--bg);
 }
-/* On a stage the bottom corners are the status line's and the hint's: the zoom goes top right,
-   where a phone puts it anyway. */
+/* On a stage the top bar holds the view switch and plate picker, and the bottom corners hold the
+   status line and help: place the zoom tools below the top bar on the right. */
 .vl-inside > .vl-zoom-control {
-  top: var(--space-3);
+  top: 64px;
   bottom: auto;
 }
 .vl-inside__wall {

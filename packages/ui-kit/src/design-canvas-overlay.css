@@ -1,0 +1,16 @@
+/* ------------------------------------------------------------ design canvas, overlay */
+/* `designCanvas({ overlay: true })`: a see-through layer over a picture the app shows itself.
+   The layer lets every press and the wheel through to that picture, except on an object's
+   focusable twin (its outline's area) and on the picked object's corner handles and turn grip,
+   which take the press for the canvas. Without the option none of this applies. */
+.vl-design-canvas--overlay {
+  pointer-events: none;
+}
+.vl-design-canvas--overlay .vl-design-canvas__proxies {
+  pointer-events: auto;
+}
+.vl-design-canvas--overlay .vl-design-canvas__proxy,
+.vl-design-canvas--overlay .vl-design-canvas__handle,
+.vl-design-canvas--overlay .vl-design-canvas__grip {
+  pointer-events: all;
+}

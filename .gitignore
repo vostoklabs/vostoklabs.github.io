@@ -26,6 +26,7 @@ assets.private.json
 
 # Apps are private by default. A published app is re-included here.
 apps/*/
+!apps/box-generator/
 !apps/bubble-pop-generator/
 !apps/business-card/
 !apps/photo-frame/

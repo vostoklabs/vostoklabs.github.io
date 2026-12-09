@@ -24,12 +24,13 @@ import { svgEl } from '../icons';
  *  `primary` sitting beside a `plain` "Not now", and next to the app's other primaries it read
  *  as one more blue button rather than as the offer. Widened here rather than restyled at the
  *  call site on purpose: a local class is how `.vl-btn` grew 163 impostors. */
-export type ButtonEmphasis = 'cta' | 'primary' | 'secondary' | 'ghost' | 'plain';
+export type ButtonEmphasis = 'cta' | 'primary' | 'secondary' | 'tonal' | 'ghost' | 'plain';
 
 const EMPHASIS: Record<ButtonEmphasis, string> = {
   cta: 'vl-btn vl-btn--primary vl-btn--cta',
   primary: 'vl-btn vl-btn--primary',
   secondary: 'vl-btn vl-btn--secondary',
+  tonal: 'vl-btn vl-btn--tonal',
   ghost: 'vl-btn vl-btn--ghost',
   plain: 'vl-btn',
 };

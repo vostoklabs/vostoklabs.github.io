@@ -1,0 +1,36 @@
+/* Compact icon chooser, see components/symbol-compact.ts. The scroll box, the chosen tile and
+   the row under the box are pick-scroll.css; the symbol chooser's own rules are not touched. */
+
+.vl-icon-compact {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.vl-icon-compact > .vl-label { margin-bottom: 0; }
+
+/* As many square-ish tiles across as fit, rows a little apart. */
+.vl-icon-compact__grid {
+  --pick-gap: var(--space-1);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--pick-row), 1fr));
+  align-content: start;
+  gap: var(--pick-gap);
+}
+
+/* A tile: the drawing in the text colour, inset so it reads as a picture and not a block. */
+.vl-icon-compact__tile {
+  height: var(--pick-row);
+  padding: calc(var(--pick-row) / 5);
+}
+
+/* A category's name across the grid, small and quiet. */
+.vl-icon-compact__heading {
+  grid-column: 1 / -1;
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-1);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

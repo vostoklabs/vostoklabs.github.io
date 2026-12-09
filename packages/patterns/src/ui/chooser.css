@@ -1,0 +1,55 @@
+/* The pattern chooser (`patternChooser`). A tile's border, hover and chosen tint come from the
+   kit's `.vl-thumb-grid`; this sheet sizes the scroll box and lays out the tile's insides. */
+.vp-chooser { display: grid; }
+
+/* The scroll box. Its height is whole rows plus half a row, worked out from the tile height and
+   the kit grid's gap (`--space-2`), so it never depends on which pattern is chosen and the
+   cut-off row at the foot shows there is more. */
+.vp-chooser__box {
+  --vp-chooser-rows: 3;
+  /* Follows the density: 80 px at comfortable, 59 px at compact. The picture has all of it. */
+  --vp-chooser-tile-h: calc(var(--icon-btn-size) * 2.1);
+  position: relative; /* the tiles' offsetTop is measured from the box */
+  box-sizing: border-box;
+  height: calc(
+    (var(--vp-chooser-rows) + 0.5) * var(--vp-chooser-tile-h)
+    + var(--vp-chooser-rows) * var(--space-2)
+    + 2 * var(--space-1) + 2px
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-2);
+}
+
+.vp-chooser__box .vp-chooser__tile {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  box-sizing: border-box;
+  height: var(--vp-chooser-tile-h);
+  min-width: 0;
+  text-align: center;
+}
+
+/* The chosen tile: the kit gives the accent border and tint; an inset ring doubles the edge so
+   the choice reads at a glance among hundreds of busy pictures. */
+.vp-chooser__box .vp-chooser__tile[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* The picture's slot is the placeholder until it is painted: the card ground, no content. */
+.vp-chooser__art {
+  display: block;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--panel-2);
+  color: var(--accent);
+}
+.vp-chooser__art > svg { display: block; width: 100%; height: 100%; }
+
+/* "None": the kit's ban glyph, small and quiet, where the others have a pattern. */
+.vp-chooser__art--none { display: grid; place-items: center; color: var(--muted); }
+.vp-chooser__art--none > svg { width: 22px; height: 22px; }

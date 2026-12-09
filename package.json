@@ -68,7 +68,9 @@
     "dev:ornamentStudio": "pnpm --filter ornament-studio dev",
     "build:ornamentStudio": "pnpm --filter ornament-studio build",
     "dev:pegboard": "pnpm --filter pegboard dev",
-    "build:pegboard": "pnpm --filter pegboard build"
+    "build:pegboard": "pnpm --filter pegboard build",
+    "dev:box": "pnpm --filter box-generator dev",
+    "build:box": "pnpm --filter box-generator build"
   },
   "devDependencies": {
     "esbuild": "^0.24.2",

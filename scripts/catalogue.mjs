@@ -39,7 +39,7 @@ import { ROOT, rel as relRoot, blankComments, ignored } from './lib/source.mjs';
   23 on 2026-10-04, the day the catalogue was written; 1 the same evening, when kit-demo gained
   the other 22 (the one left is the pattern picker, from a package kit-demo does not use).
 */
-const KIT_DEMO_MISSING_BUDGET = 1;
+const KIT_DEMO_MISSING_BUDGET = 0;
 
 /** The catalogue's sections, in reading order. A block's `category` is one of these keys. */
 const CATEGORIES = {

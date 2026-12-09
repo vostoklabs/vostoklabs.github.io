@@ -640,6 +640,81 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
 .vl-stage__tools:has(> .vl-stage__row--wide) { max-width: calc(100% - 32px); }
 .vl-stage__tools:has(> .vl-stage__row--wide) > .vl-stage__row:not(.vl-stage__row--wide) { max-width: calc(100% - 268px); }
 
+/* ---------------------------------------------------- stage overlay: stage header */
+.vl-stage-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+.vl-stage-header__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+.vl-stage-header__views {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+  background: var(--panel-2);
+}
+.vl-stage-header__view {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: calc(var(--radius-btn) - 2px);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-base, 15px);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
+}
+.vl-stage-header__view svg { width: 18px; height: 18px; flex: none; }
+.vl-stage-header__view:hover { color: var(--text); background: var(--panel); }
+.vl-stage-header__view:focus-visible { outline: none; box-shadow: var(--ring); }
+.vl-stage-header__view.is-active,
+.vl-stage-header__view.is-active:hover {
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 2px 10px rgb(var(--accent-rgb) / 0.35);
+}
+.vl-stage-header__view[hidden] { display: none; }
+.vl-stage-header__end { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.vl-stage-header__below {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 14px;
+}
+.vl-stage-header__below > * { pointer-events: auto; }
+.vl-stage-header__below > [hidden] { display: none; }
+@media (max-width: 720px) {
+  .vl-stage-header__view { padding: 7px 12px; font-size: var(--control-fs); }
+}
+
 /* ---------------------------------------------------- stage overlay: preview bar */
 /* previewBar(): how the preview is shown. A squarer, flatter face than the mode bar on purpose:
    that one decides what a click does, this one only what you see. */
@@ -1906,3 +1981,151 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
 @media (pointer: coarse) {
   .vl-picture-strip__remove::after { content: ''; position: absolute; inset: -12px; }
 }
+
+
+/* `openImageImport()`: two-pane image tracing wizard inside `splitDialog()`. */
+.vl-imgprev__stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.vl-imgprev__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+/* The view switch shrinks to its words in this row; a width of its own gives the longer of the
+   two the same room round it as the shorter. */
+.vl-imgprev__bar > .vl-tabs { min-width: 224px; }
+/* The tools of the view that is shown: the button for a marked part, Undo, Reset crop. The row
+   keeps a button's height when it is empty, so the preview under it never moves. */
+.vl-imgprev__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--icon-btn-size);
+}
+.vl-imgprev__surface {
+  position: relative;
+  /* As tall as the screen leaves: the frames inside take their size from this box and give it
+     none back (see the container below), so the height is asked for here. The 264px is the
+     window's own title, bar, hint, buttons and margins, with room to spare, so the window stays
+     inside the screen without leaning on the dialog's limit. */
+  flex: 1 1 calc(100dvh - 264px);
+  min-height: 280px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background-color: var(--panel-2);
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--line) 42%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--line) 42%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--line) 42%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--line) 42%, transparent) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  /* The surface owns every drag and pinch: zoom and pan are its own, not the page's. */
+  touch-action: none;
+}
+.vl-imgprev__surface--zoomed { cursor: grab; }
+.vl-imgprev__surface--panning { cursor: grabbing; }
+/* The layer zoom and pan move. Both views sit in it, so switching keeps the zoom and the place. */
+.vl-imgprev__zoom {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  transform-origin: center;
+}
+.vl-imgprev__result,
+.vl-imgprev__orig {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  /* The frames inside are sized from this box (cqw / cqh below). */
+  container-type: size;
+}
+.vl-imgprev__result[hidden],
+.vl-imgprev__orig[hidden] {
+  display: none;
+}
+/* The picture's own box, and the trace's: the biggest box of that shape that fits the stage
+   BOTH ways. A frame as tall as the stage and as wide as its shape asks ran past the stage on a
+   wide picture, and the crop box's lower grips with it. The script sets the ratio (width over
+   height); a place on the frame is then a place in the picture. */
+.vl-imgprev__orig-frame,
+.vl-imgprev__result-frame {
+  --vl-imgprev-ratio: 1;
+  position: relative;
+  display: block;
+  width: min(100cqw, calc(100cqh * var(--vl-imgprev-ratio)));
+  aspect-ratio: var(--vl-imgprev-ratio);
+}
+.vl-imgprev__result-frame > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* A marked part, drawn over the result. Never in the way of the next tap. */
+.vl-imgprev__mark {
+  position: absolute;
+  pointer-events: none;
+}
+/* Stacked under the two-pane width the dialog scrolls, and nothing shrinks the preview: it
+   keeps its minimum instead of a screen's height. */
+@media (max-width: 900px) {
+  .vl-imgprev__surface { flex-basis: auto; }
+}
+.vl-imgprev__orig-canvas {
+  width: 100%;
+  height: 100%;
+}
+.vl-imgprev__orig-canvas > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.vl-imgprev__hint {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.vl-imgprev__empty {
+  margin: 0;
+  max-width: 34ch;
+  text-align: center;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.vl-imgprev__status {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.vl-imgprev__controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.vl-imgprev__palette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.vl-imgprev__palette[hidden] {
+  display: none;
+}
+
+/* `sizeArrows()` from @vostok/viewer & `dimensionLine()` from @vostok/ui-kit: a box's width,
+   depth and height drawn over the 3D view as dimension lines, the way a drawing shows them. Each
+   label wears a halo of the stage's own colour where it crosses its line. Never in the way of a
+   click, and under every control on the stage. */

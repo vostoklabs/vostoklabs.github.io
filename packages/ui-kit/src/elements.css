@@ -106,6 +106,15 @@
 }
 @keyframes vl-skeleton-pulse { 50% { opacity: 0.72; } }
 
+/* ---------- Divider: the line between the settings most people change and the rest ---------- */
+.vl-divider {
+  width: 100%;
+  height: 0;
+  margin: var(--space-1, 4px) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
 /* ---------- Checkbox ---------- */
 /* Distinct from `.vl-toggle`, deliberately. A switch means "this setting is on now"; a
    checkbox means "include this when I commit". Generators need both. */

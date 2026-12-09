@@ -1,0 +1,214 @@
+/* `openImageEditor()`: redesigned two-step image crop, tone adjust & trace wizard inside `splitDialog()`. */
+.vl-imged__stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.vl-imged__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.vl-imged__bar > .vl-tabs {
+  min-width: 248px;
+}
+.vl-imged__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--icon-btn-size);
+  flex-wrap: wrap;
+}
+.vl-imged__recolor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.vl-imged__recolor[hidden] {
+  display: none;
+}
+.vl-imged__recolor-label {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.vl-imged__recolor-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.vl-imged__recolor-chip {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--text) 28%, transparent);
+  cursor: pointer;
+  transition: transform var(--dur-hover) var(--ease-standard), border-color var(--dur-hover) var(--ease-standard);
+}
+.vl-imged__recolor-chip:hover {
+  transform: scale(1.14);
+  border-color: var(--accent);
+}
+.vl-imged__recolor-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+.vl-imged__surface {
+  position: relative;
+  flex: 1 1 calc(100dvh - 280px);
+  min-height: 280px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background-color: var(--panel-2);
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--line) 42%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--line) 42%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--line) 42%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--line) 42%, transparent) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  touch-action: none;
+}
+.vl-imged__surface--zoomed { cursor: grab; }
+.vl-imged__surface--panning { cursor: grabbing; }
+.vl-imged__zoom {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  transform-origin: center;
+}
+.vl-imged__result,
+.vl-imged__orig {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  container-type: size;
+}
+.vl-imged__result[hidden],
+.vl-imged__orig[hidden] {
+  display: none;
+}
+.vl-imged__orig-frame,
+.vl-imged__result-frame {
+  --vl-imged-ratio: 1;
+  position: relative;
+  display: block;
+  width: min(100cqw, calc(100cqh * var(--vl-imged-ratio)));
+  aspect-ratio: var(--vl-imged-ratio);
+}
+.vl-imged__result-frame > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.vl-imged__mark {
+  position: absolute;
+  pointer-events: none;
+}
+.vl-imged__orig-canvas {
+  width: 100%;
+  height: 100%;
+}
+.vl-imged__orig-canvas > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@media (max-width: 900px) {
+  .vl-imged__surface { flex-basis: auto; }
+}
+
+/* Clear, readable info tip banner beneath the preview */
+.vl-imged__tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--fs-small);
+  line-height: 1.35;
+}
+.vl-imged__tip--active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+}
+.vl-imged__tip-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
+.vl-imged__tip-icon > svg {
+  width: 16px;
+  height: 16px;
+}
+.vl-imged__tip-text {
+  min-width: 0;
+}
+
+.vl-imged__empty {
+  margin: 0;
+  max-width: 34ch;
+  text-align: center;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.vl-imged__status {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.vl-imged__controls {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.vl-imged__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.vl-imged__panel[hidden] {
+  display: none;
+}
+.vl-imged__group-title {
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.vl-imged__group-desc {
+  margin: -4px 0 0;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  color: var(--muted);
+}
+.vl-imged__palette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.vl-imged__palette[hidden] {
+  display: none;
+}

@@ -25,7 +25,9 @@
 //
 // An inset shrinks the region first (a vertex offset with a mitre cap — enough for the blanks
 // this fills, and it gives up cleanly on an outline it cannot shrink: a cut then measures every
-// hole against the bare outline instead, a score or an engrave runs to the edge and says so).
+// hole against the bare outline instead, a score or an engrave runs to the edge and says so). It
+// grows the region's reserves as it shrinks the outline, and one grown out past its island is
+// taken out of the island (`reservesInside`).
 import { EdgeIndex, clipHoleToRegion, clipIslandToRegion, clipPolylines, dedupeIslands, dropNearDuplicates, mergeLines, outlineOfRegions, trimNearEdge } from './clip';
 import { bboxOfShapes, boxCentre, boxValid, isConvex, pointSegmentDistance, poleOf, ringLength, segmentDistance, segmentsIntersect, signedArea, slot as slotRing } from './geom';
 import { FINGER_BAND, FINGER_LONG, FINGER_MIN, FLOORED_QUIET, FLOOR_SLACK, HELD_SHARE, KERF_WALL, LATTICE_MIN_AREA, LATTICE_MIN_WIDTH, NEAR_EMPTY, SLOT_LONG, SLOT_MIN_WIDTH, THINNEST_WOOD, betweenCuts, giveWay, latticeOf, nearestGaps, nothingReaches } from './lattice';
@@ -161,7 +163,8 @@ export function fillShape(region: Shapes, def: PatternDef, opts: FillOptions): F
   let marginOf: EdgeIndex | null = null;
   if (inset > 0) {
     const shrunk = insetShapes(live, inset);
-    if (shrunk) clipRegion = shrunk;
+    const zone = shrunk && reservesInside(shrunk);
+    if (zone) clipRegion = zone;
     else if (op === 'cut') marginOf = new EdgeIndex(live);
     else warnings.push(`Could not keep a ${inset} mm margin on this outline; the pattern runs to the edge.`);
   }
@@ -1121,6 +1124,79 @@ export function insetShapes(shapes: Shapes, d: number): Shapes | null {
   }
   return out.length ? out : null;
 }
+
+/**
+ * The inset region with each reserve held inside its own island. Shrinking an outline grows its
+ * holes, so a reserve nearly as wide as its island (a tile at the foot of a band) comes out reaching
+ * past the shrunk outline — and every inside test here is even-odd, which read the reserve's part
+ * outside the outline as material: the pattern filled it, past the margin and past the outline
+ * itself. Such an island is its shrunk outline less each reserve, traced by the general clip: a
+ * reserve right across it cuts it in two, one round all of it leaves nothing, and one wholly outside
+ * it is no reserve at all. An island whose reserves all lie inside its outline is handed on as it
+ * is — and so is one whose reserve reaches past it by no more than the offset's rounding (`HAIR`: a
+ * frame exactly twice the inset wide, whose grown reserve lies along the shrunk outline). Null when
+ * the clip gives up on a crossing even with the reserve nudged off an edge it lay along (`NUDGE`):
+ * no zone, as when the offset folds.
+ */
+function reservesInside(shapes: Shapes): Shapes | null {
+  const out: Shapes = [];
+  for (const island of shapes) {
+    const outer = island[0]!;
+    const reserves = island.slice(1);
+    if (!reserves.length) {
+      out.push(island);
+      continue;
+    }
+    const edges = new EdgeIndex([[outer]]);
+    const inside = (r: Ring): boolean => {
+      if (classify(r, edges) === 'inside') return true;
+      // (Pulled in by a hair: anticlockwise, its left is its inside.)
+      const pulled = offsetRingLeft(signedArea(r) > 0 ? r : [...r].reverse(), HAIR);
+      return !!pulled && classify(pulled, edges) === 'inside';
+    };
+    if (reserves.every(inside)) {
+      out.push(island);
+      continue;
+    }
+    // Taken away one at a time, so two reserves that overlap are not read as material where they do.
+    // A frame round the island makes the outside of a reserve a region to clip to.
+    const b = bboxOfShapes([island]);
+    const frame: Ring = [[b.minX - 1, b.minY - 1], [b.maxX + 1, b.minY - 1], [b.maxX + 1, b.maxY + 1], [b.minX - 1, b.maxY + 1]];
+    let pieces: Island[] = [[outer]];
+    for (const r of reserves) {
+      const rb = bboxOfShapes([[r]]);
+      const outside = new EdgeIndex([[frame, r]]);
+      const next: Island[] = [];
+      for (const piece of pieces) {
+        const pb = bboxOfShapes([piece]);
+        if (pb.maxX < rb.minX || rb.maxX < pb.minX || pb.maxY < rb.minY || rb.maxY < pb.minY) {
+          next.push(piece);
+          continue;
+        }
+        let left = clipIslandToRegion(piece, outside);
+        if (!left) {
+          // An edge of the reserve along an edge of the piece defeats the clip; grown by `NUDGE`
+          // (clockwise, its left is its outside), the reserve crosses where it only lay along.
+          const grown = offsetRingLeft(signedArea(r) > 0 ? [...r].reverse() : r, NUDGE);
+          left = grown && clipIslandToRegion(piece, new EdgeIndex([[frame, grown]]));
+        }
+        if (!left) return null;
+        next.push(...left);
+      }
+      pieces = next;
+    }
+    // Outers anticlockwise and holes clockwise, as the offset leaves them.
+    for (const piece of pieces) out.push(piece.map((ring, k) => ((signedArea(ring) > 0) === (k === 0) ? ring : [...ring].reverse())));
+  }
+  return out;
+}
+
+/** How far past its outline a reserve may reach and still lie inside it, mm: the rounding of two
+ *  offsets that meet edge to edge, far under anything a laser draws. */
+const HAIR = 1e-6;
+/** How far a reserve is grown when it lies edge to edge with its island, mm: well over the clip's
+ *  own snap (a ten-thousandth), well under a kerf. */
+const NUDGE = 0.01;
 
 function offsetRingLeft(ring: Ring, d: number): Ring | null {
   // The ring's edges, zero-length ones dropped: a start, a unit direction, a left normal.

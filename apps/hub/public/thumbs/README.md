@@ -32,3 +32,5 @@ Present:
   looks, two across at 800×600.
 - `pegboard.jpg`: a filled pegboard wall built from the app's own geometry (bins, hooks, shelves,
   cups, tape and tool holders).
+- `box-generator.png`: six of its box styles, built with the app's own geometry and lid decoration,
+  three across at 800×600 (`ALLOW_CHROME=1 node scripts/render-box-hub.mjs`).

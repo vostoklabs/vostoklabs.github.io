@@ -49,6 +49,15 @@ export interface SymbolLibraryOptions {
   /** The button that opened it. With one, on a screen wider than 760 px, the library opens
    *  as a dropdown under it rather than in the middle of the screen. */
   anchor?: HTMLElement;
+  /** The window's words, for a library of something other than symbols. Each one left out
+   *  keeps the symbol wording: region 'Symbols', categories 'Symbol categories', search
+   *  'Search symbols', placeholder 'Try paw, smile, heart…', and the count's nouns 'symbol' and
+   *  'symbols'. */
+  labels?: { region?: string; categories?: string; search?: string; placeholder?: string; one?: string; many?: string };
+  /** How big a tile is. 'large' is for pictures that are chosen by looking at them (patterns):
+   *  tiles about twice the size with the drawing filling them, in a wider, taller window.
+   *  Default 'small', the symbol grid. */
+  tiles?: 'small' | 'large';
 }
 
 export interface SymbolLibraryHandle {
@@ -58,6 +67,8 @@ export interface SymbolLibraryHandle {
 /** How many tiles a category or a search draws. Past that the count line asks for a search. */
 const SHOWN = 120;
 const DROPDOWN_WIDTH = 640;
+/** With large tiles: room for five of them in a row beside the categories. */
+const DROPDOWN_WIDTH_LARGE = 760;
 const DROPDOWN_MIN_VIEWPORT = 760;
 const EDGE = 12;
 
@@ -70,12 +81,15 @@ export function openSymbolLibrary(opts: SymbolLibraryOptions): SymbolLibraryHand
   let generation = 0;
   let closed = false;
 
-  const grid = el('div', { className: 'vl-symbol-library__grid', attrs: { role: 'group', 'aria-label': 'Symbols' } });
+  const words = opts.labels ?? {};
+  const one = words.one ?? 'symbol';
+  const many = words.many ?? 'symbols';
+  const grid = el('div', { className: 'vl-symbol-library__grid', attrs: { role: 'group', 'aria-label': words.region ?? 'Symbols' } });
   const count = el('p', { className: 'vl-hint vl-symbol-library__count', attrs: { 'aria-live': 'polite' } });
-  const nav = el('nav', { className: 'vl-symbol-library__nav', attrs: { 'aria-label': 'Symbol categories' } });
+  const nav = el('nav', { className: 'vl-symbol-library__nav', attrs: { 'aria-label': words.categories ?? 'Symbol categories' } });
   const search = textField({
-    label: 'Search symbols',
-    placeholder: 'Try paw, smile, heart…',
+    label: words.search ?? 'Search symbols',
+    placeholder: words.placeholder ?? 'Try paw, smile, heart…',
     value: '',
     onInput: (q) => {
       query = q;
@@ -122,7 +136,8 @@ export function openSymbolLibrary(opts: SymbolLibraryOptions): SymbolLibraryHand
       })
     : null;
 
-  const content = el('div', { className: 'vl-symbol-library' }, [
+  const large = opts.tiles === 'large';
+  const content = el('div', { className: large ? 'vl-symbol-library vl-symbol-library--large' : 'vl-symbol-library' }, [
     el('div', { className: 'vl-symbol-library__search' }, [search, ...(uploadButton ? [uploadButton] : [])]),
     el('div', { className: 'vl-symbol-library__body' }, [
       nav,
@@ -151,7 +166,7 @@ export function openSymbolLibrary(opts: SymbolLibraryOptions): SymbolLibraryHand
     // Right edge under the anchor's right edge, just below it; kept on screen both ways.
     const position = () => {
       const r = anchor.getBoundingClientRect();
-      const width = Math.min(DROPDOWN_WIDTH, window.innerWidth - 2 * EDGE);
+      const width = Math.min(large ? DROPDOWN_WIDTH_LARGE : DROPDOWN_WIDTH, window.innerWidth - 2 * EDGE);
       box.style.width = `${width}px`;
       const height = box.getBoundingClientRect().height;
       box.style.left = `${Math.max(EDGE, Math.min(r.right - width, window.innerWidth - width - EDGE))}px`;
@@ -187,8 +202,8 @@ export function openSymbolLibrary(opts: SymbolLibraryOptions): SymbolLibraryHand
     grid.replaceChildren();
     const n = entries.length;
     count.textContent = n
-      ? `${n} symbol${n === 1 ? '' : 's'}${n > SHOWN ? ` · showing first ${SHOWN}, search to narrow` : ''}`
-      : `No symbols found. Try another name${upload ? ' or import an SVG' : ''}.`;
+      ? `${n} ${n === 1 ? one : many}${n > SHOWN ? ` · showing first ${SHOWN}, search to narrow` : ''}`
+      : `No ${many} found. Try another name${upload ? ' or import an SVG' : ''}.`;
     for (const entry of entries.slice(0, SHOWN)) {
       const tile = button({
         label: '',

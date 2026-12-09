@@ -3,6 +3,7 @@ import '@vostok/layout/ui.css';
 import { BRAND } from '@vostok/brand';
 import { makeGrid } from '@vostok/layout';
 import { insideEditor } from '@vostok/layout/ui';
+import { NO_PATTERN, openPatternLibrary, patternChooser, patternRow } from '@vostok/patterns/ui';
 import {
   el,
   linkButton,
@@ -80,6 +81,9 @@ import {
   thumbTile,
   openSvgImport,
   fontChooser,
+  compactFontChooser,
+  divider,
+  openImageEditor,
   symbolPickerButton,
   symbolTextField,
   openSymbolLibrary,
@@ -2971,6 +2975,40 @@ app.append(
         return inWindow(editor.root);
       })(),
     ),
+  ),
+  entry(
+    'patternChooser() · patternRow() · openPatternLibrary() · compactFontChooser() · openImageEditor() · divider()',
+    'Patterns, compact pickers & divider',
+    'Pattern swatch chooser and library, compact font chooser, image editor, and panel divider.',
+    (() => {
+      const patRow = patternRow({ value: 'honeycomb', onPick: () => {} });
+      const patChooser = patternChooser({
+        value: NO_PATTERN,
+        curated: ['honeycomb', 'triangles', 'asanoha', 'cubes', 'dots'],
+        allowNone: true,
+        onChange: () => {},
+      });
+      const openLibBtn = button({
+        label: 'Open pattern library',
+        emphasis: 'secondary',
+        onClick: () => openPatternLibrary({ value: 'honeycomb', onPick: () => {} }),
+      });
+      const compactFonts = compactFontChooser({
+        fonts: DEMO_FACES,
+        curated: ['impact', 'script', 'georgia'],
+        value: 'sans',
+        sample: 'Vostok',
+        onChange: () => {},
+      });
+      const imgEditBtn = button({
+        label: 'Image editor',
+        emphasis: 'secondary',
+        onClick: () => {
+          void openImageEditor;
+        },
+      });
+      return el('div', { className: 'kit-sidebar-frame' }, [patRow.root, divider(), patChooser, openLibBtn, compactFonts, imgEditBtn]);
+    })(),
   ),
 );
 

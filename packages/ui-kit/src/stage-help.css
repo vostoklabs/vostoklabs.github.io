@@ -1,0 +1,39 @@
+/* The stage's helper list, see components/stage-help.ts. Bottom-right, the corner the status line
+   (bottom-left), the tools (top-left) and the plate picker (top-right) leave free. Small, muted
+   and see-through: it is there when looked for and never competes with the model or the status. */
+.vl-stage-help {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-3);
+  /* Under the status line (5), as the old hint is: if the two ever meet, the message wins. */
+  z-index: 4;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: calc(var(--space-1) / 2) var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  font-size: var(--fs-micro);
+  line-height: 1.35;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+.vl-stage-help:empty { display: none; }
+.vl-stage-help__input {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+  opacity: 0.8;
+}
+.vl-stage-help__does { margin: 0; }
+
+/* Hidden where it would cover the model: a narrow window (the stage is small and the status line
+   needs the bottom) and a short one. The old hint goes at the same width. Not by the kind of
+   pointer: a laptop with a touch screen and a mouse can report either, and a phone is narrow. */
+@media (max-width: 900px), (max-height: 560px) {
+  .vl-stage-help { display: none; }
+}

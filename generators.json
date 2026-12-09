@@ -1091,6 +1091,68 @@
       ]
     },
     {
+      "id": "box-generator",
+      "name": "3D Box Generator",
+      "route": "app",
+      "status": "live",
+      "appUrl": "/box-generator/",
+      "blurb": "Design custom 3D-printable boxes in 10 mechanisms — hinged, sliding, lift-off and open trays — with custom compartment layouts and lid decoration.",
+      "topics": [
+        "boxes",
+        "desk-home"
+      ],
+      "process": "3d-print",
+      "intro": "3D Box Generator builds print-ready boxes sized to what goes inside or outside, in millimetres or inches. Pick from ten box architectures: Rugged Case, Deep Rugged Case, Smooth Hinged Box, Squared and Rounded Slide Sleeves, Sliding Rail Lid, Slim Sliding Case, Lift-Off Lid, Drop-In Lid, and Open Tray.\n\nDivide the inside with a quick Columns × Rows grid, or switch to Custom sections to drag dividers, split compartments asymmetrically, and type exact sizes in a 2D plan.\n\nDecorate the lid face-down on the build plate with 330+ geometric patterns (color inlay or carved), custom text in 257 bundled fonts, 1,500+ vector icons, your own SVGs, or multi-colour traced images — then drag, resize, and rotate everything directly in Lid design mode.\n\nExport a ready-to-slice 3MF with multicolor parts and multi-plate splitting built in.",
+      "features": [
+        [
+          "Ten box mechanisms",
+          "Print-in-place hinged cases, slide sleeves, rail lids, lift-off and drop-in lids, and open trays."
+        ],
+        [
+          "Simple or custom sections",
+          "Quick Columns × Rows grids, or a 2D Sections editor to drag dividers and type exact compartment sizes."
+        ],
+        [
+          "Inside or outside sizing",
+          "Size by the space inside or the outer footprint, in millimetres or inches, with interactive 3D dimension arrows."
+        ],
+        [
+          "330+ lid patterns",
+          "Color inlay or carved background patterns with adjustable scale, line width, angle, and offset."
+        ],
+        [
+          "Text, icons, SVGs & photos",
+          "Combine up to six elements on the lid with outlines, plaques, and direct drag/resize/rotate in Lid design mode."
+        ],
+        [
+          "Guided setup & undo/redo",
+          "Step-by-step wizard or instant template gallery, full undo/redo history, project save/load, and 3MF export."
+        ]
+      ],
+      "media": [
+        {
+          "type": "image",
+          "src": "/media/box-generator/showcase-grid.jpg",
+          "alt": "Six 3D box styles including hinged rugged cases, slide sleeves, rail lids, and lift-off lid boxes"
+        },
+        {
+          "type": "image",
+          "src": "/media/box-generator/rugged-case.jpg",
+          "alt": "Print-in-place Rugged Case with a two-color inlaid triangle pattern on the lid"
+        },
+        {
+          "type": "image",
+          "src": "/media/box-generator/open-compartments.jpg",
+          "alt": "Open Lift-Off Lid box with custom asymmetric internal compartments"
+        },
+        {
+          "type": "image",
+          "src": "/media/box-generator/slide-sleeve.jpg",
+          "alt": "Squared Slide Sleeve drawer pulled halfway open with a carved cube pattern"
+        }
+      ]
+    },
+    {
       "id": "large-box",
       "name": "Large Customizable Box",
       "route": "mw",

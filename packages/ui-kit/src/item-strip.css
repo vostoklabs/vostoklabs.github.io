@@ -1,0 +1,126 @@
+/* ------------------------------------------------------------------ item strip */
+/* `itemStrip()`: small square tiles, one per item of a design, the picked one ringed, each with a
+   remove cross, a dashed plus tile at the end. The row wraps onto a second line rather than
+   scrolling sideways. The look of `pictureStrip()`, at a smaller tile. */
+.vl-item-strip {
+  --item-strip-size: 52px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  /* Room for the selected ring and the remove cross, which stand out past the tile. */
+  padding: 7px 7px 3px 3px;
+}
+.vl-item-strip__cell { position: relative; flex: 0 0 auto; }
+.vl-item-strip__tile,
+.vl-item-strip__add {
+  display: grid;
+  place-items: center;
+  inline-size: var(--item-strip-size);
+  block-size: var(--item-strip-size);
+  padding: 18%;
+  overflow: hidden;
+  border-color: var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-2);
+  color: var(--text);
+  transition: border-color var(--dur-hover) var(--ease-standard);
+}
+.vl-item-strip__tile > svg,
+.vl-item-strip__tile > img,
+.vl-item-strip__tile > canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+.vl-item-strip__add {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  padding: 28%;
+}
+.vl-item-strip__add > svg { inline-size: 100%; block-size: 100%; }
+.vl-item-strip__add:hover { color: var(--text); }
+.vl-item-strip__tile:hover,
+.vl-item-strip__add:hover { border-color: var(--accent); }
+/* The picked tile is ringed, not only bordered: a 1 px line is too faint to find on a busy picture. */
+.vl-item-strip__tile[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* The remove cross: on the picked tile, and on any tile under the pointer or the focus. */
+.vl-item-strip__remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: none;
+  inline-size: 20px;
+  block-size: 20px;
+  padding: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+.vl-item-strip__remove > svg { inline-size: 14px; block-size: 14px; }
+.vl-item-strip__cell[data-selected] > .vl-item-strip__remove,
+.vl-item-strip__cell:hover > .vl-item-strip__remove,
+.vl-item-strip__cell:focus-within > .vl-item-strip__remove { display: grid; place-items: center; }
+/* A bigger target where the pointer is a finger; the glyph stays the same size. */
+@media (pointer: coarse) {
+  .vl-item-strip__remove::after { content: ''; position: absolute; inset: -12px; }
+}
+
+/* `add.layout: 'cards'`: what can be added, each a card with its icon, name and one line, under
+   the row of what is there. */
+.vl-item-strip-block { display: grid; gap: var(--space-3, 12px); min-width: 0; }
+.vl-item-strip-block > .vl-item-strip[hidden],
+.vl-item-strip__choices[hidden] { display: none; }
+.vl-item-strip__choices { display: grid; gap: var(--space-2); }
+.vl-item-strip__choices > .vl-label { margin: 0; }
+.vl-item-strip__choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.vl-item-strip__choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-hover) var(--ease-standard),
+    background var(--dur-hover) var(--ease-standard);
+}
+.vl-item-strip__choice:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel-2));
+}
+.vl-item-strip__choice:focus-visible { outline: none; box-shadow: var(--ring); }
+.vl-item-strip__choice-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: var(--radius-s, 6px);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.vl-item-strip__choice-icon > svg { inline-size: 18px; block-size: 18px; }
+.vl-item-strip__choice-text { display: grid; gap: 2px; min-width: 0; }
+.vl-item-strip__choice-label { font-weight: 600; font-size: var(--control-fs); line-height: 1.2; }
+.vl-item-strip__choice-desc {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

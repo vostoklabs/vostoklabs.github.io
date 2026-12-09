@@ -248,6 +248,19 @@
 .vl-btn--secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 
 /* Ghost: quiet, no fill, for low-emphasis actions (theme toggle, etc.). */
+/* Tonal: clearly a button, in the accent, without the weight of the one primary. */
+.vl-btn--tonal {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius-btn-primary);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.vl-btn--tonal:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--accent);
+}
+
 .vl-btn--ghost {
   background: transparent;
   border-color: transparent;

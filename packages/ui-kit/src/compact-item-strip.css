@@ -1,0 +1,119 @@
+/* ------------------------------------------------------------------ compact item strip */
+/* `compactItemStrip()`: tighter tiles (40px, 5–6 per row) and slimmer add cards (36px tall) so
+   multi-item right panels keep the font/symbol picker visible without scrolling. */
+.vl-cstrip {
+  --cstrip-size: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 5px 2px 2px;
+}
+.vl-cstrip__cell { position: relative; flex: 0 0 auto; }
+.vl-cstrip__tile,
+.vl-cstrip__add {
+  display: grid;
+  place-items: center;
+  inline-size: var(--cstrip-size);
+  block-size: var(--cstrip-size);
+  padding: 14%;
+  overflow: hidden;
+  border-color: var(--line);
+  border-radius: var(--radius-s, 6px);
+  background: var(--panel-2);
+  color: var(--text);
+  transition: border-color var(--dur-hover) var(--ease-standard);
+}
+.vl-cstrip__tile > svg,
+.vl-cstrip__tile > img,
+.vl-cstrip__tile > canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+.vl-cstrip__add {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  padding: 26%;
+}
+.vl-cstrip__add > svg { inline-size: 100%; block-size: 100%; }
+.vl-cstrip__add:hover { color: var(--text); }
+.vl-cstrip__tile:hover,
+.vl-cstrip__add:hover { border-color: var(--accent); }
+.vl-cstrip__tile[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.vl-cstrip__remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: none;
+  inline-size: 18px;
+  block-size: 18px;
+  padding: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+.vl-cstrip__remove > svg { inline-size: 12px; block-size: 12px; }
+.vl-cstrip__cell[data-selected] > .vl-cstrip__remove,
+.vl-cstrip__cell:hover > .vl-cstrip__remove,
+.vl-cstrip__cell:focus-within > .vl-cstrip__remove { display: grid; place-items: center; }
+@media (pointer: coarse) {
+  .vl-cstrip__remove::after { content: ''; position: absolute; inset: -12px; }
+}
+
+.vl-cstrip-block { display: grid; gap: 8px; min-width: 0; }
+.vl-cstrip-block > .vl-cstrip[hidden],
+.vl-cstrip__choices[hidden] { display: none; }
+.vl-cstrip__choices { display: grid; gap: 6px; }
+.vl-cstrip__choices > .vl-label { margin: 0; }
+.vl-cstrip__choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.vl-cstrip__choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s, 6px);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-hover) var(--ease-standard),
+    background var(--dur-hover) var(--ease-standard);
+}
+.vl-cstrip__choice:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel-2));
+}
+.vl-cstrip__choice:focus-visible { outline: none; box-shadow: var(--ring); }
+.vl-cstrip__choice-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.vl-cstrip__choice-icon > svg { inline-size: 15px; block-size: 15px; }
+.vl-cstrip__choice-text { display: grid; gap: 1px; min-width: 0; }
+.vl-cstrip__choice-label { font-weight: 600; font-size: 13px; line-height: 1.15; }
+.vl-cstrip__choice-desc {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

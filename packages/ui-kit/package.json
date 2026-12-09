@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./build-loop": "./src/build-loop.ts",
     "./symbols": "./src/components/symbol-chooser.ts",
+    "./symbol-compact": "./src/components/symbol-compact.ts",
     "./symbol-rules": "./src/symbols/rules.ts",
     "./styles.css": "./src/styles.css"
   },

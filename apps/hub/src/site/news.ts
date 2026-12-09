@@ -10,6 +10,7 @@ export interface NewsItem {
 }
 
 export const NEWS: NewsItem[] = [
+  { date: '2026-12', kind: 'New', generator: 'box-generator', text: 'Ten 3D-printable box mechanisms with custom compartment layouts, 330+ lid patterns, text, icons and image tracing.' },
   { date: '2026-12', kind: 'New', generator: 'pegboard', text: 'Hooks, bins, shelves and holders for your pegboard, sized to what hangs on them.' },
   { date: '2026-11', kind: 'New', generator: 'ornament-studio', text: 'Christmas baubles and ornaments with your names on them, with a hanger that screws in.' },
   { date: '2026-10', kind: 'New', generator: 'business-card', text: 'Business cards in two or three colours, with a QR code and a pocket for an NFC tag.' },

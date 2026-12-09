@@ -162,6 +162,12 @@ export function skeleton(opts: { width?: string; height?: string; className?: st
   return node;
 }
 
+/** A thin wordless line across a settings panel: the few settings most people change above it,
+ *  the rest under it. */
+export function divider(): HTMLElement {
+  return el('hr', { className: 'vl-divider', attrs: { 'aria-hidden': 'true' } });
+}
+
 /* ---------------- Checkbox ---------------- */
 
 export interface CheckboxOptions {

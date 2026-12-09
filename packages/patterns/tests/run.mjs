@@ -630,6 +630,62 @@ for (const def of P.PATTERNS) {
   }
 }
 
+// ---- 16. a reserve the inset grows out past its island ----
+// The inset shrinks an outline and grows its reserves, and every inside test is even-odd: a reserve
+// grown out past the shrunk outline had its outside part read as material, and the pattern filled
+// it — past the margin, and past the outline itself. A card's left band (to x = −17.25) with a
+// 19.65 mm tile at its foot: grown by the 4 mm margin, the tile reaches past the band on both sides
+// and below, and Cubes was engraved from x = −46.05, on a card whose edge is at −42.5.
+{
+  const card = P.roundedRect(0, 0, 85, 55, 3);
+  const band = P.clipToConvex(card, P.rect(-71.25, 0, 108, 100));
+  const region = [[band, P.roundedRect(-31.875, -13.675, 19.65, 19.65, 1).reverse()]];
+  // The least distance from the points to the region's edges; −1 when one is off the region.
+  const clearance = (points, region) => {
+    let best = Infinity;
+    for (const p of points) {
+      if (!P.insideShapes(region, p)) return -1;
+      for (const island of region) for (const ring of island) for (let i = 0; i < ring.length; i++) best = Math.min(best, segDist(p, p, ring[i], ring[(i + 1) % ring.length]));
+    }
+    return best;
+  };
+  const cubes = P.patternById('cubes');
+  const engrave = P.fillShape(region, cubes, { op: 'engrave', scale: 0.7, inset: 4, strokeWidth: 0.7 });
+  const score = P.fillShape(region, cubes, { op: 'score', scale: 0.7, inset: 4 });
+  const cut = P.fillShape(region, P.patternById('dots'), { op: 'cut', scale: 0.7, inset: 4, web: 1.4 });
+  const e = clearance(engrave.shapes.flat(2), region);
+  ok(engrave.shapes.length > 0 && e >= 4 - 0.35 - 0.01 && P.bboxOfShapes(engrave.shapes).maxY > 20, `reserve past its island, engrave: ${engrave.shapes.length} bands, all ${e.toFixed(3)} mm in (the margin less half a band), the band above the tile still filled`);
+  const s = clearance(score.paths.flat(), region);
+  ok(score.paths.length > 0 && s >= 4 - 0.01, `reserve past its island, score: ${score.paths.length} runs, all ${s.toFixed(3)} mm in`);
+  const c = clearance(cut.shapes.flat(2), region);
+  ok(cut.shapes.length > 0 && !cut.lattice && c >= 4 - 0.01, `reserve past its island, cut: ${cut.shapes.length} holes, all ${c.toFixed(3)} mm in`);
+  // The tile's left edge 8 mm in from the band's: grown, it lies along the shrunk outline there as it
+  // crosses it at the foot — an edge along an edge, where the clip alone gives up.
+  const flush = [[band, P.rect(-28, -15, 13, 17).reverse()]];
+  const along = P.fillShape(flush, P.patternById('hatch'), { op: 'score', inset: 4 });
+  const a = clearance(along.paths.flat(), flush);
+  ok(along.paths.length > 0 && along.warnings.length === 0 && a >= 4 - 0.01, `reserve along its island's edge: the margin kept (${along.paths.length} runs, all ${a.toFixed(3)} mm in; ${along.warnings[0] ?? 'nothing said'})`);
+  // Grown by the margin, a reserve can cover all of what the margin leaves: nothing to fill.
+  const swallowed = [[P.rect(0, 0, 30, 20), P.rect(0, 0, 26, 16).reverse()]];
+  const left = ['engrave', 'score', 'cut'].map((op) => P.fillShape(swallowed, P.patternById('dots'), { op, inset: 1.5 }));
+  ok(left.every((r) => r.shapes.length + r.paths.length === 0 && !r.lattice), `a reserve round all of its island: nothing drawn (${left.map((r) => r.shapes.length + r.paths.length).join(', ')})`);
+  // A reserve the inset leaves inside its island — or lays exactly along its shrunk outline, a frame
+  // twice the margin wide — is handed on as it was: these fills are pinned as drawn before.
+  const digest = (r) => createHash('sha256').update(JSON.stringify([r.shapes, r.paths, r.stats, r.warnings])).digest('hex').slice(0, 16);
+  const plate = [[P.roundedRect(0, 0, 90, 60, 8), P.circle(10, 5, 12, 64).reverse()]];
+  const frame = [[card, P.roundedRect(0, 0, 69, 39, 2).reverse()]];
+  const KEPT = [
+    ['honeycomb', plate, { op: 'cut' }, '7e0cfd5c4fcf44a0'],
+    ['cubes', plate, { op: 'engrave', inset: 4, strokeWidth: 0.7 }, 'c5608b7ee35f0b59'],
+    ['kikko', plate, { op: 'score', inset: 4 }, 'c0275e34546afb81'],
+    ['hatch', frame, { op: 'score', inset: 4 }, 'a9db9abc1d246044'],
+  ];
+  for (const [id, region, o, want] of KEPT) {
+    const got = digest(P.fillShape(region, P.patternById(id), o));
+    ok(got === want, `reserve inside its island, ${id} ${o.op} on the ${region === plate ? 'plate' : 'frame'}: ${got} (pinned ${want})`);
+  }
+}
+
 /** Least distance between two closed rings, mm. */
 function ringGap(a, b) {
   let best = Infinity;

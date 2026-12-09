@@ -138,6 +138,82 @@ export function stageRow(nodes: HTMLElement[], opts: StageRowOptions = {}): HTML
   return el('div', { className: opts.wide ? 'vl-stage__row vl-stage__row--wide' : 'vl-stage__row' }, nodes);
 }
 
+// ------------------------------------------------------------ stage header --
+
+export interface StageHeaderView<T extends string = string> {
+  value: T;
+  label: string;
+  /** Raw SVG string from `ICONS`, before the label. */
+  icon?: string;
+}
+
+export interface StageHeaderOptions<T extends string = string> {
+  /** The bar's accessible name. */
+  label?: string;
+  /** The views the stage can be in (3D, a flat design view), as the bar's big switch. */
+  views: { options: StageHeaderView<T>[]; value: T; onChange(value: T): void; label?: string };
+  /** At the bar's right end: the build-plate picker and the like (`end` is where they go). */
+  end?: HTMLElement[];
+  /** Under the bar, floating on the stage: how the view in use is shown. */
+  below?: HTMLElement[];
+}
+
+export interface StageHeader<T extends string = string> {
+  root: HTMLElement;
+  /** The bar's right end, for a block that mounts itself into a container (the plate picker). */
+  end: HTMLElement;
+  /** Reflect a view set elsewhere. Fires nothing. */
+  setValue(value: T): void;
+  /** Show or hide a view: one the thing on the stage has no use for goes away. Fires nothing. */
+  setViewVisible(value: T, on: boolean): void;
+}
+
+export function stageHeader<T extends string = string>(opts: StageHeaderOptions<T>): StageHeader<T> {
+  const buttons = new Map<T, HTMLButtonElement>();
+  const groupAttrs: Record<string, string> = { role: 'group' };
+  if (opts.views.label) groupAttrs['aria-label'] = opts.views.label;
+  const views = el('div', { className: 'vl-stage-header__views', attrs: groupAttrs });
+  const setValue = (value: T) => {
+    for (const [v, b] of buttons) {
+      b.classList.toggle('is-active', v === value);
+      b.setAttribute('aria-pressed', String(v === value));
+    }
+  };
+  for (const o of opts.views.options) {
+    const b = el('button', {
+      className: 'vl-stage-header__view',
+      attrs: { type: 'button', 'aria-pressed': 'false' },
+      on: {
+        click: () => {
+          setValue(o.value);
+          opts.views.onChange(o.value);
+        },
+      },
+    }) as HTMLButtonElement;
+    if (o.icon) b.append(svgEl(o.icon));
+    b.append(el('span', { text: o.label }));
+    buttons.set(o.value, b);
+    views.append(b);
+  }
+  setValue(opts.views.value);
+
+  const end = el('div', { className: 'vl-stage-header__end' }, opts.end ?? []);
+  const barAttrs: Record<string, string> = { role: 'toolbar' };
+  if (opts.label) barAttrs['aria-label'] = opts.label;
+  const bar = el('div', { className: 'vl-stage-header__bar', attrs: barAttrs }, [views, end]);
+  const below = el('div', { className: 'vl-stage-header__below' }, opts.below ?? []);
+  const root = el('div', { className: 'vl-stage-header' }, [bar, below]);
+  return {
+    root,
+    end,
+    setValue,
+    setViewVisible: (value, on) => {
+      const b = buttons.get(value);
+      if (b) b.hidden = !on;
+    },
+  };
+}
+
 // ------------------------------------------------------------- preview bar --
 
 export interface PreviewBarToggle {

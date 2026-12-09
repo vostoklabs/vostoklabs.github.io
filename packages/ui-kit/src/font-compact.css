@@ -1,0 +1,63 @@
+/* Compact font chooser, see components/font-compact.ts. The scroll box, the chosen row and the
+   row under the box are pick-scroll.css. Its own classes only: the font chooser, cards and
+   picker rules in font-picker.css and patterns.css are not touched from here. */
+
+.vl-font-compact {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.vl-font-compact > .vl-label { margin-bottom: 0; }
+
+/* One row per face, one fixed height, a hairline apart. */
+.vl-font-compact__list {
+  display: grid;
+  grid-auto-rows: var(--pick-row);
+  align-content: start;
+  gap: var(--pick-gap);
+}
+
+/* A face: the customer's text in it, then its name, small, at the row's end. The text claims its
+   whole width first (a 12-character sample fits at 300 px); the name takes what is left and is
+   the one shortened when there is not enough. */
+.vl-font-compact__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-2);
+  text-align: start;
+}
+.vl-font-compact__row > .vl-thumb__text {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  font-size: calc(var(--control-fs) * 1.35);
+  line-height: 1.25;
+  text-align: start;
+}
+.vl-font-compact__name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-micro);
+  line-height: 1.2;
+  color: var(--muted);
+  text-align: end;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A face that cannot write the text: marked beside the text, never hidden or greyed. */
+.vl-font-compact__warn {
+  flex: none;
+  font-size: var(--fs-micro);
+  line-height: 1;
+  color: var(--warn);
+}
+
+/* The library dialog: the picker, then "Use your own font". */
+.vl-font-compact__library {
+  display: grid;
+  gap: var(--space-3);
+}

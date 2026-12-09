@@ -196,6 +196,8 @@ export const ICONS = {
   hanger: stroke('<circle cx="12" cy="7" r="5"/><path d="M12 12v9.5"/><path d="m9.5 15 5-1.5"/><path d="m9.5 18 5-1.5"/><path d="m10.25 20.75 3.5-1"/>', 18),
   // A die showing five: a random pick, "Surprise me". Our own drawing.
   dice: stroke('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="16" cy="8" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="8" cy="16" r="1.1" fill="currentColor"/><circle cx="16" cy="16" r="1.1" fill="currentColor"/>', 18),
+  // A circle with a slash: "None" option in a visual swatch grid. Lucide's `ban`.
+  ban: stroke('<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>', 18),
 } as const;
 
 /** Parse a raw SVG string into an element. */
