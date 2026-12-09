@@ -633,8 +633,8 @@ const GOLDEN: Record<string, Record_> = {
     "camera": "110.5499 -110.5499 64.9251 looking at 0 0 0.75",
     "scene": "c92b9868",
     "frames": "none; 0 waiting",
-    "gl": "71 calls #ad0689e9",
-    "held": "1 geometries, 1 textures, 3 programs (8 users), 3 buffers, 0 vertex arrays, 5 GL textures",
+    "gl": "80 calls #5dee04ef",
+    "held": "0 geometries, 0 textures, 0 programs (0 users), 0 buffers, 0 vertex arrays, 4 GL textures",
     "page": "0 in the stage, 0 window listeners, 0 contexts lost"
   },
   "B: made": {
@@ -642,79 +642,79 @@ const GOLDEN: Record<string, Record_> = {
     "scene": "7c06a07c",
     "frames": "60 -60 45 at 800x600, 3 draws; 1 waiting",
     "gl": "731 calls #97f17ddd",
-    "held": "15 geometries, 2 textures, 6 programs (12 users), 44 buffers, 17 vertex arrays, 11 GL textures"
+    "held": "15 geometries, 2 textures, 6 programs (12 users), 41 buffers, 17 vertex arrays, 10 GL textures"
   },
   "B: a fold rig on the grid": {
     "camera": "95.5783 -95.5783 72.4338 looking at 0 0 0.75",
     "scene": "5b25ab7e",
     "frames": "95.5783 -95.5783 72.4338 at 800x600, 3 draws; 1 waiting",
     "gl": "93 calls #40f09213",
-    "held": "15 geometries, 2 textures, 6 programs (12 users), 49 buffers, 17 vertex arrays, 11 GL textures"
+    "held": "15 geometries, 2 textures, 6 programs (12 users), 46 buffers, 17 vertex arrays, 10 GL textures"
   },
   "B: the fold moves": {
     "camera": "95.5783 -95.5783 72.4338 looking at 0 0 0.75",
     "scene": "afe8e71c",
     "frames": "95.5783 -95.5783 72.4338 at 800x600, 3 draws; 1 waiting",
     "gl": "11 calls #d65b65be",
-    "held": "15 geometries, 2 textures, 6 programs (12 users), 49 buffers, 17 vertex arrays, 11 GL textures"
+    "held": "15 geometries, 2 textures, 6 programs (12 users), 46 buffers, 17 vertex arrays, 10 GL textures"
   },
   "B: a cover": {
     "camera": "95.5783 -95.5783 72.4338 looking at 0 0 0.75",
     "scene": "afe8e71c",
     "frames": "78.7429 -88.0745 73.2189 at 384x384, 2 draws | 95.5783 -95.5783 72.4338 at 800x600, 3 draws; 1 waiting",
     "gl": "19 calls #8ec19da2",
-    "held": "15 geometries, 2 textures, 6 programs (12 users), 49 buffers, 17 vertex arrays, 11 GL textures",
+    "held": "15 geometries, 2 textures, 6 programs (12 users), 46 buffers, 17 vertex arrays, 10 GL textures",
     "pictures": "toBlob(image/png) 384x384"
   },
   "B: disposed": {
     "camera": "95.5783 -95.5783 72.4338 looking at 0 0 0.75",
     "scene": "5db31613",
     "frames": "none; 0 waiting",
-    "gl": "66 calls #c6be0fe9",
-    "held": "1 geometries, 1 textures, 3 programs (8 users), 6 buffers, 0 vertex arrays, 10 GL textures"
+    "gl": "75 calls #fbbc6b6e",
+    "held": "0 geometries, 0 textures, 0 programs (0 users), 0 buffers, 0 vertex arrays, 8 GL textures"
   },
   "C: made, no plate": {
     "camera": "60 -60 45 looking at 0 0 0",
     "scene": "976cf441",
     "frames": "60 -60 45 at 800x600, 0 draws; 1 waiting",
     "gl": "717 calls #76e39a12",
-    "held": "15 geometries, 2 textures, 6 programs (12 users), 47 buffers, 17 vertex arrays, 16 GL textures"
+    "held": "15 geometries, 2 textures, 6 programs (12 users), 41 buffers, 17 vertex arrays, 14 GL textures"
   },
   "C: parts, anchored and framed": {
     "camera": "46 -42 35.25 looking at -1 5 10",
     "scene": "fcc2f3a0",
     "frames": "46 -42 35.25 at 800x600, 3 draws; 1 waiting",
     "gl": "49 calls #5963e6e2",
-    "held": "18 geometries, 2 textures, 7 programs (15 users), 53 buffers, 20 vertex arrays, 16 GL textures"
+    "held": "18 geometries, 2 textures, 7 programs (15 users), 47 buffers, 20 vertex arrays, 14 GL textures"
   },
   "C: a drag on a plane": {
     "camera": "46 -42 35.25 looking at -1 5 10",
     "scene": "c3200e75",
     "frames": "46 -42 35.25 at 800x600, 3 draws; 1 waiting",
     "gl": "7 calls #2d2fd8cc",
-    "held": "18 geometries, 2 textures, 7 programs (15 users), 53 buffers, 20 vertex arrays, 16 GL textures"
+    "held": "18 geometries, 2 textures, 7 programs (15 users), 47 buffers, 20 vertex arrays, 14 GL textures"
   },
   "C: the plate for printing": {
     "camera": "46 -42 35.25 looking at -1 5 10",
     "scene": "d0003b45",
     "frames": "46 -42 35.25 at 800x600, 6 draws; 1 waiting",
     "gl": "69 calls #5e99d9d7",
-    "held": "18 geometries, 2 textures, 7 programs (15 users), 53 buffers, 20 vertex arrays, 16 GL textures"
+    "held": "18 geometries, 2 textures, 7 programs (15 users), 47 buffers, 20 vertex arrays, 14 GL textures"
   },
   "C: a picture of the view": {
     "camera": "46 -42 35.25 looking at -1 5 10",
     "scene": "d0003b45",
     "frames": "46 -42 35.25 at 1600x1200, 6 draws; 1 waiting",
     "gl": "26 calls #95eab825",
-    "held": "18 geometries, 2 textures, 7 programs (15 users), 53 buffers, 20 vertex arrays, 16 GL textures",
+    "held": "18 geometries, 2 textures, 7 programs (15 users), 47 buffers, 20 vertex arrays, 14 GL textures",
     "pictures": "toBlob(image/png) 1600x1200"
   },
   "C: disposed": {
     "camera": "46 -42 35.25 looking at -1 5 10",
     "scene": "b1532c81",
     "frames": "none; 0 waiting",
-    "gl": "71 calls #ad0689e9",
-    "held": "1 geometries, 1 textures, 3 programs (8 users), 9 buffers, 0 vertex arrays, 15 GL textures"
+    "gl": "80 calls #5dee04ef",
+    "held": "0 geometries, 0 textures, 0 programs (0 users), 0 buffers, 0 vertex arrays, 12 GL textures"
   }
 };
 

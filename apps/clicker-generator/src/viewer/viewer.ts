@@ -7,6 +7,8 @@ import { loadPlateChoice, type PlateChoice } from '@vostok/plates';
 import type { ClickerPart, MeshData, RGB, SwitchPlacement, ViewMode } from '../types';
 import { MAKERLAB } from 'virtual:makerlab';
 import { themeColorHex } from '@vostok/ui-kit';
+import { createGizmo, type GizmoPhase, type GizmoPose } from '@vostok/viewer/gizmo';
+import { LOOP_REACH_MM, LOOP_TILT_DEG, LOOP_WELD_MM, type LoopBase } from '../model/types';
 
 /* Scene background = the `--bg` token, read live. These two literals used to be written out
    by hand here and in four sibling files; they are `--bg` in each theme, so the viewport
@@ -27,6 +29,21 @@ export type CutterOverlay =
     rotation: number; z0: number; z1: number;
   };
 
+/** A placed keyring hole's cutter, in the parts' own frame: the ring's centre on the body's edge
+ *  at the tunnel's height, its centre-line radius and its bore radius, mm. `warn`: drawn in the
+ *  warning colour, where the build found no room for it. */
+export type HoleCutterMark = { x: number; y: number; z: number; R: number; r: number; warn?: boolean };
+/** Where a switch sits, as the preview's MX switch is seated: centre and height in the parts'
+ *  frame, mm, and its turn, degrees. */
+export type SwitchMark = { x: number; y: number; z: number; rotation: number };
+/** Model mode's keyring loop as its gizmo draws it: where it is, and its ring's outer radius,
+ *  hole radius and thickness, mm. */
+/** The keyring loop's gizmo. `state`: 'built', the loop on screen is the build's at this pose,
+ *  so only the handles show; 'moved', the pose is not built yet, so the piece it was welded to
+ *  shows without it and the loop is drawn where it goes, its arm run back to what it meets;
+ *  'refused', the build would not put it here, so it is drawn see-through. */
+export type LoopGizmoMark = { pose: GizmoPose; R: number; r: number; T: number; state: 'built' | 'moved' | 'refused' };
+
 /** A DOM grip the viewer places on the stage (the kit's `stageHandle()`): an element in the
  *  stage, positioned from the point it hangs off, or hidden with null. */
 export type PlaneHandle = HTMLElement & { place(at: { x: number; y: number } | null): void };
@@ -40,7 +57,10 @@ const FRAME_MUL = MAKERLAB ? 2.75 : 2.2;
 const FRAME_PAD = MAKERLAB ? 19 : 15;
 
 export interface Viewer {
-  setParts(parts: ClickerPart[], preserveCamera?: boolean): void;
+  /** `loopBase`: the piece a Model-mode build welded the keyring loop to, without the loop. It
+   *  stands in for that piece while the loop is being moved, and the frame is set on it, so
+   *  a loop moved and built never shifts the model. */
+  setParts(parts: ClickerPart[], preserveCamera?: boolean, loopBase?: LoopBase | null): void;
   setView(mode: ViewMode): void;
   /** Turn the cut on or off. Independent of assembled/exploded — you can cut either. */
   setSectionEnabled(on: boolean): void;
@@ -70,6 +90,17 @@ export interface Viewer {
   clearHighlight(): void;
   /** Model mode: draw the cutter over the parts, or clear it with null. */
   setCutterOverlay(o: CutterOverlay | null): void;
+  /** A keyring hole placed but not cut: its cutter, see-through, where it will cut. Null clears. */
+  setHoleCutter(c: HoleCutterMark | null): void;
+  /** The keyring hole's grip: the ring it hangs off (placed or cut), or null to hide it. While it
+   *  shows, the grip and a drawn cutter's ring can be dragged round the edge (`onHoleDrag`). */
+  setHoleGrip(at: HoleCutterMark | null): void;
+  /** The grip element (the kit's `stageHandle()`), kept beside the hole's ring every frame. */
+  setHoleHandle(handle: PlaneHandle | null): void;
+  /** A hole drag: where the pointer is on the tunnel's height plane, in the parts' frame, mm. */
+  onHoleDrag(cb: (x: number, y: number, phase: 'start' | 'move' | 'end') => void): void;
+  /** The switch the Clicker category is moving: an outline round its place on the top. Null clears. */
+  setSwitchMark(m: SwitchMark | null): void;
   /** How far Exploded lifts the top, mm; null = the image clicker's own, which grows with the
    *  model's height. A fixed gap is also framed, so a tall top never leaves the view. */
   setExplodeGap(mm: number | null): void;
@@ -82,6 +113,12 @@ export interface Viewer {
    *  a part to recolour. */
   setPickMode(mode: 'part' | 'surface'): void;
   onSurfacePick(cb: (x: number, y: number, z: number) => void): void;
+  /** Model mode's keyring loop: its gizmo at the pose, with the loop drawn on it until the build
+   *  has it, or hidden with null. The pose is ignored while the gizmo is held: the drag owns it
+   *  till it lets go. */
+  setLoopGizmo(g: LoopGizmoMark | null): void;
+  /** A drag of the loop's gizmo, as the pose it makes; `constrain` holds the pose as it goes. */
+  onLoopGizmo(cb: (pose: GizmoPose, phase: GizmoPhase) => void, constrain?: (p: GizmoPose) => GizmoPose): void;
   dispose(): void;
 }
 
@@ -221,6 +258,137 @@ export function createViewer(container: HTMLElement): Viewer {
   // `setParts` re-seats it on the plate.
   const overlayGroup = new THREE.Group();
   root.add(overlayGroup);
+  /* The preview's own marks: what a category is moving, or where a placed hole will cut. In the
+     parts' frame like the cutter, and like it never in a picture: every capture hides them. The
+     switch's outline is drawn on the switch, which sits in the base, so Exploded leaves it there. */
+  const marksGroup = new THREE.Group();
+  const switchMarkGroup = new THREE.Group();
+  marksGroup.add(switchMarkGroup);
+  root.add(marksGroup);
+  /* Model mode's keyring loop: the shelf's gizmo, and the loop drawn on it, its arm run back to
+     what it meets on screen, so a drag shows where the loop goes at once and the build catches
+     up. A mark like the others, so no picture ever shows it; its press is claimed before an orbit
+     or a tap can start. */
+  const loopMarkGroup = new THREE.Group();
+  marksGroup.add(loopMarkGroup);
+  let loopCb: ((pose: GizmoPose, phase: GizmoPhase) => void) | null = null;
+  let loopConstrain: ((p: GizmoPose) => GizmoPose) | null = null;
+  const loopGizmo = createGizmo({
+    camera,
+    dom: renderer.domElement,
+    parent: loopMarkGroup,
+    orbit: controls,
+    tiltRange: LOOP_TILT_DEG,
+    constrain: (p) => (loopConstrain ? loopConstrain(p) : p),
+    onChange: (p, phase) => loopCb?.(p, phase),
+  });
+  let loopMark: LoopGizmoMark | null = null;
+  /** The loop drawn on the gizmo, and what it was drawn for ('' = nothing drawn). */
+  let loopShape: THREE.Mesh | null = null;
+  let loopShapeKey = '';
+  /** Bumped by every `setParts`: the loop's arm is measured against what is on screen. */
+  let partsSeq = 0;
+  /** The piece the build welded the loop to: its meshes (the part and its stencil pair), its
+   *  geometry as built, and without the loop. */
+  let loopSwap: { meshes: THREE.Mesh[]; built: THREE.BufferGeometry; base: THREE.BufferGeometry } | null = null;
+  const loopSolidMat = new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.5, side: THREE.DoubleSide });
+  let loopGhostMat: THREE.MeshBasicMaterial | null = null;
+  const loopRay = new THREE.Raycaster();
+
+  function showLoopBase(on: boolean) {
+    if (!loopSwap) return;
+    const geo = on ? loopSwap.base : loopSwap.built;
+    for (const m of loopSwap.meshes) m.geometry = geo;
+  }
+
+  /** How far back along its arm the loop meets a piece on screen, mm, and that piece's colour;
+   *  null when nothing is within reach. The build's own probe, as a ray: from the ring's middle,
+   *  the opposite way to the way it faces. Starting inside a piece is meeting it at once. */
+  function loopReach(p: GizmoPose): { at: number; color: THREE.Color } | null {
+    const s = (p.spinDeg * Math.PI) / 180;
+    const t = (p.tiltDeg * Math.PI) / 180;
+    const d = new THREE.Vector3(Math.cos(t) * Math.cos(s), Math.cos(t) * Math.sin(s), Math.sin(t));
+    root.updateMatrixWorld(true);
+    const c = new THREE.Vector3(p.x, p.y, p.z);
+    const from = loopMarkGroup.localToWorld(c.clone());
+    const dir = d.clone().negate().transformDirection(loopMarkGroup.matrixWorld);
+    loopRay.set(from, dir);
+    loopRay.far = LOOP_REACH_MM;
+    const hit = loopRay.intersectObjects(partMeshes, false)[0];
+    if (!hit) return null;
+    const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+    const inside = !!n && n.dot(dir) > 0;
+    const at = inside ? 0 : Math.max(0, -loopMarkGroup.worldToLocal(hit.point.clone()).sub(c).dot(d));
+    const mat = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    return { at, color: mat.color };
+  }
+
+  /** The loop flat and facing +X round the origin, the way the build makes it: a ring, and an
+   *  arm as wide as the ring running back `len` mm; no arm at 0. */
+  function loopGeometry(R: number, r: number, T: number, len: number): THREE.BufferGeometry {
+    const shape = new THREE.Shape();
+    if (len > 0) {
+      shape.moveTo(0, -R);
+      shape.absarc(0, 0, R, -Math.PI / 2, Math.PI / 2, false);
+      shape.lineTo(-len, R);
+      shape.lineTo(-len, -R);
+      shape.lineTo(0, -R);
+    } else {
+      shape.absarc(0, 0, R, 0, Math.PI * 2, false);
+    }
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, r, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false, curveSegments: 32 });
+    geo.translate(0, 0, -T / 2);
+    return geo;
+  }
+
+  /** Draw the loop for `loopMark`, and show the welded piece without it while it is moved. */
+  function drawLoop() {
+    const g = loopMark;
+    showLoopBase(!!g && g.state === 'moved');
+    const key = g && g.state !== 'built' ? JSON.stringify([g, partsSeq]) : '';
+    if (key === loopShapeKey) return;
+    loopShapeKey = key;
+    if (loopShape) {
+      loopGizmo.frame.remove(loopShape);
+      loopShape.geometry.dispose();
+      loopShape = null;
+    }
+    if (!g || g.state === 'built') return;
+    const hit = loopReach(g.pose);
+    // Joined to what it meets, until the build says otherwise: the colour of that piece.
+    const solid = g.state === 'moved' && !!hit;
+    if (solid) loopSolidMat.color.copy(hit.color);
+    else if (!loopGhostMat) {
+      loopGhostMat = markMaterials().skin;
+      loopGhostMat.opacity = 0.3;
+    }
+    loopShape = new THREE.Mesh(loopGeometry(g.R, g.r, g.T, hit ? hit.at + LOOP_WELD_MM : 0), solid ? loopSolidMat : loopGhostMat!);
+    if (!solid) loopShape.renderOrder = 999;
+    loopGizmo.frame.add(loopShape);
+  }
+
+  function setLoopGizmo(g: LoopGizmoMark | null) {
+    loopMark = g;
+    loopGizmo.setPose(g ? g.pose : null);
+    drawLoop();
+  }
+  let holeCutterKey = '';
+  /** The placed hole's cutter as drawn, for a press to grab. */
+  let holeCutterMesh: THREE.Mesh | null = null;
+  /** The ring the hole's grip hangs off, while it shows; its element, the drag's listener, and
+   *  whether a press is holding the hole now (so its release is not also read as a tap). */
+  let holeGripAt: HoleCutterMark | null = null;
+  let holeHandle: PlaneHandle | null = null;
+  let holeDragCb: ((x: number, y: number, phase: 'start' | 'move' | 'end') => void) | null = null;
+  let holeHeld = false;
+  let pressGrabbedHole = false;
+  const holePlane = new THREE.Plane();
+  let switchMarkKey = '';
+  /** The MX switch's outline edges, worked out once per switch mesh (it is dense). */
+  let switchEdges: THREE.EdgesGeometry | null = null;
   let overlay: CutterOverlay | null = null;
   let planeMesh: THREE.Mesh | null = null;
   let pickMode: 'part' | 'surface' = 'part';
@@ -283,6 +451,184 @@ export function createViewer(container: HTMLElement): Viewer {
       mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), line()));
       overlayGroup.add(mesh);
     }
+  }
+
+  function markMaterials() {
+    const col = new THREE.Color(themeColorHex('--accent', 0x3b82f6));
+    return {
+      skin: new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false, depthTest: false }),
+      line: new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.95, depthTest: false }),
+    };
+  }
+  function clearMarks(g: THREE.Group, ...keep: THREE.Object3D[]) {
+    for (const child of [...g.children]) {
+      if (keep.includes(child)) continue;
+      g.remove(child);
+      disposeTree(child);
+    }
+  }
+
+  /* The placed hole's cutter: the whole ring it cuts with, lying flat at the tunnel's height and
+     drawn through the body, so the half of it inside the wall shows where the tunnel will run. */
+  function setHoleCutter(c: HoleCutterMark | null) {
+    const key = c ? JSON.stringify(c) : '';
+    if (key === holeCutterKey) return;
+    holeCutterKey = key;
+    clearMarks(marksGroup, switchMarkGroup, loopMarkGroup);
+    holeCutterMesh = null;
+    if (!c) return;
+    const { skin, line } = markMaterials();
+    // No room here: the warning colour, the theme's own (the accent where a theme has none).
+    if (c.warn) {
+      const warn = themeColorHex('--warn', skin.color.getHex());
+      skin.color.setHex(warn);
+      line.color.setHex(warn);
+    }
+    const geo = new THREE.TorusGeometry(c.R, c.r, 24, 96);
+    const mesh = new THREE.Mesh(geo, skin);
+    mesh.position.set(c.x, c.y, c.z);
+    mesh.renderOrder = 999;
+    // Its two edges seen from above, crisp at any angle.
+    for (const rad of [c.R - c.r, c.R + c.r]) {
+      const pts: THREE.Vector3[] = [];
+      for (let k = 0; k <= 96; k++) {
+        const t = (k / 96) * Math.PI * 2;
+        pts.push(new THREE.Vector3(rad * Math.cos(t), rad * Math.sin(t), c.r));
+      }
+      const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), line.clone());
+      ring.renderOrder = 999;
+      mesh.add(ring);
+    }
+    line.dispose();
+    marksGroup.add(mesh);
+    holeCutterMesh = mesh;
+  }
+
+  /* The hole's grip and drag. The pointer's ray meets the flat plane at the tunnel's height; where
+     it lands is handed out in the parts' frame, and the owner turns it into a bearing. */
+  function holePointAt(clientX: number, clientY: number): [number, number] | null {
+    if (!holeGripAt) return null;
+    aimRay(clientX, clientY);
+    const origin = marksGroup.localToWorld(new THREE.Vector3(holeGripAt.x, holeGripAt.y, holeGripAt.z));
+    holePlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1), origin);
+    const hit = raycaster.ray.intersectPlane(holePlane, new THREE.Vector3());
+    if (!hit) return null;
+    const p = marksGroup.worldToLocal(hit);
+    return [p.x, p.y];
+  }
+  /** Over the drawn cutter's ring, while its grip shows (Keychain open): it can be taken hold of. */
+  function overHole(clientX: number, clientY: number): boolean {
+    if (!holeCutterMesh || !holeGripAt || !holeDragCb || !marksGroup.visible) return false;
+    aimRay(clientX, clientY);
+    return raycaster.intersectObject(holeCutterMesh, false).length > 0;
+  }
+  function beginHoleDrag(e: PointerEvent, holder: Element) {
+    const at = holePointAt(e.clientX, e.clientY);
+    if (!at) return;
+    holeHeld = true;
+    controls.enabled = false;
+    holder.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+    holeDragCb?.(at[0], at[1], 'start');
+  }
+  const onHoleRingPointerDown = (e: PointerEvent) => {
+    pressGrabbedHole = false;
+    if (e.button !== 0 || !overHole(e.clientX, e.clientY)) return;
+    pressGrabbedHole = true;
+    beginHoleDrag(e, renderer.domElement);
+  };
+  const onHoleHandlePointerDown = (e: PointerEvent) => {
+    if (e.button !== 0 || !holeGripAt || !holeDragCb) return;
+    beginHoleDrag(e, e.currentTarget as Element);
+  };
+  const onHolePointerMove = (e: PointerEvent) => {
+    if (!holeHeld) return;
+    const at = holePointAt(e.clientX, e.clientY);
+    if (at) holeDragCb?.(at[0], at[1], 'move');
+  };
+  const onHolePointerUp = (e: PointerEvent) => {
+    if (!holeHeld) return;
+    holeHeld = false;
+    controls.enabled = true;
+    (e.currentTarget as Element | null)?.releasePointerCapture?.(e.pointerId);
+    const at = holePointAt(e.clientX, e.clientY);
+    // Released where the plane cannot be met (edge on): the hole stays where the last move had it.
+    holeDragCb?.(at ? at[0] : NaN, at ? at[1] : NaN, 'end');
+  };
+  function setHoleHandle(h: PlaneHandle | null) {
+    if (holeHandle) {
+      holeHandle.removeEventListener('pointerdown', onHoleHandlePointerDown);
+      holeHandle.removeEventListener('pointermove', onHolePointerMove);
+      holeHandle.removeEventListener('pointerup', onHolePointerUp);
+      holeHandle.removeEventListener('pointercancel', onHolePointerUp);
+      holeHandle.place(null);
+    }
+    holeHandle = h;
+    if (!h) return;
+    h.addEventListener('pointerdown', onHoleHandlePointerDown);
+    h.addEventListener('pointermove', onHolePointerMove);
+    h.addEventListener('pointerup', onHolePointerUp);
+    h.addEventListener('pointercancel', onHolePointerUp);
+  }
+  /** Hang the grip off the hole's ring, at the ring's point furthest right on screen. Every frame,
+   *  because the camera, the model and the stage can each move without the others. */
+  function placeHoleHandle() {
+    if (!holeHandle) return;
+    const stage = holeHandle.parentElement;
+    const canvas = renderer.domElement.getBoundingClientRect();
+    if (!holeGripAt || !marksGroup.visible || !stage || canvas.width === 0) {
+      holeHandle.place(null);
+      return;
+    }
+    const g = holeGripAt;
+    let bestX = -Infinity;
+    let bestY = 0;
+    for (let k = 0; k < 24; k++) {
+      const t = (k / 24) * Math.PI * 2;
+      handleCorner.set(g.x + (g.R + g.r) * Math.cos(t), g.y + (g.R + g.r) * Math.sin(t), g.z);
+      marksGroup.localToWorld(handleCorner).project(camera);
+      if (Math.abs(handleCorner.z) > 1) continue; // behind the camera, or past its far plane
+      if (handleCorner.x > bestX) {
+        bestX = handleCorner.x;
+        bestY = handleCorner.y;
+      }
+    }
+    if (bestX === -Infinity) {
+      holeHandle.place(null);
+      return;
+    }
+    const box = stage.getBoundingClientRect();
+    const x = canvas.left - box.left + ((bestX + 1) / 2) * canvas.width;
+    const y = canvas.top - box.top + ((1 - bestY) / 2) * canvas.height;
+    holeHandle.place({ x: Math.min(x, box.width - holeHandle.offsetWidth - 26), y });
+  }
+
+  /* The lit switch: the preview's own MX switch, seen through the body as a faint accent shape
+     with its outline in the accent, where that switch sits and turned with it. The geometry is
+     the shared switch mesh and its edges, so only the materials are this mark's to free. */
+  function clearSwitchMark() {
+    for (const child of [...switchMarkGroup.children]) {
+      switchMarkGroup.remove(child);
+      ((child as THREE.Mesh).material as THREE.Material).dispose();
+    }
+  }
+  function setSwitchMark(m: SwitchMark | null) {
+    const key = m && switchGeometry ? JSON.stringify(m) : '';
+    if (key === switchMarkKey) return;
+    switchMarkKey = key;
+    clearSwitchMark();
+    if (!m || !switchGeometry) return;
+    const { skin, line } = markMaterials();
+    skin.opacity = 0.22;
+    switchEdges ??= new THREE.EdgesGeometry(switchGeometry, 40);
+    const at = (o: THREE.Object3D) => {
+      o.position.set(m.x, m.y, m.z);
+      o.rotation.z = (m.rotation * Math.PI) / 180;
+      o.renderOrder = 999;
+      switchMarkGroup.add(o);
+    };
+    at(new THREE.Mesh(switchGeometry, skin));
+    at(new THREE.LineSegments(switchEdges, line));
   }
 
   function aimRay(clientX: number, clientY: number) {
@@ -541,8 +887,14 @@ export function createViewer(container: HTMLElement): Viewer {
     }
   }
 
-  function setParts(parts: ClickerPart[], preserveCamera = false) {
+  function setParts(parts: ClickerPart[], preserveCamera = false, loopBase: LoopBase | null = null) {
     clearPlaceholder();
+    // The welded piece's own geometry back on it, so the clear below frees that one; the one
+    // without the loop is freed here.
+    showLoopBase(false);
+    loopSwap?.base.dispose();
+    loopSwap = null;
+    partsSeq++;
     clearGroup(capGroup);
     clearGroup(bodyGroup);
     clearCaps();
@@ -568,11 +920,21 @@ export function createViewer(container: HTMLElement): Viewer {
       group.add(mesh);
       // The stencil pair rides in the same group as the part, so it inherits the same
       // transform; the cap quad is world-space and lives with the other quads.
-      if (HAS_STENCIL) {
-        group.add(stencilGroupFor(mesh.geometry, i));
+      const stencil = HAS_STENCIL ? stencilGroupFor(mesh.geometry, i) : null;
+      if (stencil) {
+        group.add(stencil);
         capPlanes.add(capQuadFor(mat.color, i));
       }
+      if (loopBase?.index === i) {
+        loopSwap = {
+          meshes: [mesh, ...(stencil ? (stencil.children as THREE.Mesh[]) : [])],
+          built: mesh.geometry,
+          base: partToGeometry({ ...p, numProp: loopBase.numProp, vertProperties: loopBase.vertProperties, triVerts: loopBase.triVerts }),
+        };
+      }
     }
+    // Framed without the loop: where the model sits is the model's, wherever its loop goes.
+    showLoopBase(true);
 
     // Center X/Y, but place the bottom of the assembly at z = 0 so it sits on the grid.
     root.position.set(0, 0, 0);
@@ -601,6 +963,8 @@ export function createViewer(container: HTMLElement): Viewer {
     bounds.copy(size);
     explodeOffset = explodeGap ?? size.z * 0.8 + 10;
     applyView();
+    // The loop's place, measured against these parts.
+    drawLoop();
 
 
     if (!preserveCamera) {
@@ -670,6 +1034,11 @@ export function createViewer(container: HTMLElement): Viewer {
   // shading and no crease-splitting — the mesh is dense (~hundreds of k tris).
   function setSwitch(mesh: MeshData | null) {
     clearSwitchMeshes();
+    // The lit switch's mark is drawn from this mesh: take it down with it, and put it back after.
+    const mark = switchMarkKey;
+    setSwitchMark(null);
+    switchEdges?.dispose();
+    switchEdges = null;
     switchGeometry?.dispose();
     switchGeometry = null;
     switchMaterial?.dispose();
@@ -687,6 +1056,7 @@ export function createViewer(container: HTMLElement): Viewer {
       side: THREE.DoubleSide,
     });
     rebuildSwitchMeshes();
+    if (mark) setSwitchMark(JSON.parse(mark));
   }
 
   function showSwitch(on: boolean) {
@@ -743,6 +1113,8 @@ export function createViewer(container: HTMLElement): Viewer {
     // look like a file with a stray sheet in it.
     const overlayWasVisible = overlayGroup.visible;
     overlayGroup.visible = false;
+    const marksWereVisible = marksGroup.visible;
+    marksGroup.visible = false;
 
     // Frame whatever is actually on screen — exploded included, so a cover of an exploded
     // view shows both halves rather than clipping the one that floats above the frame.
@@ -777,6 +1149,7 @@ export function createViewer(container: HTMLElement): Viewer {
     controls.update(); // re-aims the camera at the untouched orbit target
     buildPlate.object.visible = plateWasVisible;
     overlayGroup.visible = overlayWasVisible;
+    marksGroup.visible = marksWereVisible;
     if (wasCut) setSectionEnabled(true);
     renderer.render(scene, camera); // put the user's own frame back before they can see this one
 
@@ -804,6 +1177,7 @@ export function createViewer(container: HTMLElement): Viewer {
     const wasCut = sectionOn;
     const plateWasVisible = buildPlate.object.visible;
     const overlayWasVisible = overlayGroup.visible;
+    const marksWereVisible = marksGroup.visible;
     const switchWasVisible = switchGroup.visible;
     const capZ = capGroup.position.z;
     const hovered = hoveredIndex;
@@ -812,6 +1186,7 @@ export function createViewer(container: HTMLElement): Viewer {
     if (wasCut) setSectionEnabled(false);
     buildPlate.object.visible = false;
     overlayGroup.visible = false;
+    marksGroup.visible = false;
     switchGroup.visible = false;
     // A hover glow or a selection outline is the pointer's business, not the picture's.
     hoveredIndex = null;
@@ -877,6 +1252,7 @@ export function createViewer(container: HTMLElement): Viewer {
     controls.update(); // re-aims the camera at the untouched orbit target
     buildPlate.object.visible = plateWasVisible;
     overlayGroup.visible = overlayWasVisible;
+    marksGroup.visible = marksWereVisible;
     switchGroup.visible = switchWasVisible;
     hoveredIndex = hovered;
     selectedIndices = selected;
@@ -937,6 +1313,7 @@ export function createViewer(container: HTMLElement): Viewer {
     buildPlate.setGhosted(camera.position.z <= floorZ);
     renderer.render(scene, camera);
     placePlaneHandle();
+    placeHoleHandle();
   })();
 
   // Paint hover/selection glow via emissive (keeps each part's true base color).
@@ -1003,6 +1380,14 @@ export function createViewer(container: HTMLElement): Viewer {
 
   const onPointerMove = (e: PointerEvent) => {
     if (e.buttons !== 0) return; // mid orbit/pan — don't fight the controls
+    // Over the loop's gizmo: it has said so with its own cursor and highlight.
+    if (loopGizmo.hovering()) {
+      if (hoveredIndex !== null) {
+        hoveredIndex = null;
+        applyHighlight();
+      }
+      return;
+    }
 
     // Model mode: the cut plane is a handle, and says so; placing a button is aiming, not picking.
     if (overPlane(e.clientX, e.clientY)) {
@@ -1015,6 +1400,11 @@ export function createViewer(container: HTMLElement): Viewer {
     }
     if (pickMode === 'surface') {
       renderer.domElement.style.cursor = pickIndexAt(e.clientX, e.clientY) === null ? '' : 'crosshair';
+      return;
+    }
+    // The keyring hole's cutter, while Keychain is open, is something to take hold of.
+    if (overHole(e.clientX, e.clientY)) {
+      renderer.domElement.style.cursor = 'grab';
       return;
     }
 
@@ -1040,6 +1430,11 @@ export function createViewer(container: HTMLElement): Viewer {
     // A press that grabbed the cut plane was a drag of the plane, however short.
     if (pressGrabbedPlane) {
       pressGrabbedPlane = false;
+      return;
+    }
+    // …and one that grabbed the keyring hole's cutter, a drag of the hole.
+    if (pressGrabbedHole) {
+      pressGrabbedHole = false;
       return;
     }
     // Only a tap (not an orbit drag) counts as a part click.
@@ -1087,6 +1482,11 @@ export function createViewer(container: HTMLElement): Viewer {
   renderer.domElement.addEventListener('pointermove', onPlanePointerMove);
   renderer.domElement.addEventListener('pointerup', onPlanePointerUp);
   renderer.domElement.addEventListener('pointercancel', onPlanePointerUp);
+  // Capture phase, as the plane's: a press on the hole's cutter is claimed before an orbit starts.
+  renderer.domElement.addEventListener('pointerdown', onHoleRingPointerDown, { capture: true });
+  renderer.domElement.addEventListener('pointermove', onHolePointerMove);
+  renderer.domElement.addEventListener('pointerup', onHolePointerUp);
+  renderer.domElement.addEventListener('pointercancel', onHolePointerUp);
 
   function onPartPick(cb: (index: number | null, clientX: number, clientY: number, shiftKey: boolean) => void) {
     pickCb = cb;
@@ -1121,14 +1521,27 @@ export function createViewer(container: HTMLElement): Viewer {
     renderer.domElement.removeEventListener('pointermove', onPlanePointerMove);
     renderer.domElement.removeEventListener('pointerup', onPlanePointerUp);
     renderer.domElement.removeEventListener('pointercancel', onPlanePointerUp);
+    renderer.domElement.removeEventListener('pointerdown', onHoleRingPointerDown, { capture: true });
+    renderer.domElement.removeEventListener('pointermove', onHolePointerMove);
+    renderer.domElement.removeEventListener('pointerup', onHolePointerUp);
+    renderer.domElement.removeEventListener('pointercancel', onHolePointerUp);
     setPlaneHandle(null);
+    setHoleHandle(null);
     setCutterOverlay(null);
+    loopGizmo.dispose();
+    showLoopBase(false);
+    loopSwap?.base.dispose();
+    loopShape?.geometry.dispose();
+    loopSolidMat.dispose();
+    loopGhostMat?.dispose();
     clearGroup(capGroup);
     clearGroup(bodyGroup);
     clearCaps();
     capQuadGeom.dispose();
     buildPlate.dispose();
     clearSwitchMeshes();
+    clearSwitchMark();
+    switchEdges?.dispose();
     switchGeometry?.dispose();
     switchMaterial?.dispose();
     controls.dispose();
@@ -1161,6 +1574,11 @@ export function createViewer(container: HTMLElement): Viewer {
     highlightParts,
     clearHighlight,
     setCutterOverlay,
+    setHoleCutter,
+    setHoleGrip: (at) => { holeGripAt = at; },
+    setHoleHandle,
+    onHoleDrag: (cb) => { holeDragCb = cb; },
+    setSwitchMark,
     setExplodeGap: (mm) => {
       explodeGap = mm;
       explodeOffset = mm ?? bounds.z * 0.8 + 10;
@@ -1176,6 +1594,11 @@ export function createViewer(container: HTMLElement): Viewer {
       }
     },
     onSurfacePick: (cb) => { surfaceCb = cb; },
+    setLoopGizmo,
+    onLoopGizmo: (cb, constrain) => {
+      loopCb = cb;
+      loopConstrain = constrain ?? null;
+    },
     dispose,
   };
 }

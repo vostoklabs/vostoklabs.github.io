@@ -53,6 +53,8 @@ for (const id of BLOCK_KEYCAP_IDS) {
 
   const w = meta.bbox.max[0] - meta.bbox.min[0];
   const d = meta.bbox.max[1] - meta.bbox.min[1];
+  check(`${id}: its footprint is the one Keycap width and length read`,
+    Math.abs(Math.max(w, d) - p.footMm) < 1e-3, `${Math.max(w, d).toFixed(4)} (${p.footMm}) mm`);
   const mid = [(meta.bbox.min[0] + meta.bbox.max[0]) / 2, (meta.bbox.min[1] + meta.bbox.max[1]) / 2];
   const stemMid = [(sb.min[0] + sb.max[0]) / 2, (sb.min[1] + sb.max[1]) / 2];
   check(`${id}: ${FOOTPRINT[id]} mm square, its stem on its axis, both standing on z = 0`,

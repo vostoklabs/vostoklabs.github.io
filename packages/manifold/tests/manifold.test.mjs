@@ -1,8 +1,9 @@
 // @vostok/manifold held to the glue it replaces, on both manifold builds: the npm one and the
 // vendored no-eval one the apps alias.
 //
-// 1. csOf / ringsOf / extrude give exactly what the glue gives — the same rings, the same mesh
-//    to the byte — for every fill rule, a lone ring, {x, y} points, every extrude argument.
+// 1. csOf / ringsOf / extrude / revolve give exactly what the glue gives — the same rings, the
+//    same mesh to the byte — for every fill rule, a lone ring, {x, y} points, every extrude
+//    argument, a whole and a part revolve.
 // 2. Nothing they make stays in the heap, while the glue's own calls do (so the probe can see
 //    a leak at all). Measured by walking the allocator (packages/laser/tests/heap-probe.mjs).
 //
@@ -107,6 +108,29 @@ for (const [name, file] of BUILDS) {
     cs.delete();
   }
 
+  // ---- revolve: the glue's own revolve, to the byte (a torus, a part turn, a ring with a hole)
+  {
+    const disc = M.csOf(wasm, [circle(8, 0, 2.5, 32)], 'Positive');
+    const ringed = M.csOf(wasm, [circle(10, 0, 3, 40), circle(10, 0, 1.5, 24, true)], 'Positive');
+    for (const [label, cs, args] of [
+      ['a torus', disc, [64]],
+      ['a torus, default segments', disc, []],
+      ['a part turn', disc, [48, 135]],
+      ['a ring with a hole', ringed, [32, 360]],
+    ]) {
+      const glue = cs.revolve(...args);
+      const ours = M.revolve(wasm, cs, ...args);
+      check(`${name}: revolve(${label}) is the glue's solid, to the byte`, bytesOf(glue) === bytesOf(ours));
+      const viaStatic = wasm.Manifold.revolve(cs, ...args);
+      check(`${name}: … and Manifold.revolve(${label})'s`, bytesOf(viaStatic) === bytesOf(ours));
+      glue.delete();
+      ours.delete();
+      viaStatic.delete();
+    }
+    disc.delete();
+    ringed.delete();
+  }
+
   // ---- chamferCutter: the cutter the generators drew inline, to the byte -----
   {
     const shapes = [
@@ -150,6 +174,8 @@ for (const [name, file] of BUILDS) {
   // ---- 2. nothing stays in the heap -----------------------------------------
   const big = [circle(0, 0, 20, 1000), circle(0, 0, 12, 600, true)];
   const src = M.csOf(wasm, big, 'Positive');
+  // Revolved about the y axis, so it has to stand clear of it: the same 1 600 vertices, moved.
+  const offAxis = M.csOf(wasm, big.map((r) => r.map(([x, y]) => [x + 30, y])), 'Positive');
   const leakOf = (run) => {
     for (let i = 0; i < 3; i++) run();
     const before = heapInUse(heap);
@@ -162,6 +188,7 @@ for (const [name, file] of BUILDS) {
     ['ringsOf', () => M.ringsOf(src), () => src.toPolygons()],
     ['extrude', () => M.extrude(wasm, src, 4).delete(), () => src.extrude(4).delete()],
     ['extrude, centred', () => M.extrude(wasm, src, 4, 0, 0, [1, 1], true).delete(), () => src.extrude(4, 0, 0, [1, 1], true).delete()],
+    ['revolve', () => M.revolve(wasm, offAxis, 16).delete(), () => offAxis.revolve(16).delete()],
   ];
   for (const [label, ours, glue] of ops) {
     const g = leakOf(glue);
@@ -177,7 +204,93 @@ for (const [name, file] of BUILDS) {
     check(`${name}: chamferCutter leaves nothing in the heap`, Number.isFinite(o) && o <= 0, `${o.toFixed(0)} B a call`);
     srcOuter.delete();
   }
+
+  // ---- solidFromMesh / warp / refine: the same solid as the glue, and nothing left when they fail ----
+  {
+    // A closed box mesh, and the same with one triangle gone (open: not a solid).
+    const square = M.csOf(wasm, [[[0, 0], [10, 0], [10, 6], [0, 6]]]);
+    const boxSolid = M.extrude(wasm, square, 4);
+    square.delete();
+    const boxMesh = boxSolid.getMesh();
+    const plain = { numProp: boxMesh.numProp, vertProperties: boxMesh.vertProperties, triVerts: boxMesh.triVerts };
+    const open = { ...plain, triVerts: boxMesh.triVerts.slice(3) };
+
+    const glue = wasm.Manifold.ofMesh(new wasm.Mesh(plain));
+    const ours = M.solidFromMesh(wasm, plain);
+    check(`${name}: solidFromMesh(plain mesh) is the glue's ofMesh, to the byte`, bytesOf(glue) === bytesOf(ours));
+    const viaMesh = M.solidFromMesh(wasm, new wasm.Mesh(plain));
+    check(`${name}: solidFromMesh takes a glue Mesh too`, bytesOf(glue) === bytesOf(viaMesh));
+    let code = '';
+    try {
+      M.solidFromMesh(wasm, open).delete();
+    } catch (e) {
+      code = e instanceof wasm.ManifoldError ? e.code : `not a ManifoldError: ${e}`;
+    }
+    check(`${name}: solidFromMesh(open mesh) throws the glue's ManifoldError`, code === 'NotManifold', code);
+
+    const lift = (v) => {
+      v[2] += 0.1 * v[0];
+    };
+    const gw = glue.warp(lift);
+    const ow = M.warp(glue, lift);
+    check(`${name}: warp is the glue's warp, to the byte`, bytesOf(gw) === bytesOf(ow));
+    let thrown = '';
+    try {
+      M.warp(glue, (v) => {
+        if (v[0] > 5) v[1] = NaN;
+      }).delete();
+    } catch (e) {
+      thrown = String(e?.message ?? e);
+    }
+    check(`${name}: warp to a point that is not a number throws`, /not a number/.test(thrown), thrown);
+    thrown = '';
+    try {
+      M.warp(glue, () => {
+        throw new Error('boom');
+      }).delete();
+    } catch (e) {
+      thrown = String(e?.message ?? e);
+    }
+    check(`${name}: a throw inside warp's function reaches the caller`, thrown === 'boom', thrown);
+
+    const swallow = (f) => () => {
+      try {
+        f();
+      } catch {
+        /* the failure is the point */
+      }
+    };
+    const failing = [
+      ['ofMesh on an open mesh', swallow(() => M.solidFromMesh(wasm, open).delete()), swallow(() => wasm.Manifold.ofMesh(new wasm.Mesh(open)).delete())],
+      ['warp whose function throws', swallow(() => M.warp(glue, () => { throw new Error('x'); }).delete()), swallow(() => glue.warp(() => { throw new Error('x'); }).delete())],
+    ];
+    {
+      // The glue does not throw for a vertex that is not a number: it hands back an EMPTY solid.
+      const empty = glue.warp((v) => { v[0] = NaN; });
+      check(`${name}: the glue's warp to NaN is silently empty (why warp throws instead)`, empty.numVert() === 0, `${empty.numVert()} verts`);
+      empty.delete();
+      const o = leakOf(swallow(() => M.warp(glue, (v) => { v[0] = NaN; }).delete()));
+      check(`${name}: warp to NaN leaves nothing in the heap`, Number.isFinite(o) && o <= 0, `${o.toFixed(0)} B a call`);
+    }
+    for (const [label, oursRun, glueRun] of failing) {
+      const g = leakOf(glueRun);
+      check(`${name}: the glue's ${label} leaks (the probe can see it)`, Number.isFinite(g) && g > 0, `${g.toFixed(0)} B a call`);
+      const o = leakOf(oursRun);
+      check(`${name}: ${label} leaves nothing in the heap`, Number.isFinite(o) && o <= 0, `${o.toFixed(0)} B a call`);
+    }
+    for (const [label, run] of [
+      ['solidFromMesh', () => M.solidFromMesh(wasm, plain).delete()],
+      ['warp', () => M.warp(glue, lift).delete()],
+      ['refine', () => glue.refine(3).delete()],
+      ['refineToLength', () => glue.refineToLength(1).delete()],
+    ]) {
+      const o = leakOf(run);
+      check(`${name}: ${label} leaves nothing in the heap`, Number.isFinite(o) && o <= 0, `${o.toFixed(0)} B a call`);
+    }
+    for (const x of [boxSolid, glue, ours, viaMesh, gw, ow]) x.delete();
+  }
   src.delete();
+  offAxis.delete();
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

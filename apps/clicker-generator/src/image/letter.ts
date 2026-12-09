@@ -218,6 +218,14 @@ export function parseLetter(
 
     const lines = text.split('\n');
     let currentY = 0;
+    /** One side bearing of this face's "H", the space a capital keeps either side of its ink;
+     *  a twentieth of the size when the face has no "H". */
+    const bearing = (() => {
+      let lo = Infinity, hi = -Infinity;
+      for (const pts of font.rings('H', SIZE)) for (const [x] of pts) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      const side = (font.advance('H', SIZE) - (hi - lo)) / 2;
+      return Number.isFinite(side) && side > 0 ? side : SIZE * 0.05;
+    })();
 
     for (const rawLine of lines) {
       const value = Array.from((rawLine || '').trim()).slice(0, maxLen);
@@ -233,19 +241,23 @@ export function parseLetter(
       // tracking can go between glyphs, and so a two-piece glyph like "i" stays ONE glyph
       // instead of a stem and a dot that select separately.
       let penX = 0;
+      /** Where the ink of the glyph before ends: past `penX` for a letter that overhangs its
+       *  advance (an "f"'s crossbar), so a symbol after it keeps clear of the ink. */
+      let inkRight = -Infinity;
       for (const ch of value) {
         const glyphRings: Ring[] = [];
         const sym = symbols[ch];
         if (sym) {
           // A symbol stands in the line like a capital letter: as tall as one by default,
-          // centred on the capitals' middle, as wide as its own drawing. Its inspector's size
-          // and offset are fractions of that height.
+          // centred on the capitals' middle, as wide as its own drawing, with a capital's side
+          // bearings either side. Its inspector's size and offset are fractions of that height.
           const S = SIZE * SYMBOL_HEIGHT * sym.look.scale;
           const rings = lookRings(normaliseRings(sym.rings), sym.look).map((r) => r.map(([x, y]) => [x * S, y * S] as [number, number]));
           let minX = Infinity, maxX = -Infinity;
           for (const r of rings) for (const [x] of r) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
           if (rings.length && Number.isFinite(minX)) {
-            const ox = penX - minX + sym.look.dx * S;
+            const left = Math.max(penX + bearing, inkRight + 2 * bearing);
+            const ox = left - minX + sym.look.dx * S;
             const oy = SIZE * SYMBOL_HEIGHT * 0.5 + sym.look.dy * S;
             for (const r of rings) {
               const ring: Ring = r.map(([x, y]) => [x + ox, y + oy] as [number, number]);
@@ -253,7 +265,8 @@ export function parseLetter(
               glyphRings.push(ring);
             }
             lineGlyphs.push(glyphRings);
-            penX += maxX - minX + SIZE * 0.08 + tracking;
+            inkRight = left + maxX - minX;
+            penX = inkRight + bearing + tracking;
           }
           continue;
         }
@@ -263,6 +276,7 @@ export function parseLetter(
             const x = px + penX;
             lineBox.expandByPoint(new THREE.Vector2(x, py));
             ring.push([x, py]);
+            if (x > inkRight) inkRight = x;
           }
           glyphRings.push(ring);
         }
@@ -358,7 +372,7 @@ export function parseBlockChain(
 
   // Every slot produces a region, INCLUDING empties and glyphs the font can't draw: the
   // builder positions cells by index, so a hole has to keep its place in the grid.
-  const raw: { rings: Ring[]; icon: boolean; legend?: LegendLook }[] = [];
+  const raw: { rings: Ring[]; icon: boolean; legend?: LegendLook; ownFit?: boolean }[] = [];
   for (const slot of slots) {
     if (slot.kind === 'empty' || slot.kind === 'blank') {
       // A blank key still has a cap; it just has nothing printed on it. Which cells are keys
@@ -387,16 +401,28 @@ export function parseBlockChain(
         icon: true,
         ...(look ? { legend: { scale: look.scale, dx: look.dx, dy: look.dy } } : {}),
       });
+    } else if (Array.from(slot.ch).length > 1) {
+      // Several characters on one key (a whole number, "25"): set side by side at the face's
+      // own advances, and sized to fit its cap by itself.
+      const rings: Ring[] = [];
+      let pen = 0;
+      for (const ch of Array.from(slot.ch)) {
+        for (const ring of font.rings(ch, 100)) rings.push(ring.map(([x, y]) => [x + pen, y] as [number, number]));
+        pen += font.advance(ch, 100);
+      }
+      raw.push({ rings, icon: false, ownFit: true });
     } else {
       raw.push({ rings: font.rings(slot.ch, 100), icon: false });
     }
   }
   if (!slots.some((s) => s.kind !== 'empty')) throw new Error('Add a key first.');
 
-  // One scale for every letter: the tallest/widest glyph in the chain sets it.
+  // One scale for every letter: the tallest/widest glyph in the chain sets it. A key of several
+  // characters is wider than any letter, so it only sets the scale when every key is one.
+  const allOwn = raw.every((r) => r.icon || r.ownFit || !r.rings.length);
   let charMax = 0;
   for (const r of raw) {
-    if (r.icon) continue;
+    if (r.icon || (r.ownFit && !allOwn)) continue;
     const b = ringBox(r.rings);
     charMax = Math.max(charMax, b.w, b.h);
   }
@@ -408,7 +434,10 @@ export function parseBlockChain(
   const regions = raw.map((r) => {
     const k = r.icon ? ICON_FILL : 1 / charMax;
     const rings = r.rings.map((ring) => ring.map(([x, y]) => [x * k, y * k] as [number, number]));
-    return { quantRgb: BLACK, components: [{ rings, coverage: 1.0 }], coverage: 1.0, ...(r.legend ? { legend: r.legend } : {}) };
+    return {
+      quantRgb: BLACK, components: [{ rings, coverage: 1.0 }], coverage: 1.0,
+      ...(r.legend ? { legend: r.legend } : {}), ...(r.ownFit ? { ownFit: true } : {}),
+    };
   });
 
   return { regions, outline: regions.flatMap((r) => r.components[0].rings), aspect: 1 };

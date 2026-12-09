@@ -1,5 +1,6 @@
 // @vostok/symbols: the library, its search, its shapes, its stored data and its old-code tables,
-// and every symbol of every set held to the islands contract (src/contract.ts).
+// every symbol of every set held to the islands contract (src/contract.ts), and the Christmas
+// collection and our own drawings held to the print rule (print-rule.mjs).
 //
 // Run: node packages/symbols/tests/symbols.test.mjs   (esbuild bundles the TS source). Part of
 // `pnpm test`, so CI runs it. Areas are measured in manifold, through the link pnpm makes for
@@ -10,8 +11,9 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MAX_ISLANDS, PRINT_SIZE, printReport } from './print-rule.mjs';
 
-const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
+const here =fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
 const pkg = `${here}..`;
 const tmp = `${pkg}/node_modules/.cache`;
 mkdirSync(tmp, { recursive: true });
@@ -24,6 +26,7 @@ writeFileSync(entry, [
   `export { pathCommandsToPolygons } from '@vostok/fonts/textLayout';`,
   `export { POPULAR as FONTS_POPULAR, SYMBOL_GROUPS as FONTS_GROUPS, searchGroup as fontsSearchGroup } from '${pkg}/../fonts/src/symbolGroups.ts';`,
   `export { csOf } from '${pkg}/../manifold/src/index.ts';`,
+  `export { COLLECTION_MEMBERS } from '${pkg}/src/collections.ts';`,
 ].join('\n'));
 const outfile = `${tmp}/symbols-test-${process.pid}.mjs`;
 await build({
@@ -51,11 +54,15 @@ const wellFormed = (shapes) => shapes.length > 0 && shapes.every((isl) => isl.le
 // ── the library ──
 const all = S.searchSymbols('');
 const bySet = (set) => all.filter((e) => e.set === set).length;
-check('three sets', S.SYMBOL_SETS.map((s) => s.id).join() === 'fluent,tabler,material');
+check('four sets, the drawn ones first', S.SYMBOL_SETS.map((s) => s.id).join() === 'fluent,tabler,vostok,material');
 check('every Material glyph is in the library', bySet('material') === 1487, String(bySet('material')));
 const fluentIndex = JSON.parse(readFileSync(`${pkg}/data/fluent-emoji-high-contrast.json`, 'utf8'));
 const tablerIndex = JSON.parse(readFileSync(`${pkg}/data/tabler-icons-filled.json`, 'utf8'));
-check('every stored Fluent and Tabler symbol is in the library', bySet('fluent') === fluentIndex.symbols.length && bySet('tabler') === tablerIndex.symbols.length);
+const vostokIndex = JSON.parse(readFileSync(`${pkg}/data/vostok-symbols.json`, 'utf8'));
+check(
+  'every stored Fluent, Tabler and Vostok symbol is in the library',
+  bySet('fluent') === fluentIndex.symbols.length && bySet('tabler') === tablerIndex.symbols.length && bySet('vostok') === vostokIndex.symbols.length && bySet('vostok') > 0,
+);
 check('ids are unique', new Set(all.map((e) => e.id)).size === all.length);
 check('a Material entry carries its character', S.symbolById('material:favorite')?.char === '\u{e87d}');
 
@@ -96,7 +103,7 @@ check('a Lucide name or Font Awesome code that is not a string has no twin', old
 const empty = S.SYMBOL_CATEGORIES.filter((c) => !S.listSymbols(c.id).length);
 check('every category lists something', !empty.length, empty.map((c) => c.id).join(' '));
 const groups = new Set(S.SYMBOL_CATEGORIES.map((c) => c.id));
-const stray = [...fluentIndex.symbols, ...tablerIndex.symbols].filter((r) => !groups.has(r[2]));
+const stray = [...fluentIndex.symbols, ...tablerIndex.symbols, ...vostokIndex.symbols].filter((r) => !groups.has(r[2]));
 check('every drawn symbol sits in a real category', !stray.length, stray.map((r) => r[0]).join(' '));
 check('Popular opens on the drawn picks, then Material', S.listSymbols('popular')[0]?.id === 'fluent:grinning-face' && S.listSymbols('popular').some((e) => e.set === 'material'));
 const popular = S.listSymbols('popular').map((e) => e.id);
@@ -139,7 +146,7 @@ check('Popular lists each symbol once', new Set(popular).size === popular.length
 }
 check('Everything lists the whole library', S.listSymbols('all').length === all.length);
 check('Yin yang comes unframed: Fluent\'s framed Yin yang and Peace symbol are not in the library', !S.symbolById('fluent:yin-yang') && !S.symbolById('fluent:peace-symbol') && !!S.symbolById('tabler:yin-yang'));
-check('Lucide is never a set of the library', all.every((e) => ['fluent', 'tabler', 'material'].includes(e.set)) && !S.symbolById('lucide:heart'));
+check('Lucide is never a set of the library', all.every((e) => ['fluent', 'tabler', 'vostok', 'material'].includes(e.set)) && !S.symbolById('lucide:heart'));
 check('an unknown category lists nothing', S.listSymbols('nope').length === 0);
 check('a set filter keeps to its sets', S.listSymbols('animals', { sets: ['fluent'] }).every((e) => e.set === 'fluent'));
 check('solidOnly keeps solid symbols only', S.listSymbols('all', { solidOnly: true }).every((e) => e.solid));
@@ -221,17 +228,27 @@ const materialFile = JSON.parse(readFileSync(`${pkg}/data/material-symbols-round
 for (const [file, names] of [
   ['fluent-emoji-high-contrast', fluentIndex.symbols.map((r) => r[0])],
   ['tabler-icons-filled', tablerIndex.symbols.map((r) => r[0])],
+  ['vostok-symbols', vostokIndex.symbols.map((r) => r[0])],
   ['material-symbols-rounded', material.map((e) => e.name)],
 ]) {
   const outlines = JSON.parse(readFileSync(`${pkg}/data/${file}.outlines.json`, 'utf8')).outlines;
   const bad = names.filter((name) => !outlines[name] || S.encodeOutline(S.decodeOutline(outlines[name])) !== outlines[name]);
   check(`${file}: every outline decodes and encodes back to itself`, !bad.length, bad.join(' '));
 }
-for (const [file, index] of [['fluent-emoji-high-contrast', fluentIndex], ['tabler-icons-filled', tablerIndex]]) {
+for (const [file, index] of [['fluent-emoji-high-contrast', fluentIndex], ['tabler-icons-filled', tablerIndex], ['vostok-symbols', vostokIndex]]) {
   const outlines = JSON.parse(readFileSync(`${pkg}/data/${file}.outlines.json`, 'utf8')).outlines;
   const wrong = index.symbols.filter(([name, , , , solid]) => !!solid !== S.isSolidShape(S.decodeOutline(outlines[name])));
   check(`${file}: the stored solid flags are what the rule measures`, !wrong.length, wrong.map((r) => r[0]).join(' '));
-  check(`${file}: pinned to a commit, under MIT`, /^[0-9a-f]{40}$/.test(index.source.commit) && index.licence === 'MIT');
+  if (index !== vostokIndex) check(`${file}: pinned to a commit, under MIT`, /^[0-9a-f]{40}$/.test(index.source.commit) && index.licence === 'MIT');
+}
+{
+  const outlines = JSON.parse(readFileSync(`${pkg}/data/vostok-symbols.outlines.json`, 'utf8'));
+  const notice = readFileSync(`${pkg}/data/vostok-symbols.LICENSE.txt`, 'utf8');
+  check(
+    'vostok-symbols: our own drawings, made by the script it names, dedicated to the public domain',
+    vostokIndex.licence === 'CC0-1.0' && outlines.licence === 'CC0-1.0' && vostokIndex.source.script === 'packages/symbols/scripts/vostok-art.mjs' && /CC0 1\.0 Universal/.test(notice),
+  );
+  check('…and every symbol it stores is in its outlines, and no other', Object.keys(outlines.outlines).sort().join() === vostokIndex.symbols.map((r) => r[0]).sort().join());
 }
 
 // ── Material: outlines made from the icon font, and the solid list ──
@@ -319,6 +336,46 @@ check('…keeps its islands apart', !broken.overlap, listed(broken.overlap ?? []
 check('…is centred, its longest side 1', !offFrame.length, listed(offFrame));
 check('…fills, island by island, exactly what its tile fills', !notTile.length, listed(notTile));
 check('every Material symbol is the glyph as the font fills it, to a thousandth', !notFont.length, listed(notFont));
+
+// ── the Christmas collection, and our own drawings, print ──
+{
+  const ids = S.COLLECTION_MEMBERS.christmas;
+  const list = S.listSymbols('christmas');
+  check('Christmas is a collection', S.SYMBOL_COLLECTIONS.some((c) => c.id === 'christmas' && c.label === 'Christmas'));
+  check('…and no collection is a category, so a picker that does not ask for one is as it was', !S.SYMBOL_COLLECTIONS.some((c) => S.SYMBOL_CATEGORIES.some((k) => k.id === c.id)));
+  check(`it lists every member, in its order (${list.length})`, list.map((e) => e.id).join() === ids.join(), ids.filter((id) => !S.symbolById(id)).join(' '));
+  check('…each once, between 30 and 120 of them', new Set(ids).size === ids.length && ids.length >= 30 && ids.length <= 120, String(ids.length));
+  check('…most of them our own drawings', list.filter((e) => e.set === 'vostok').length > list.length / 2);
+  const wanted = ['tree', 'star', 'snowflake', 'bauble', 'gift', 'bell', 'candy cane', 'holly', 'santa hat', 'stocking', 'gingerbread', 'candle', 'angel', 'heart', 'snowman', 'mitten', 'wreath', 'sleigh', 'cookie', 'cocoa', 'penguin', 'polar bear', 'owl', 'robin', 'fox', 'moon'];
+  const missing = wanted.filter((w) => !list.some((e) => e.label.toLowerCase().includes(w)));
+  check('…with a tree, a star, a snowflake, a bauble, a gift, a bell, a candy cane, holly, a Santa hat and the rest asked for', !missing.length, missing.join(', '));
+  check('a set filter keeps to its sets, in the collection\'s order', S.listSymbols('christmas', { sets: ['vostok'] }).map((e) => e.id).join() === ids.filter((id) => id.startsWith('vostok:')).join());
+  check('a category named like what every object inherits lists nothing', ['constructor', '__proto__', 'toString', 'hasOwnProperty'].every((c) => S.listSymbols(c).length === 0));
+  const christmas = new Set(S.searchSymbols('christmas').map((e) => e.id));
+  const unfound = all.filter((e) => e.set === 'vostok' && !christmas.has(e.id));
+  check('a search for "christmas" finds every drawing of our own', !unfound.length, unfound.map((e) => e.id).join(' '));
+
+  const own = all.filter((e) => e.smallest !== undefined);
+  check(
+    `a smallest size of its own is only ever larger than ${PRINT_SIZE} mm, and only on a drawing of our own`,
+    own.length > 0 && own.every((e) => e.set === 'vostok' && e.smallest > PRINT_SIZE),
+    own.filter((e) => e.set !== 'vostok' || !(e.smallest > PRINT_SIZE)).map((e) => e.id).join(' '),
+  );
+
+  const failing = [];
+  const islands = [];
+  for (const e of [...list, ...all.filter((x) => x.set === 'vostok' && !ids.includes(x.id))]) {
+    const size = e.smallest ?? PRINT_SIZE;
+    const report = printReport(manifold, S.csOf, await S.symbolShapes(e.id, size));
+    if (report.problems.length) failing.push(`${e.id} at ${size} mm: ${report.problems.join(', ')}`);
+    islands.push(report.islands);
+  }
+  check(
+    `every one prints raised at ${PRINT_SIZE} mm, or at its own smallest size: no stroke or gap under 0.8 mm, at most ${MAX_ISLANDS} pieces, no crumbs, a filled silhouette`,
+    !failing.length,
+    failing.length ? listed(failing) : `${islands.length} symbols, ${islands.filter((n) => n === 1).length} in one piece`,
+  );
+}
 
 // ── old codes ──
 const fa = S.FONT_AWESOME_TWINS;

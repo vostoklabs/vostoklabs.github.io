@@ -29,8 +29,10 @@ apps/*/
 !apps/bubble-pop-generator/
 !apps/business-card/
 !apps/photo-frame/
+!apps/ornament-studio/
 !apps/price-calculator/
 !apps/render-studio/
+!apps/stl-to-step/
 !apps/clicker-generator/
 !apps/foldbox/
 !apps/generator-template/
@@ -58,8 +60,10 @@ packages/*/
 !packages/patterns/
 !packages/pegboard/
 !packages/plates/
+!packages/turned/
 !packages/qr/
 !packages/render/
+!packages/mesh-to-cad/
 !packages/shapes/
 !packages/trace/
 !packages/symbols/
@@ -75,6 +79,7 @@ docs/**
 vendor/pmm-docs/
 **/renders/
 .scratch/
+**/.work/
 
 # Local only, not published
 DEV_PLAN.md
@@ -107,6 +112,18 @@ apps/foldbox/README.internal.md
 !apps/photo-frame/tests/**
 !apps/pegboard/tests/
 !apps/pegboard/tests/**
+!apps/ornament-studio/tests/
+apps/ornament-studio/tests/*
+!apps/ornament-studio/tests/*.test.mts
+!apps/ornament-studio/tests/flat-samples.ts
+!apps/ornament-studio/tests/no-vite.mts
+!apps/ornament-studio/tests/plates/
+apps/ornament-studio/tests/plates/*
+!apps/ornament-studio/tests/plates/plate-lib.mts
+apps/ornament-studio/scripts/*
+!apps/ornament-studio/scripts/pictures/
+apps/ornament-studio/scripts/pictures/*
+!apps/ornament-studio/scripts/pictures/engine-stamp.mjs
 !apps/price-calculator/tests/
 !apps/price-calculator/tests/**
 !apps/render-studio/tests/
@@ -157,6 +174,8 @@ packages/laser/tests/silhouettes.test.mjs
 !packages/layout/tests/**
 !packages/pegboard/tests/
 !packages/pegboard/tests/**
+!packages/turned/tests/
+!packages/turned/tests/**
 # What the suites write while they run
 **/tests/.*
 

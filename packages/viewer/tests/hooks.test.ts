@@ -244,6 +244,21 @@ const emissive = (v: ReturnType<typeof createViewer>) => v.partMeshes().map((m) 
   check('picks: before the next frame, from the camera where it is now', before.join() === '0,2', before.join());
   check('pickOnPlane: the same point before the next frame as after it', !!planeBefore && !!planeAfter && planeBefore.every((c, i) => near(c, planeAfter[i]!)),
     `${planeBefore?.map((c) => c.toFixed(3))} then ${planeAfter?.map((c) => c.toFixed(3))}`);
+  // The pointer's ray, in the same model coordinates: from the camera, through what pickPoint
+  // finds under the pointer and through where pickOnPlane meets the plane.
+  const ray = v.pickRay(...RED_AT);
+  const onRay = (p: [number, number, number] | null) => {
+    if (!p) return Infinity;
+    const w = p.map((c, i) => c - ray.origin[i]!);
+    const t = w[0]! * ray.direction[0] + w[1]! * ray.direction[1] + w[2]! * ray.direction[2];
+    return t > 0 ? Math.hypot(...w.map((c, i) => c - t * ray.direction[i]!)) : Infinity;
+  };
+  const cam = v.camera.position.clone().sub(v.root.position);
+  check('pickRay: starts at the camera, in model coordinates', near(ray.origin[0], cam.x, 1e-4) && near(ray.origin[1], cam.y, 1e-4) && near(ray.origin[2], cam.z, 1e-4),
+    `${ray.origin.map((c) => c.toFixed(3))} vs ${[cam.x, cam.y, cam.z].map((c) => c.toFixed(3))}`);
+  check('pickRay: its direction has length 1', near(Math.hypot(...ray.direction), 1, 1e-9));
+  check('pickRay: passes through the point pickPoint finds, and the one pickOnPlane finds', onRay(v.pickPoint(...RED_AT)) < 1e-3 && onRay(v.pickOnPlane(...RED_AT, 2, 'z')) < 1e-3,
+    `${onRay(v.pickPoint(...RED_AT)).toExponential(1)}, ${onRay(v.pickOnPlane(...RED_AT, 2, 'z')).toExponential(1)} mm off`);
   v.setPartOffset(2, [0, 0, 40]);
   check('picks: a part slid away is not under the pointer before the next frame either', v.pickPart(...WHITE_AT) !== 2, String(v.pickPart(...WHITE_AT)));
   v.dispose();

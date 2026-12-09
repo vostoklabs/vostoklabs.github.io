@@ -4952,6 +4952,26 @@
       "writtenBy": "packages/fonts/scripts/fetch-fonts.mjs"
     },
     {
+      "id": "font/source-han-sans-cn-light",
+      "kind": "font",
+      "files": {
+        "packages/fonts/src/fonts/source-han-sans-cn-light.otf": "a4813b5cbc110539eded2719f8bd09f5c2ecbffc6625c949e71fbff8ddb5a7fd"
+      },
+      "licence": "Apache-2.0",
+      "copyright": "Copyright © 2014 Adobe Systems Incorporated. All Rights Reserved.",
+      "reservedNames": [],
+      "shipsAs": "original",
+      "source": {
+        "url": "https://github.com/adobe-fonts/source-han-sans/blob/cd3de5c749a4b739489317c4438cf0445adf3370/SubsetOTF/CN/SourceHanSansCN-Light.otf",
+        "commit": "cd3de5c749a4b739489317c4438cf0445adf3370"
+      },
+      "licenceUrl": "https://github.com/adobe-fonts/source-han-sans/blob/cd3de5c749a4b739489317c4438cf0445adf3370/LICENSE.txt",
+      "notice": [
+        "packages/fonts/src/fonts/LICENSE-APACHE-2.0.txt"
+      ],
+      "writtenBy": "packages/fonts/scripts/fetch-fonts.mjs"
+    },
+    {
       "id": "font/space-mono",
       "kind": "font",
       "files": {
@@ -5663,6 +5683,26 @@
       "writtenBy": "scripts/assets.mjs"
     },
     {
+      "id": "symbols/vostok-symbols",
+      "kind": "symbols",
+      "files": {
+        "packages/symbols/data/vostok-symbols.json": "4957a4c530c82bbe62ec89eca0acdf3edf83548c073bc398e8b87398136f2b6b",
+        "packages/symbols/data/vostok-symbols.outlines.json": "7517c48ba3a529a73de9f302efda50ded5e925e3c2c6f4eb6b131dd8fe51158c"
+      },
+      "licence": "CC0-1.0",
+      "copyright": "Vostok Labs",
+      "shipsAs": "original",
+      "source": {
+        "url": "packages/symbols/scripts/vostok-art.mjs",
+        "commit": null
+      },
+      "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+      "notice": [
+        "packages/symbols/data/vostok-symbols.LICENSE.txt"
+      ],
+      "writtenBy": "scripts/assets.mjs"
+    },
+    {
       "id": "typeface/droid-sans-bold",
       "kind": "typeface",
       "files": {
@@ -5956,7 +5996,7 @@
       "id": "ui-icons/kit",
       "kind": "ui-icons",
       "files": {
-        "packages/ui-kit/src/icons.ts": "489bc41c360e3e2eb8c1b2bd2ce419f49a279aa457093f63f02c599d07971316"
+        "packages/ui-kit/src/icons.ts": "8855582aec8cd2ec02aa72c3d388ea675ed3e2a0ef3cbb89e955ef87ca923fcc"
       },
       "licence": "ISC AND MIT",
       "copyright": "Lucide Contributors; Cole Bemis (Feather); GitHub, Inc. (the GitHub mark, from Octicons)",

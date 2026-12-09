@@ -18,8 +18,14 @@ type RGB = [number, number, number];
  *  the matte it flooded away, or for a cut-out the best estimate of the background it was cut
  *  from (see the end of the function). Null only when the image had no background at all. The
  *  quantiser wants it: a fringe pixel on the outer rim of an outline is a blend of ink and THIS
- *  colour, and it can only be read correctly as ink if the colour is known. */
-export function removeBackground(img: RgbaImage, tol = 2000): RGB | null {
+ *  colour, and it can only be read correctly as ink if the colour is known.
+ *
+ *  `background` says where a matte-coloured pixel counts as background. `'edge'` (the default):
+ *  only where it joins the border, so a white area closed in by the artwork stays artwork, the
+ *  counter of an O on a coloured logo. `'everywhere'`: wherever it is, so a line drawing on white
+ *  keeps its lines and loses the white between them. Only the matte flood changes: transparency,
+ *  and a picture with no matte, are handled the same either way. */
+export function removeBackground(img: RgbaImage, tol = 2000, background: 'edge' | 'everywhere' = 'edge'): RGB | null {
   const { data, width: W, height: H } = img;
   const n = W * H;
   const isTransparent = (p: number) => data[p * 4 + 3] < ALPHA_THRESHOLD;
@@ -140,6 +146,11 @@ export function removeBackground(img: RgbaImage, tol = 2000): RGB | null {
      between pixels rather than on one. It is still background — everything downstream
      thresholds alpha at 128. */
   for (let p = 0; p < n; p++) if (bg[p] && !isTransparent(p)) data[p * 4 + 3] = 0;
+  /* 'everywhere': the same test, without the flood. What the flood took is already clear, so
+     this only reaches the matte the artwork closes in. */
+  if (matte && background === 'everywhere') {
+    for (let p = 0; p < n; p++) if (!isTransparent(p) && dist2(colorAt(p), matte) <= tol) data[p * 4 + 3] = 0;
+  }
   if (matte) return matte;
 
   /*

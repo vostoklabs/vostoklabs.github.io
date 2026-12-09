@@ -1,7 +1,8 @@
 // @vostok/laser — the engine under every laser tool: what a cut file is made of and how to
 // make one.
 //
-// Ops, rings, 2D CSG, blanks, keyring, text, burn palette and materials. Units are
+// Ops, rings, 2D CSG, blanks, keyring, text, the family-names tree, the spinner ring, Christmas
+// outlines, burn palette and materials. Units are
 // millimetres, Y up, throughout. The image tracer is `@vostok/trace`.
 
 export type { Op, Shapes, Keyring, KeychainParams } from './types';
@@ -102,6 +103,45 @@ export {
 } from './blanks';
 
 export { edgePoint, holeCentre, nearestEdge } from './keyring';
+
+export {
+  layoutFamilyTree,
+  weldFamilyTree,
+  splitName,
+  DEFAULT_FAMILY_TREE,
+  MIN_TREE_BAR,
+  TREE_BRIDGE,
+  type TreeShaper,
+  type FamilyTreeOptions,
+  type FamilyTreeLayout,
+  type TreeRow,
+  type TreeNote,
+  type WeldedTree,
+} from './familyTree';
+
+export {
+  buildSpinner,
+  spinnerBody,
+  spinnerRing2d,
+  sweptHull,
+  DEFAULT_SPINNER,
+  PIVOT_BASE,
+  PIVOT_TIP,
+  PIVOT_HEIGHT,
+  POLE_PAD,
+  MIN_RING_WIDTH,
+  type SpinnerOptions,
+  type Spinner,
+  type SpinnerMesh,
+} from './spinner';
+
+export {
+  buildChristmasShape,
+  CHRISTMAS_SHAPES,
+  MIN_FEATURE,
+  type ChristmasShape,
+  type ChristmasShapeId,
+} from './christmasShapes';
 
 export { buildText, buildSymbol, islandsFromContours, DEFAULT_TEXT, type TextParams } from './text';
 

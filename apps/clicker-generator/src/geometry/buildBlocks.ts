@@ -18,8 +18,12 @@ import { cutFromBelow } from '@vostok/keycaps';
 import type { BlockKeycap, BuildParams, BuildRegion, ClickerPart, Ring, RGB, SwitchPlacement } from '../types';
 import { hardcodedVoids, getMarkSeed, markVoids } from './identityMark';
 import { applyStemFit } from './stemFit';
-import { BODY_DIMS, buildKeyBody, wellSize, type KeyBodyDims, type KeyCell } from './keyBody';
-import { BLOCK_KEYCAPS, capSeat, clampCapLower, isBlockKeycap, MIN_CAP_PROUD_MM, MX_SEAT, type SwitchSeat } from './blockKeycaps';
+import { BODY_DIMS, buildKeyBody, wellSizeXY, type KeyBodyDims, type KeyCell } from './keyBody';
+import {
+  BLOCK_GAP_RANGE_MM, BLOCK_KEYCAPS, BLOCK_WALL_RANGE_MM, CAP_SIZE_RANGE_MM, CAP_TALLER_MAX_MM, capSeat, clampCapLower, clampMm,
+  isBlockKeycap, MIN_CAP_PROUD_MM, MX_SEAT, type SwitchSeat,
+} from './blockKeycaps';
+import { tallerShell, tallerStem, widenCap } from './capResize';
 
 export { MIN_CAP_PROUD_MM };
 
@@ -119,39 +123,63 @@ export function blockPocket(
  * Shorter is the shelf's Keycap trim: the walls and the stem each lose `lowerMm` at the bottom and
  * come down by it, so their bottoms stay where they were and only the top drops.
  */
+/** How a cap is reshaped from its drawing: cut shorter or made taller (never both), and scaled
+ *  across and front to back about its axis. */
+interface CapShape {
+  lowerMm: number;
+  tallerMm: number;
+  sx: number;
+  sy: number;
+}
+
 function buildCapBlank(
   wasm: Wasm,
   keycap: KeycapAsset,
   stemFitMm: number,
-  lowerMm: number,
+  stemOuterMm: number,
+  shape: CapShape,
   warnings: string[],
   track: <T extends { delete(): void }>(o: T) => T,
 ): Solid {
+  const { lowerMm, tallerMm, sx, sy } = shape;
   const [ccx, ccy] = keycap.meta.center;
   const part = (mesh: { positions: number[]; indices: number[] }): Solid => {
     const centred = track(track(meshToSolid(wasm, mesh.positions, mesh.indices)).translate([-ccx, -ccy, 0]));
     return lowerMm > 0 ? track(cutFromBelow(centred, centred.boundingBox().min[2] + lowerMm, lowerMm)) : centred;
   };
-  const shell = part(keycap.shell);
+  let shell = part(keycap.shell);
+  // Taller first, so a wider cap is the taller one widened: its inside, as drawn, then runs up
+  // to the raised ceiling.
+  if (tallerMm > 0) shell = tallerShell(wasm, shell, tallerMm, track);
+  if (Math.abs(sx - 1) > 1e-4 || Math.abs(sy - 1) > 1e-4) shell = widenCap(wasm, shell, sx, sy, track);
   if (!keycap.stem) return shell;
 
   // The same exact offset of the cross hole as the flat clicker cap (stemFit.ts). The outer
-  // post and Z are untouched, so the cap's rest height never moves.
-  const fit = applyStemFit(wasm, part(keycap.stem), stemFitMm);
+  // post and Z are untouched, so the cap's rest height never moves. A keycap's stem is fitted
+  // as its profile is drawn, so it takes no stock fit (that one is the clicker post's).
+  const fit = applyStemFit(wasm, part(keycap.stem), stemFitMm, stemOuterMm, 0);
   track(fit.solid);
   if (!fit.applied) warnings.push('Switch stem fit could not be applied. The stem prints as designed.');
-  return track(shell.add(fit.solid));
+  const stem = tallerMm > 0 ? tallerStem(wasm, fit.solid, tallerMm, track) : fit.solid;
+  return track(shell.add(stem));
 }
 
-/** A cap's metadata once it is cut `lowerMm` shorter: its top comes down by that. */
-function shortened(meta: KeycapAsset['meta'], lowerMm: number): KeycapAsset['meta'] {
-  if (!(lowerMm > 0)) return meta;
-  const [x, y, z] = meta.bbox.max;
+/** A cap's metadata once it is reshaped: its top comes down by a cut or up by a band, and its
+ *  footprint scales with it. */
+function reshaped(meta: KeycapAsset['meta'], { lowerMm, tallerMm, sx, sy }: CapShape): KeycapAsset['meta'] {
+  const dz = tallerMm - lowerMm;
+  if (Math.abs(dz) < 1e-9 && sx === 1 && sy === 1) return meta;
+  const [x0, y0, z0] = meta.bbox.min;
+  const [x1, y1, z1] = meta.bbox.max;
+  const [cx, cy] = meta.center;
   return {
     ...meta,
-    topZ: meta.topZ - lowerMm,
-    dishBottomZ: (meta.dishBottomZ ?? meta.topZ - 2) - lowerMm,
-    bbox: { min: meta.bbox.min, max: [x, y, z - lowerMm] },
+    topZ: meta.topZ + dz,
+    dishBottomZ: (meta.dishBottomZ ?? meta.topZ - 2) + dz,
+    bbox: {
+      min: [cx + (x0 - cx) * sx, cy + (y0 - cy) * sy, z0],
+      max: [cx + (x1 - cx) * sx, cy + (y1 - cy) * sy, z1 + dz],
+    },
   };
 }
 
@@ -197,6 +225,15 @@ function capFootprint(keycap: KeycapAsset): number {
   const bb = keycap.meta.bbox;
   const w = Math.max(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]);
   return Number.isFinite(w) && w > 10 ? w : BODY_DIMS.cap;
+}
+
+/** How a build reshapes its cap: the asked cut or band (a cut wins, as the rail never sends
+ *  both), and the asked width and length as a scale of the footprint, each held to its range. */
+function capShapeOf(meta: KeycapAsset['meta'], foot: number, params: BuildParams): CapShape {
+  const lowerMm = clampCapLower(meta, params.blockCapLowerMm);
+  const tallerMm = lowerMm > 0 ? 0 : clampMm(params.blockCapTallerMm, [0, CAP_TALLER_MAX_MM], 0);
+  const grow = (v: unknown) => clampMm(v, CAP_SIZE_RANGE_MM, 0);
+  return { lowerMm, tallerMm, sx: (foot + grow(params.blockCapGrowXMm)) / foot, sy: (foot + grow(params.blockCapGrowYMm)) / foot };
 }
 
 /**
@@ -250,8 +287,9 @@ export function buildBlocks(
     const profile: BlockKeycap = isBlockKeycap(params.blockKeycap) ? params.blockKeycap : 'standard';
     const keycap = 'shell' in keycaps ? (profile === 'standard' ? keycaps : undefined) : keycaps[profile];
     if (!keycap) throw new Error(`The ${profile} keycap is not loaded.`);
-    const lowerMm = clampCapLower(keycap.meta, params.blockCapLowerMm);
-    const meta = shortened(keycap.meta, lowerMm);
+    const foot = capFootprint(keycap);
+    const shape = capShapeOf(keycap.meta, foot, params);
+    const meta = reshaped(keycap.meta, shape);
 
     // ---------- The body ----------
     // Seat the cap AT REST on the switch stem: one full switch travel above the well floor.
@@ -263,13 +301,25 @@ export function buildBlocks(
     const capLift = BODY_DIMS.floorZ + capSeat(socketOf(keycap.meta), params.travel ?? 4, sw);
     // The rim, raised by Body rim height to hide more of each keycap, but never past the
     // point where the cap stops standing MIN_CAP_PROUD_MM above it.
-    const raise = Math.max(0, params.blockRimRaiseMm ?? 0);
+    // Lowered, it stops at the bottom of the keycaps' skirts at rest, so the open underside of a
+    // cap never shows above it.
+    const raise = params.blockRimRaiseMm ?? 0;
     const rimMax = Math.max(BODY_DIMS.rimZ, meta.topZ + capLift - MIN_CAP_PROUD_MM);
+    const rimMin = Math.min(BODY_DIMS.rimZ, capLift);
     if (BODY_DIMS.rimZ + raise > rimMax + 0.01) {
       warnings.push(`The rim stops ${MIN_CAP_PROUD_MM} mm below the top of the keycaps, so they can still be pressed.`);
     }
-    const rimZ = Math.min(BODY_DIMS.rimZ + raise, rimMax);
-    const dims: KeyBodyDims = { ...BODY_DIMS, cap: capFootprint(keycap), rimZ };
+    const rimZ = Math.max(rimMin, Math.min(BODY_DIMS.rimZ + raise, rimMax));
+    const wall = clampMm(params.blockWallMm, BLOCK_WALL_RANGE_MM, BODY_DIMS.wall);
+    const dims: KeyBodyDims = {
+      ...BODY_DIMS,
+      cap: foot * shape.sx,
+      capY: foot * shape.sy,
+      clearance: clampMm(params.blockGapMm, BLOCK_GAP_RANGE_MM, BODY_DIMS.clearance),
+      wall,
+      innerWall: clampMm(params.blockInnerWallMm, BLOCK_WALL_RANGE_MM, wall),
+      rimZ,
+    };
     const pocket = blockPocket(wasm, socket, params.socketFitPct ?? 0, dims.floorZ, track);
     const body = buildKeyBody(wasm, filled.map((c): KeyCell => ({ row: c.row, col: c.col })), {
       style: params.blockStyle ?? 'walls',
@@ -278,10 +328,12 @@ export function buildBlocks(
       pocket,
     });
     let solid: Solid = track(body.solid);
-    const pitch = body.pitch;
+    const [pitchX, pitchY] = body.pitchXY;
     const centres = body.centres;
-    // From a key's centre to the outer face of the wall beside it.
-    const halfCell = wellSize(dims) / 2 + dims.wall;
+    // From a key's centre to the outer face of the wall beside it, across and front to back.
+    const [wellX, wellY] = wellSizeXY(dims);
+    const halfX = wellX / 2 + dims.wall;
+    const halfY = wellY / 2 + dims.wall;
 
     const minRow = Math.min(...filled.map((c) => c.row));
     const maxRow = Math.max(...filled.map((c) => c.row));
@@ -340,7 +392,8 @@ export function buildBlocks(
          welds tangentially or not at all. A clamp that is silent is the Size-slider bug again —
          the number on the control moves and the geometry does not — so an over-run says so
          through `warnings`, which the status line shows. */
-      const slideLimit = pitch / 2;
+      // Along a left or right face the loop slides front to back, so by the front-to-back pitch.
+      const slideLimit = (side === 'left' || side === 'right' ? pitchY : pitchX) / 2;
       const asked = side === loopSide ? (params.keychainSlideMm ?? 0) : 0;
       const slide = Math.max(-slideLimit, Math.min(slideLimit, asked));
       if (Math.abs(asked) > slideLimit + 0.01) {
@@ -351,8 +404,8 @@ export function buildBlocks(
       }
       // Perpendicular to `dir`, so the bridge stays the same length and keeps its overlap.
       const tan: [number, number] = [-dir[1], dir[0]];
-      const cx = kx + dir[0] * (halfCell + loopR) + tan[0] * slide;
-      const cy = ky + dir[1] * (halfCell + loopR) + tan[1] * slide;
+      const cx = kx + dir[0] * (halfX + loopR) + tan[0] * slide;
+      const cy = ky + dir[1] * (halfY + loopR) + tan[1] * slide;
 
       const disc = track(track(CrossSection.circle(loopR, 64)).translate([cx, cy]));
       // The bridge starts inside the body (so the union is volumetric, never a tangent kiss)
@@ -427,7 +480,7 @@ export function buildBlocks(
       const my = (bb.min[1] + bb.max[1]) / 2;
       let [cx, cy] = centres[0];
       for (const [x, y] of centres) if (Math.hypot(x - mx, y - my) < Math.hypot(cx - mx, cy - my)) [cx, cy] = [x, y];
-      const maxSide = 2 * halfCell * 0.6;
+      const maxSide = 2 * Math.min(halfX, halfY) * 0.6;
       const size = Math.min(Math.max(3, mark.sizeMm), maxSide);
       // Negated X is the mirror: the underside is read from below. One CrossSection with NonZero
       // over all rings, so counters stay holes and overlapping shapes merge — see buildClicker.
@@ -483,18 +536,27 @@ export function buildBlocks(
     // ---------- Keycaps + debossed letters ----------
     // Stem fit is the user's grip, the same on every profile: the profile's own offset makes it so.
     const stemFitMm = (params.stemFitMm ?? 0) + BLOCK_KEYCAPS[profile].stemFitMm;
-    const capBlank = buildCapBlank(wasm, keycap, stemFitMm, lowerMm, warnings, track);
+    const capBlank = buildCapBlank(wasm, keycap, stemFitMm, params.stemOuterMm ?? 0, shape, warnings, track);
     const cap = capLift > 0.001 ? track(capBlank.translate([0, 0, capLift])) : capBlank;
 
     const topZ = meta.topZ + capLift;
     const dishBottomZ = (meta.dishBottomZ ?? meta.topZ - 2) + capLift;
     // Legend size: one scale for the whole word (so "i" isn't blown up to "W" size),
     // driven by the tallest/widest glyph and capped to the cap's flat top.
-    const capTop = meta.topExtent?.[0] ?? 15.2;
-    const maxLegend = Math.max(6, capTop - 4.2); // keep the legend off the cap's shoulders
+    // The cap's flat top, across and front to back: a wider cap takes a bigger legend. Both from
+    // the drawn top's width, as before there were two (the drawn tops are square).
+    const capTop = keycap.meta.topExtent?.[0] ?? 15.2;
+    const capTopX = capTop * shape.sx;
+    const capTopY = capTop * shape.sy;
+    const maxLegendX = Math.max(6, capTopX - 4.2); // keep the legend off the cap's shoulders
+    const maxLegendY = Math.max(6, capTopY - 4.2);
+    const maxLegend = Math.min(maxLegendX, maxLegendY);
+    // A key with a whole number on it ("25") is fitted on its own below, so it never shrinks the
+    // single letters beside it; the size every other key shares comes from those.
+    const shared = filled.some((c) => !c.region.ownFit) ? filled.filter((c) => !c.region.ownFit) : filled;
     let tallest = 0;
     let widest = 0;
-    for (const c of filled) {
+    for (const c of shared) {
       const b = ringsBBox(c.region.rings);
       if (isFinite(b.h)) tallest = Math.max(tallest, b.h);
       if (isFinite(b.w)) widest = Math.max(widest, b.w);
@@ -502,7 +564,7 @@ export function buildBlocks(
     // parseBlockChain hands over one shared scale for the letters (and its own for icons),
     // so the biggest slot in the chain sets the size and the rest stay in proportion.
     const sizeMul = Math.min(1.6, Math.max(0.4, params.legendScale ?? 1));
-    const legendScale = (maxLegend / Math.max(tallest, widest, 1e-6)) * sizeMul;
+    const legendScale = Math.min(maxLegendX / Math.max(widest, 1e-6), maxLegendY / Math.max(tallest, 1e-6)) * sizeMul;
     // Fixed: 0.8 mm is four 0.2 mm layers of legend colour, which is what a multi-colour
     // print needs to read cleanly. It was a slider, but there is no good reason to move it.
     const debossDepth = 0.8;
@@ -521,7 +583,12 @@ export function buildBlocks(
       // A symbol's own size and offset ride on top of the size every legend shares, so one
       // big symbol never shrinks the letters next to it.
       const own = region.legend;
-      const k = legendScale * (own?.scale ?? 1);
+      // A whole number shares the letters' size where it fits the cap's top, and is made smaller
+      // to fit where it does not.
+      const fit = region.ownFit
+        ? Math.min(maxLegendX / Math.max(b.w, 1e-6), maxLegendY / Math.max(b.h, 1e-6)) * sizeMul
+        : Infinity;
+      const k = Math.min(legendScale, fit) * (own?.scale ?? 1);
       const ox = (own?.dx ?? 0) * maxLegend;
       const oy = (own?.dy ?? 0) * maxLegend;
       const polys: Ring[] = [];

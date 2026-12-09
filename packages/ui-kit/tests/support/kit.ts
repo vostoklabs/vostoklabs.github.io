@@ -16,8 +16,9 @@ export { buildLoop, workerClient, answerRequests, NothingBuiltError, BuildTimeou
 export { createStore } from '../../src/store';
 export { undoHistory } from '../../src/components/undo-history';
 export { markProject, readProjectFile } from '../../src/components/project-file';
-// Data, not chrome: the filament shelf an app offers is the kit's own list.
+// Data, not chrome: the filament shelf an app offers is the kit's own list, and its icons.
 export { FILAMENTS } from '../../src/components/filament';
+export { ICONS } from '../../src/icons';
 
 /** What the app asked of the kit's chrome, oldest first. */
 export const kit = {
@@ -55,4 +56,4 @@ export const topbarLinks = () => new FakeElement('header');
 export const listRow = () => new FakeElement('button');
 export const stageHandle = () => Object.assign(new FakeElement('button'), { setLabel() {}, place() {} });
 export const closeColorPopover = () => {};
-export const stepperRow = () => Object.assign(new FakeElement('div'), { setValue() {}, getValue: () => 0, setDisabled() {}, setTag() {} });
+export const stepperRow = () => Object.assign(new FakeElement('div'), { setValue() {}, getValue: () => 0, setDisabled() {}, setTag() {}, setBounds() {} });

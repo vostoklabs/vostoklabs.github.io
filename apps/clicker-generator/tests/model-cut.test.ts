@@ -3,10 +3,10 @@
 
   What is asserted, and why each one:
 
-   1. The switch envelope is measured off the display mesh, not typed — three bands, the flange
-      the widest. If the asset is re-cut this is what moves, so it is what is checked first. And
-      the keycap post rests where the real switch holds it — on the slider, 1.95 mm above where
-      the post asset was drawn (Ian's pumpkin, 2026-10-01: a Flush button printed proud).
+   1. The switch's written-down sizes (MX_BANDS, MX_SEAT) are an MX switch's: the flange the
+      widest, the housing under 7 mm tall. And the keycap post rests where the real switch holds
+      it — on the slider, 1.95 mm above where the post asset was drawn (2026-10-01: a Flush
+      button printed proud).
    2. Every reader lands the same solid: binary and ASCII STL, OBJ with quads and negative indices,
       and a 3MF whose part lives in a separate file behind a component transform, in centimetres
       (the Bambu production-extension layout). Inside-out files are turned, overlapping shells are
@@ -38,7 +38,8 @@ import Module from 'manifold-3d';
 const { readModel } = await import('@vostok/export/read');
 const { prepareModel } = await import('../src/model/prepare.ts');
 const { MODEL_SAMPLES } = await import('../src/model/samples.ts');
-const { makeSwitchKit, measureSwitchBands, measurePostSeat, seatPost, switchBody, place, scope, FALLBACK_POST_SEAT } = await import('../src/model/switchKit.ts');
+const { makeSwitchKit, MX_BANDS, seatPost, switchBody, place, scope } = await import('../src/model/switchKit.ts');
+const { MX_SEAT } = await import('../src/geometry/blockKeycaps.ts');
 const { buildModelClicker } = await import('../src/model/buildModel.ts');
 const { DEFAULT_MODEL_CUT } = await import('../src/model/types.ts');
 type ModelCutParams = import('../src/model/types.ts').ModelCutParams;
@@ -70,32 +71,17 @@ const socket = socketRaw.translate([-(sbb.min[0] + sbb.max[0]) / 2, -(sbb.min[1]
 const tcx = (tbb.min[0] + tbb.max[0]) / 2;
 const tcy = (tbb.min[1] + tbb.max[1]) / 2;
 const stem = stemRaw.translate([-tcx, -tcy, 0]);
-const sw = readModel(asset('switch/mx/mx-switch.3mf'), 'mx-switch.3mf');
-{
-  const v = sw.positions;
-  let maxE = 0;
-  for (let i = 0; i < v.length; i += 3) {
-    v[i] -= tcx;
-    v[i + 1] -= tcy;
-    maxE = Math.max(maxE, Math.abs(v[i]), Math.abs(v[i + 1]));
-  }
-  let seatZ = Infinity;
-  for (let i = 0; i < v.length; i += 3) {
-    if (Math.max(Math.abs(v[i]), Math.abs(v[i + 1])) >= maxE * 0.96 && v[i + 2] < seatZ) seatZ = v[i + 2];
-  }
-  for (let i = 0; i < v.length; i += 3) v[i + 2] -= seatZ;
-}
-const bands = measureSwitchBands(sw.positions, sw.indices);
-const seat = measurePostSeat(sw.positions, sw.indices);
-const kit = makeSwitchKit(socket, seatPost(stem, seat ?? FALLBACK_POST_SEAT), bands);
+const bands = MX_BANDS;
+const seat = MX_SEAT.slider;
+const kit = makeSwitchKit(socket, seatPost(stem, seat));
 
 // 1. The envelope
 {
   const widest = Math.max(...bands.map((b) => b.half));
   const top = Math.max(...bands.map((b) => b.z1));
   check(
-    'switch envelope measured',
-    bands.length >= 2 && widest > 7.5 && widest < 8.2 && top > 5.5 && top < 7,
+    'switch envelope as written down',
+    bands.length >= 2 && bands[0].half === widest && widest > 7.5 && widest < 8.2 && top > 5.5 && top < 7,
     bands.map((b) => `${b.z0.toFixed(1)}–${b.z1.toFixed(1)}:${(2 * b.half).toFixed(2)}`).join('  '),
   );
   // Cherry: 4.0 mm travel, a 3.7 mm cross on a slider, the stem tip ~10.2 mm over the plate. The
@@ -103,9 +89,9 @@ const kit = makeSwitchKit(socket, seatPost(stem, seat ?? FALLBACK_POST_SEAT), ba
   const drawn = stem.boundingBox().min[2];
   check(
     'post rests on the slider, not inside it',
-    seat !== null && seat > 6.0 && seat < 6.6 && Math.abs(kit.postBottom - seat) < 0.01
+    seat > 6.0 && seat < 6.6 && Math.abs(kit.postBottom - seat) < 0.01
       && Math.abs(kit.postTop - kit.postBottom - 5.64) < 0.1,
-    `slider top ${seat?.toFixed(2)} mm (the asset drew the post at ${drawn.toFixed(2)}), post ${kit.postBottom.toFixed(2)} → ${kit.postTop.toFixed(2)}, socket to ${kit.socketBottom.toFixed(2)}`,
+    `slider top ${seat.toFixed(2)} mm (the asset drew the post at ${drawn.toFixed(2)}), post ${kit.postBottom.toFixed(2)} → ${kit.postTop.toFixed(2)}, socket to ${kit.socketBottom.toFixed(2)}`,
   );
 }
 
@@ -469,6 +455,257 @@ for (const sample of MODEL_SAMPLES) {
     out.warnings.join(' | ') || `${out.parts.length} closed pieces at ${sizeMm} mm, cut ${out.meta.cutHeightMm?.toFixed(1) ?? '-'} mm, hidden ${out.meta.hideSeam}`);
   for (const q of solids) q.delete();
   prep.solid.delete();
+}
+
+// ---- 6. Several buttons ----
+// A tray-shaped block, long enough for two switches: a customer's brownie, left and right halves
+// pressing apart. Each button rides its own switch and touches nothing as it goes down, neither
+// the body nor its neighbour.
+{
+  const tray = wasm.Manifold.cube([70, 34, 26], true).translate([0, 0, 13]);
+  const pressesClear = (out: ReturnType<typeof buildModelClicker>) => {
+    const solids = out.parts.map((p) => ({ part: p, solid: solidFromPart(p) }));
+    const tops = solids.filter((s) => s.part.group === 'top');
+    const body = solids.find((s) => s.part.group === 'base')!.solid;
+    let worst = 0;
+    tops.forEach((t, i) => {
+      for (let d = 0; d <= TRAVEL_CHECK + 1e-9; d += 0.5) {
+        const down = t.solid.translate([0, 0, -d]);
+        const hit = down.intersect(body);
+        worst = Math.max(worst, hit.volume());
+        hit.delete();
+        tops.forEach((o, j) => {
+          if (j === i) return;
+          const side = down.intersect(o.solid);
+          worst = Math.max(worst, side.volume());
+          side.delete();
+        });
+        down.delete();
+      }
+    });
+    const closed = solids.every((s) => s.solid.status() === 'NoError' && !s.solid.isEmpty());
+    for (const s of solids) s.solid.delete();
+    return { worst, closed };
+  };
+  for (const cutter of ['slice', 'button'] as const) {
+    for (const hideSeam of cutter === 'slice' ? [true, false] : [false]) {
+      const out = buildModelClicker(wasm, kit, tray, {
+        ...DEFAULT_MODEL_CUT, sizeMm: 70, cutter, buttons: 2, more: [],
+        slice: { heightMm: null, hideSeam },
+      } as ModelCutParams);
+      const name = `tray, two buttons, ${cutter}${cutter === 'slice' ? (hideSeam ? ' hidden' : ' plain') : ''}`;
+      const tops = out.parts.filter((p) => p.group === 'top');
+      const { worst, closed } = pressesClear(out);
+      check(`${name}: two tops and one body, every piece closed`, tops.length === 2 && out.parts.length === 3 && closed, `${out.parts.map((p) => p.name).join(', ')}`);
+      check(`${name}: builds without a warning`, out.warnings.length === 0, out.warnings.join(' | ') || 'none');
+      check(`${name}: nothing touches anywhere in either press`, worst < 0.01, `${worst.toFixed(4)} mm³`);
+      const [a, b] = out.switchPlacements;
+      check(`${name}: a switch each, along the long side`, out.switchPlacements.length === 2 && Math.abs(a.x - b.x) > 20 && Math.abs(a.y - b.y) < 1, JSON.stringify(out.switchPlacements));
+      check(`${name}: each top is its own object on the plate`, new Set(tops.map((p) => p.objectKey)).size === 2 && tops.every((p) => p.objectKey?.startsWith('button-')), tops.map((p) => p.objectKey).join(', '));
+      check(`${name}: the model is said to have room for at least two`, out.meta.maxButtons >= 2, `${out.meta.maxButtons}`);
+    }
+  }
+  // A nudge moves that button alone.
+  const base = { ...DEFAULT_MODEL_CUT, sizeMm: 70, cutter: 'slice', buttons: 2, slice: { heightMm: null, hideSeam: false } } as ModelCutParams;
+  const before = buildModelClicker(wasm, kit, tray, { ...base, more: [] }).switchPlacements;
+  const after = buildModelClicker(wasm, kit, tray, { ...base, more: [{ x: null, y: null, nudgeX: 3, nudgeY: -2, rotation: 0 }] }).switchPlacements;
+  check('second button nudged: it moves and the first stays',
+    Math.abs(after[1].x - before[1].x - 3) < 0.01 && Math.abs(after[1].y - before[1].y + 2) < 0.01 && Math.abs(after[0].x - before[0].x) < 0.01,
+    JSON.stringify([before, after]));
+  // More than fits says so.
+  const crowded = buildModelClicker(wasm, kit, tray, { ...base, buttons: 6, more: [] });
+  check('six buttons on a tray with room for three: it says so', crowded.warnings.some((w) => /too close together/.test(w)), crowded.warnings.join(' | '));
+  const buttonCrowd = buildModelClicker(wasm, kit, tray, { ...base, cutter: 'button', buttons: 6, more: [] });
+  check('six round buttons on the same tray: only what fits is made, and it says so',
+    buttonCrowd.warnings.some((w) => /only room for/.test(w)) && buttonCrowd.parts.filter((p) => p.group === 'top').length < 6,
+    `${buttonCrowd.parts.filter((p) => p.group === 'top').length} made; ${buttonCrowd.warnings.join(' | ')}`);
+  // One is what it always was: no object key, one switch.
+  const one = buildModelClicker(wasm, kit, tray, { ...base, buttons: 1, more: [] });
+  check('one button: one top with no object of its own, one switch', one.parts.filter((p) => p.group === 'top').length === 1 && one.parts.every((p) => !p.objectKey) && one.switchPlacements.length === 1, one.parts.map((p) => p.name).join(', '));
+  tray.delete();
+}
+
+// ---- 7. A keyring loop, placed in 3D ----
+// Model mode's Keychain: a ring with an arm, where the customer puts it with the gizmo, or flat on
+// the bed outside the clicker until they do. Welded to whatever it reaches, one closed piece with
+// a hole through it, the switch pocket untouched, and never in the way of a press — whichever
+// piece it lands on. Nothing it does not reach, or that would be inside the model, is built.
+{
+  const KC = { enabled: true, holeDiameterMm: 5.2 };
+  const R = 4.4;
+  const pumpkin = (() => {
+    const bytes = readFileSync(join(appDir, 'public/assets/samples', 'pumpkin.3mf'));
+    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    return prepareModel(wasm, readModel(buf, 'pumpkin.3mf'), 'pumpkin.3mf').solid;
+  })();
+  type Out = ReturnType<typeof buildModelClicker>;
+  const same = (a: ClickerPart | undefined, b: ClickerPart | undefined) =>
+    !!a && !!b && a.vertProperties.length === b.vertProperties.length && a.vertProperties.every((v, k) => v === b.vertProperties[k]);
+  /** The worst overlap of any moving piece with any other piece, anywhere in the press, mm³. */
+  const pressOverlap = (out: Out) => {
+    const solids = out.parts.map((p) => ({ part: p, solid: solidFromPart(p) }));
+    let worst = 0;
+    for (const m of solids.filter((s) => s.part.group === 'top')) {
+      for (let d = 0; d <= TRAVEL_CHECK + 1e-9; d += 0.5) {
+        const down = m.solid.translate([0, 0, -d]);
+        for (const o of solids) {
+          if (o === m || (o.part.group === 'top' && (o.part.objectKey ?? '') === (m.part.objectKey ?? ''))) continue;
+          const hit = down.intersect(o.solid);
+          worst = Math.max(worst, hit.volume());
+          hit.delete();
+        }
+        down.delete();
+      }
+    }
+    for (const s of solids) s.solid.delete();
+    return worst;
+  };
+  /** Which piece the loop went on: the one whose mesh changed, and its genus before and after. */
+  const changed = (without: Out, withLoop: Out) => withLoop.parts
+    .map((q) => ({ q, o: without.parts.find((r) => r.name === q.name && (r.objectKey ?? '') === (q.objectKey ?? '')) }))
+    .filter(({ q, o }) => !same(q, o))
+    .map(({ q, o }) => {
+      const [a, b] = [solidFromPart(o!), solidFromPart(q)];
+      const r = { name: q.name, genus: [a.genus(), b.genus()], pieces: [a.decompose().length, b.decompose().length], closed: b.status() === 'NoError', grew: b.volume() - a.volume() };
+      a.delete();
+      b.delete();
+      return r;
+    });
+  const holeClear = (out: Out, pose: { x: number; y: number; z: number; spinDeg: number; tiltDeg: number }) => {
+    const hole = wasm.Manifold.cylinder(2.8, 2.5, 2.5, 32, true).rotate([0, -pose.tiltDeg, pose.spinDeg]).translate([pose.x, pose.y, pose.z]);
+    let v = 0;
+    for (const p of out.parts) {
+      const s = solidFromPart(p);
+      const h = s.intersect(hole);
+      v += h.volume();
+      h.delete();
+      s.delete();
+    }
+    hole.delete();
+    return v;
+  };
+  const pocketAt = (out: Out) => {
+    const sw = out.switchPlacements[0] ?? out.meta.switchAt;
+    const probe = wasm.Manifold.cube([1, 1, 1], true).translate([sw.x, sw.y, sw.z - 1]);
+    const body = solidFromPart(out.parts.find((q) => q.name === 'base-body')!);
+    const h = body.intersect(probe);
+    const v = h.volume();
+    for (const o of [h, probe, body]) o.delete();
+    return v;
+  };
+
+  // Left to the build: flat on the bed, at the top seen from above, on the body, clear overhead.
+  for (const cutter of ['slice', 'stand', 'button'] as const) {
+    const params = { ...DEFAULT_MODEL_CUT, sizeMm: 45, cutter, keychain: KC } as ModelCutParams;
+    const without = buildModelClicker(wasm, kit, pumpkin, { ...params, keychain: undefined });
+    const withLoop = buildModelClicker(wasm, kit, pumpkin, params);
+    const at = withLoop.meta.loopAt;
+    const ch = changed(without, withLoop);
+    // The part of the tab out past every piece seen from above, and anything over it.
+    const b0 = solidFromPart(without.parts.find((q) => q.name === 'base-body')!);
+    const b1 = solidFromPart(withLoop.parts.find((q) => q.name === 'base-body')!);
+    const tab = b1.subtract(b0);
+    const zb = b0.boundingBox().min[2];
+    const shadow = wasm.CrossSection.union(without.parts.map((q) => {
+      const sq = solidFromPart(q);
+      const pr = sq.project();
+      sq.delete();
+      return pr;
+    }));
+    const outside = tab.project().subtract(shadow);
+    const column = wasm.Manifold.extrude(outside, 200).translate([0, 0, zb + 3.05]);
+    let over = 0;
+    for (const q of withLoop.parts) {
+      const sq = solidFromPart(q);
+      const hit = sq.intersect(column);
+      over += hit.volume();
+      hit.delete();
+      sq.delete();
+    }
+    check(`pumpkin ${cutter}, loop left to the build: flat on the bed, on the body alone, one closed piece with a hole, clear overhead, pocket and press untouched`,
+      !!at && at.tiltDeg === 0 && Math.abs(at.z - zb - 1.5) < 1e-6 && withLoop.warnings.length === without.warnings.length
+        && ch.length === 1 && ch[0].name === 'base-body' && ch[0].closed && ch[0].pieces[0] === ch[0].pieces[1] && ch[0].genus[1] === ch[0].genus[0] + 1
+        && outside.area() > Math.PI * (R * R - 2.6 * 2.6) * 0.9 && over < 1e-3
+        && Math.abs(pocketAt(withLoop) - pocketAt(without)) < 1e-6 && pressOverlap(withLoop) < 0.01,
+      `at ${JSON.stringify(at)}; ${ch.map((c) => `${c.name} genus ${c.genus.join('->')}, +${c.grew.toFixed(0)} mm³`).join('; ')}; ${outside.area().toFixed(0)} mm² clear, ${over.toFixed(3)} mm³ over it; ${withLoop.warnings.join(' | ') || 'no warnings'}`);
+    for (const o of [b0, b1, tab, shadow, outside, column]) o.delete();
+    // What the viewer shows under the loop while it is being moved: the piece it went on, exactly
+    // as that piece is with no loop at all.
+    const lb = withLoop.loopBase;
+    const on = lb ? withLoop.parts[lb.index] : undefined;
+    const bare = on && without.parts.find((q) => q.name === on.name && (q.objectKey ?? '') === (on.objectKey ?? ''));
+    check(`pumpkin ${cutter}: the piece shown under a moved loop is that piece without the loop`,
+      withLoop.meta.loopWelded === true && !!lb && !!on && !!bare && same({ ...on, ...lb }, bare)
+        && lb.triVerts.length === bare.triVerts.length && lb.triVerts.every((v, k) => v === bare.triVerts[k]),
+      `${on?.name ?? 'no base'}`);
+  }
+
+  // Placed by hand, on Split.
+  const split = { ...DEFAULT_MODEL_CUT, sizeMm: 45, cutter: 'slice', keychain: KC } as ModelCutParams;
+  const plain = buildModelClicker(wasm, kit, pumpkin, { ...split, keychain: undefined });
+  const [w, , h] = plain.meta.sizeMm;
+  const cutZ = plain.meta.cutHeightMm ?? h / 2;
+  // The button rests a press above the seam, so its top is above the model's own height.
+  const topZ = Math.max(...plain.parts.map((p) => {
+    const s = solidFromPart(p);
+    const z = s.boundingBox().max[2];
+    s.delete();
+    return z;
+  }));
+  const placed = (name: string, pose: { x: number; y: number; z: number; spinDeg: number; tiltDeg: number }) => {
+    const out = buildModelClicker(wasm, kit, pumpkin, { ...split, loop: pose });
+    return { name, pose, out, ch: changed(plain, out) };
+  };
+  {
+    const c = placed('stood up on top', { x: 0, y: 0, z: topZ + R + 1, spinDeg: 90, tiltDeg: 90 });
+    const top = c.ch[0];
+    check(`pumpkin split, loop ${c.name}: on the button, the body untouched, one closed piece with a hole, clear in the press, hole open`,
+      c.ch.length === 1 && top.name !== 'base-body' && top.closed && top.pieces[0] === top.pieces[1] && top.genus[1] === top.genus[0] + 1
+        && same(c.out.parts.find((q) => q.name === 'base-body'), plain.parts.find((q) => q.name === 'base-body'))
+        && pressOverlap(c.out) < 0.01 && holeClear(c.out, c.pose) < 0.5 && c.out.warnings.length === plain.warnings.length,
+      `${c.ch.map((x) => `${x.name} genus ${x.genus.join('->')}, +${x.grew.toFixed(0)} mm³`).join('; ')}; ${c.out.warnings.join(' | ') || 'no warnings'}`);
+  }
+  {
+    const c = placed('flat on the bed, facing -X', { x: -(w / 2 + 6), y: 0, z: 1.5, spinDeg: 180, tiltDeg: 0 });
+    const body = c.ch[0];
+    check(`pumpkin split, loop ${c.name}: on the body, closed, one piece, a hole, clear in the press`,
+      c.ch.length === 1 && body.name === 'base-body' && body.closed && body.pieces[0] === body.pieces[1] && body.genus[1] === body.genus[0] + 1
+        && pressOverlap(c.out) < 0.01 && holeClear(c.out, c.pose) < 0.5 && c.out.warnings.length === plain.warnings.length,
+      `${c.ch.map((x) => `${x.name} genus ${x.genus.join('->')}`).join('; ')}; ${c.out.warnings.join(' | ') || 'no warnings'}`);
+  }
+  for (const dz of [-2, 0, 2]) {
+    // At the seam, where the button comes down: on one piece with the press touching nothing, or
+    // not built and it says the loop is in the button's way.
+    const c = placed(`at the seam ${dz >= 0 ? '+' : ''}${dz} mm`, { x: -(w / 2 + 5), y: 0, z: cutZ + dz, spinDeg: 180, tiltDeg: 0 });
+    const ok = c.ch.length === 1 ? c.ch[0].closed && c.ch[0].pieces[0] === c.ch[0].pieces[1] && pressOverlap(c.out) < 0.01
+      : c.ch.length === 0 && c.out.warnings.some((x) => /in the way of the button/.test(x));
+    check(`pumpkin split, loop ${c.name}: on one piece clear of the press, or refused as in the button's way`, ok,
+      `${c.ch.map((x) => `${x.name} genus ${x.genus.join('->')}`).join('; ') || 'not built'}; ${c.out.warnings.join(' | ') || 'no warnings'}`);
+  }
+  {
+    // Flat on the side of the body, well under the seam: built, and it says it needs supports.
+    const c = placed('flat on the side', { x: -(w / 2 + 6), y: 0, z: cutZ / 2, spinDeg: 180, tiltDeg: 0 });
+    check(`pumpkin split, loop ${c.name}: on the body, and it says it needs supports`,
+      c.ch.length === 1 && c.ch[0].name === 'base-body' && c.ch[0].genus[1] === c.ch[0].genus[0] + 1 && c.out.warnings.some((x) => /supports/.test(x)),
+      `${c.ch.map((x) => `${x.name} genus ${x.genus.join('->')}`).join('; ')}; ${c.out.warnings.join(' | ') || 'no warnings'}`);
+  }
+  {
+    const c = placed('far off in the air', { x: w + 80, y: 0, z: 1.5, spinDeg: 0, tiltDeg: 0 });
+    check(`pumpkin split, loop ${c.name}: nothing built, and it says so`,
+      c.ch.length === 0 && c.out.warnings.some((x) => /does not reach/.test(x)) && c.out.loopBase === null && c.out.meta.loopWelded === false,
+      c.out.warnings.join(' | ') || 'no warnings');
+  }
+  {
+    const c = placed('inside the model', { x: 0, y: 8, z: cutZ / 2, spinDeg: 0, tiltDeg: 0 });
+    check(`pumpkin split, loop ${c.name}: nothing built, and it says so`,
+      c.ch.length === 0 && c.out.warnings.some((x) => /inside the model/.test(x)) && c.out.loopBase === null && c.out.meta.loopWelded === false,
+      c.out.warnings.join(' | ') || 'no warnings');
+  }
+
+  const off = buildModelClicker(wasm, kit, pumpkin, { ...split, keychain: { ...KC, enabled: false }, loop: { x: 0, y: 0, z: h + 5, spinDeg: 0, tiltDeg: 90 } });
+  check('Keychain off builds exactly what no keychain does, wherever the loop was put',
+    off.parts.length === plain.parts.length && off.parts.every((q, i) => same(q, plain.parts[i])) && off.meta.loopAt === null && off.loopBase === null, `${off.parts.length} parts`);
+  pumpkin.delete();
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

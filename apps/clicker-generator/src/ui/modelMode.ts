@@ -15,7 +15,10 @@ import { FILAMENTS, type ClickerPart, type GeometryRequest, type RGB } from '../
 import type { UiState } from './ui';
 import type { CutterOverlay, Viewer } from '../viewer/viewer';
 import { createModelPanel, type ModelPanel } from './modelPanel';
-import type { CutterKind, ModelCutParams, ModelInfo, ModelMeta } from '../model/types';
+import {
+  buttonCount, LOOP_TAB_MM, LOOP_TILT_DEG, loopRadii,
+  type CutterKind, type ModelCutParams, type ModelInfo, type ModelLoopPose, type ModelMeta,
+} from '../model/types';
 import { FIRST_SAMPLE, sampleById, sampleFile, type SampleId } from '../model/samples';
 import { modelFormatOf } from '@vostok/export/read';
 import { assetUrl } from '../assets';
@@ -39,8 +42,12 @@ export interface ModelModeDeps {
   stage: HTMLElement;
   /** mount.ts's own debounced rebuild; `live` for a slider still moving. */
   rebuildSoon(live: boolean): void;
+  /** Viewport builds sent to the worker and not answered yet. */
+  buildsInFlight(): number;
   /** The next build is a new subject: frame the camera on it. */
   reframeNext(): void;
+  /** The rail's open category: the loop's gizmo shows while it is Keychain. */
+  railCategory(): string | null;
   /** Start a fresh undo baseline at the next build (a new model is a new document). */
   resetHistoryNext(): void;
   /** The shared colour popover the rest of the app opens on a part click. */
@@ -86,6 +93,8 @@ export function createModelMode(deps: ModelModeDeps) {
   /** Said once, on the next clean build, when the choosing moved off Split. */
   let autoPickNote: string | null = null;
   let lastBuildQuiet = false;
+  /** A live build asked for while another was still being cut: it goes when that one is back. */
+  let buildWanted = false;
   let previewTimer = 0;
   /** Per card: what its picture was drawn from, what is being built for it, and what that build
    *  had to say (the choosing reads it). The pictures themselves live on the cards. */
@@ -106,6 +115,7 @@ export function createModelMode(deps: ModelModeDeps) {
       store.set({ modelCut: next });
       deps.rebuildSoon(!!live);
     },
+    onSelect: () => sync(store.get()),
   });
 
   // ---- The stage: the cut's grip, on the model ----
@@ -116,15 +126,23 @@ export function createModelMode(deps: ModelModeDeps) {
   /** The parameters the worker cuts with: the mode's own settings plus the three fit controls
    *  it shares with every other mode (Body & fit), so "Switch stem fit" means one thing. */
   function params(s: UiState): ModelCutParams {
-    return { ...s.modelCut, tolerance: s.tolerance, stemFitMm: s.stemFitMm, socketFitPct: s.socketFitPct, travel: 4.0 };
+    const kc = s.keychain;
+    return {
+      ...s.modelCut, tolerance: s.tolerance, stemFitMm: s.stemFitMm, stemOuterMm: s.stemOuterMm, socketFitPct: s.socketFitPct, travel: 4.0,
+      // The Keychain category's switch and hole; where the loop goes is the cut's own `loop`.
+      ...(kc.enabled ? { keychain: { enabled: true, holeDiameterMm: kc.holeDiameterMm } } : {}),
+    };
   }
 
   /** Everything a card's picture depends on: the model, how it is sized and turned, the fits,
    *  the colours, and that result's own settings — never another result's. */
   function pictureKey(cutter: CutterKind, s: UiState): string {
     const c = s.modelCut;
-    const own = cutter === 'slice' ? [c.slice, c.switchNudge] : cutter === 'stand' ? [c.stand] : [c.button, c.switchNudge.rotation];
-    return JSON.stringify([modelToken, c.sizeMm, c.rotation, c.flattenMm, c.colors, s.tolerance, s.stemFitMm, s.socketFitPct, own]);
+    const own = cutter === 'slice' ? [c.slice, c.switchNudge, c.buttons, c.more] : cutter === 'stand' ? [c.stand] : [c.button, c.switchNudge.rotation, c.buttons, c.more];
+    // Not where the loop is: it is placed on the result on screen, and every card cut again for
+    // each move of it would hold up the build of the next one.
+    const kc = s.keychain.enabled ? [s.keychain.holeDiameterMm] : null;
+    return JSON.stringify([modelToken, c.sizeMm, c.rotation, c.flattenMm, c.colors, s.tolerance, s.stemFitMm, s.stemOuterMm, s.socketFitPct, own, kc]);
   }
 
   /** A new model: every card goes back to being made, and nothing built for the last one counts. */
@@ -213,6 +231,13 @@ export function createModelMode(deps: ModelModeDeps) {
     }
     // The cards wait for the viewport: their builds would queue in front of this one.
     clearTimeout(previewTimer);
+    // A live build waits its turn: the newest settings go once the one being cut is back, and
+    // the ones in between are never cut.
+    if (quiet && deps.buildsInFlight() > 0) {
+      buildWanted = true;
+      return;
+    }
+    buildWanted = false;
     lastBuildQuiet = quiet;
     const s = store.get();
     store.set(quiet ? { status: 'Cutting the model…' } : { building: true, status: 'Cutting the model…' });
@@ -259,6 +284,9 @@ export function createModelMode(deps: ModelModeDeps) {
         stand: preset?.stand ?? c.stand,
         button: { ...c.button, x: null, y: null },
         switchNudge: { x: 0, y: 0, rotation: 0 },
+        buttons: 1,
+        more: [],
+        loop: null,
       },
     });
     deps.reframeNext();
@@ -277,6 +305,13 @@ export function createModelMode(deps: ModelModeDeps) {
     const reason = message.split('\n')[0].replace(/^\w*Error:\s*/, '').replace(/[.\s]+$/, '');
     store.set({ ...putBack(), building: false, status: `Could not open that model: ${reason}. The design on screen is unchanged.` });
     return true;
+  }
+
+  /** The worker answered something: a live build held back can go now. */
+  function answered(): void {
+    if (!buildWanted || deps.buildsInFlight() > 0) return;
+    buildWanted = false;
+    if (store.get().importMode === 'model') deps.rebuildSoon(true);
   }
 
   /** The viewport's build is back. `warnings` are what it had to say. */
@@ -402,7 +437,15 @@ export function createModelMode(deps: ModelModeDeps) {
       viewer.setPickMode(mode);
       lastPickMode = mode;
     }
-    const overlay = active ? overlayFor(s) : null;
+    // The keyring loop's gizmo, while Keychain is open: where it was put, or where the build put it.
+    // The cut's plane and grip step aside meanwhile: nothing on screen but what is being placed.
+    // Until the build has it where it is, the viewer draws it there.
+    const built = s.modelMeta?.loopAt ?? null;
+    const pose = s.modelCut.loop ?? built;
+    const loopShown = active && s.keychain.enabled && !s.fitTestActive && deps.railCategory() === 'keychain' && !!pose;
+    const state = !built || !pose || !samePose(pose, built) ? 'moved' : s.modelMeta?.loopWelded ? 'built' : 'refused';
+    viewer.setLoopGizmo(loopShown && pose ? { pose, ...loopRadii(s.keychain.holeDiameterMm), T: LOOP_TAB_MM, state } : null);
+    const overlay = active && !loopShown ? overlayFor(s) : null;
     const key = JSON.stringify(overlay);
     if (key !== lastOverlayKey) {
       viewer.setCutterOverlay(overlay);
@@ -411,6 +454,47 @@ export function createModelMode(deps: ModelModeDeps) {
     if (active && overlay?.kind === 'plane') grip.setLabel(`${mm(overlay.z)} mm`);
     panel.update(s, loaded?.sample ?? null);
   }
+
+  /** What a drag of the loop's gizmo may make of it: millimetres to a tenth, whole degrees, flat
+   *  and upright caught as it passes them, and never through the bed. Close above the bed, it sits
+   *  on it: a loop just off the bed would print on nothing. */
+  /** One place to a tenth of a millimetre and a degree, the steps a drag makes. */
+  function samePose(a: ModelLoopPose, b: ModelLoopPose): boolean {
+    return Math.abs(a.x - b.x) < 0.05 && Math.abs(a.y - b.y) < 0.05 && Math.abs(a.z - b.z) < 0.05
+      && Math.abs(a.spinDeg - b.spinDeg) < 0.5 && Math.abs(a.tiltDeg - b.tiltDeg) < 0.5;
+  }
+
+  function holdLoop(p: ModelLoopPose): ModelLoopPose {
+    const s = store.get();
+    const { R } = loopRadii(s.keychain.holeDiameterMm);
+    let tilt = Math.round(p.tiltDeg);
+    for (const snap of LOOP_TILT_DEG) if (Math.abs(tilt - snap) <= 4) tilt = snap;
+    const t = (tilt * Math.PI) / 180;
+    const onBed = (s.modelMeta?.assemblyMinZ ?? 0) + R * Math.sin(t) + (LOOP_TAB_MM / 2) * Math.cos(t);
+    const z = p.z < onBed + 0.6 ? onBed : Math.round(p.z * 10) / 10;
+    return {
+      x: Math.round(p.x * 10) / 10,
+      y: Math.round(p.y * 10) / 10,
+      z,
+      spinDeg: ((Math.round(p.spinDeg) % 360) + 360) % 360,
+      tiltDeg: tilt,
+    };
+  }
+
+  // The gizmo dragged: follow it live, and build where it is let go, quietly: the viewer already
+  // shows the loop there, so nothing waits for the build. The first drag of a loop the build
+  // placed takes that place over; from then on it stays where it was put.
+  let loopFrom: ModelLoopPose | null = null;
+  viewer.onLoopGizmo((pose, phase) => {
+    const s = store.get();
+    if (s.importMode !== 'model') return;
+    if (phase === 'start') {
+      loopFrom = s.modelCut.loop ?? s.modelMeta?.loopAt ?? null;
+      return;
+    }
+    store.set({ modelCut: { ...s.modelCut, loop: pose } });
+    if (phase === 'end' && !(loopFrom && samePose(loopFrom, pose))) deps.rebuildSoon(true);
+  }, holdLoop);
 
   function overlayFor(s: UiState): CutterOverlay | null {
     const meta = s.modelMeta;
@@ -423,13 +507,17 @@ export function createModelMode(deps: ModelModeDeps) {
       return { kind: 'plane', z, minX: -w / 2, maxX: w / 2, minY: -d / 2, maxY: d / 2 };
     }
     if (c.cutter === 'button' && meta.buttonAt) {
+      // The button the controls act on. Its spot is the build's until a click moves it.
+      const i = Math.min(panel.selected(), Math.max(0, meta.buttonsAt.length - 1));
+      const e = i > 0 ? c.more?.[i - 1] : undefined;
+      const at = meta.buttonsAt[i] ?? meta.buttonAt;
       return {
         kind: 'column',
-        x: c.button.x ?? meta.buttonAt.x,
-        y: c.button.y ?? meta.buttonAt.y,
+        x: (i > 0 ? e?.x : c.button.x) ?? at.x,
+        y: (i > 0 ? e?.y : c.button.y) ?? at.y,
         shape: c.button.shape,
         size: c.button.sizeMm,
-        rotation: c.switchNudge.rotation,
+        rotation: i > 0 ? e?.rotation ?? 0 : c.switchNudge.rotation,
         z0: meta.switchAt.z - 8,
         z1: h + 2,
       };
@@ -452,7 +540,15 @@ export function createModelMode(deps: ModelModeDeps) {
   viewer.onSurfacePick((x, y) => {
     const s = store.get();
     if (s.importMode !== 'model' || s.modelCut.cutter !== 'button') return;
-    store.set({ modelCut: { ...s.modelCut, button: { ...s.modelCut.button, x, y } } });
+    const i = panel.selected();
+    if (i > 0) {
+      const more = Array.from({ length: buttonCount(s.modelCut) - 1 }, (_, k) =>
+        s.modelCut.more?.[k] ?? { x: null, y: null, nudgeX: 0, nudgeY: 0, rotation: 0 });
+      more[i - 1] = { ...more[i - 1], x, y };
+      store.set({ modelCut: { ...s.modelCut, more } });
+    } else {
+      store.set({ modelCut: { ...s.modelCut, button: { ...s.modelCut.button, x, y } } });
+    }
     deps.rebuildSoon(false);
   });
 
@@ -509,6 +605,9 @@ export function createModelMode(deps: ModelModeDeps) {
     isLoaded: () => loaded !== null,
     /** A model or sample is on its way in; its build follows it. */
     isLoading: () => loading,
+    /** A live build is waiting for the one being cut: Export waits for it too. */
+    buildWanted: () => buildWanted,
+    answered,
   };
 }
 

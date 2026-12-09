@@ -4,6 +4,7 @@
 import { el } from '../dom';
 import { svgEl, svgPathEl } from '../icons';
 import { toast } from './toast';
+import { collapsibleSection } from './section';
 
 /** A host's file picker, run from a press: `dropZone`'s and `uploadCta`'s `pick`. */
 type Pick = (browse: () => void) => Promise<File | null>;
@@ -237,6 +238,21 @@ export interface SampleGridOptions {
   onPick: (item: SampleItem, index: number) => void;
   /** One row that scrolls sideways, so the tiles' height never changes. Default: a grid. */
   row?: boolean;
+  /**
+   * Fold the grid under its heading, starting open or closed. Absent: the heading is plain
+   * text and the grid is always shown, as before. Needs a `heading` (a fold needs a name to
+   * click); without one it is ignored. A folded grid opens by itself when `setSelected` names
+   * one of its tiles, so the loaded sample is never hidden in a closed group.
+   */
+  fold?: 'open' | 'closed';
+  /**
+   * The pictures are renders on a clear ground (a 3D model shot on a transparent background), so
+   * they sit straight on the tile's own colour, in either theme. Default false: each picture gets
+   * the light backing that line art needs, as before.
+   */
+  bare?: boolean;
+  /** Smallest tile width before the grid drops a column, in px, as `thumbGrid`'s. Default 70. */
+  minPx?: number;
 }
 
 export type SampleGridHandle = HTMLDivElement & {
@@ -345,6 +361,13 @@ export interface ThumbGridOptions {
    * `'auto'` lets the content set the height.
    */
   aspect?: number | 'auto';
+  /**
+   * Show at most this many rows; the rest scroll inside the grid, half of the next row showing so
+   * it reads as more. For a long gallery in a side panel (a hundred symbols), where the rows under
+   * it must stay in reach. Measured from the tiles as drawn, so it follows the panel's width.
+   * Default: every row, as before.
+   */
+  rows?: number;
 }
 
 /**
@@ -367,6 +390,20 @@ export function thumbGrid(opts: ThumbGridOptions): HTMLElement {
   const grid = el('div', { className: 'vl-thumb-grid' }, opts.tiles);
   if (opts.minPx) grid.style.setProperty('--thumb-min', `${opts.minPx}px`);
   if (opts.aspect !== undefined) grid.style.setProperty('--thumb-aspect', String(opts.aspect));
+  if (opts.rows) {
+    grid.classList.add('vl-thumb-grid--rows');
+    const rows = opts.rows;
+    // The cap follows a tile's drawn height, which follows the panel's width. Until it is
+    // measured (or where nothing measures, a tab in the background) every row shows.
+    const fit = () => {
+      const first = grid.firstElementChild as HTMLElement | null;
+      const h = first?.getBoundingClientRect().height ?? 0;
+      if (!h) return;
+      const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+      grid.style.maxHeight = `${Math.round(rows * (h + gap) + h / 2)}px`;
+    };
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(grid);
+  }
   wrap.append(grid);
   return wrap;
 }
@@ -374,8 +411,12 @@ export function thumbGrid(opts: ThumbGridOptions): HTMLElement {
 /** Square sample thumbnails. Returns a fragment holder, heading included. */
 export function sampleGrid(opts: SampleGridOptions): SampleGridHandle {
   const wrap = el('div') as SampleGridHandle;
-  if (opts.heading) wrap.append(el('span', { className: 'vl-samples__heading', text: opts.heading }));
-  const grid = el('div', { className: opts.row ? 'vl-samples vl-samples--row' : 'vl-samples' });
+  const folds = !!opts.fold && !!opts.heading;
+  if (opts.heading && !folds) wrap.append(el('span', { className: 'vl-samples__heading', text: opts.heading }));
+  const grid = el('div', {
+    className: ['vl-samples', opts.row && 'vl-samples--row', opts.bare && 'vl-samples--bare'].filter(Boolean).join(' '),
+  });
+  if (opts.minPx) grid.style.setProperty('--sample-min', `${opts.minPx}px`);
   // Keyed by id rather than index: items across several grids (one per pack, plus the
   // bundled-sample grid) share nothing but their ids, and `setSelected` is called once with
   // whatever is loaded — each grid has to work out on its own whether that is one of its tiles.
@@ -409,9 +450,17 @@ export function sampleGrid(opts: SampleGridOptions): SampleGridHandle {
       frameById.set(item.id, { item, at });
     }
   });
-  wrap.append(grid);
+  const fold = folds
+    ? collapsibleSection({ title: opts.heading!, body: [grid], open: opts.fold === 'open' })
+    : null;
+  wrap.append(fold ?? grid);
+  // Opens the fold only when the loaded id CHANGES to one of this grid's tiles: a customer who
+  // folds the group holding their picture keeps it folded while they work.
+  let lastId: string | null = null;
   wrap.setSelected = (id) => {
     for (const [itemId, btn] of byId) btn.setAttribute('aria-pressed', String(itemId === id));
+    if (fold && id !== lastId && id !== null && byId.has(id)) fold.open = true;
+    lastId = id;
   };
   wrap.setPicture = (id, src) => {
     const frame = frameById.get(id);

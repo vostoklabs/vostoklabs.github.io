@@ -63,6 +63,10 @@ export interface UndoHistory {
   toStart(): void;
   /** Start again from the state now, as the only step (a newly loaded subject or project). */
   reset(): void;
+  /** Index of the step on screen, or -1 before `reset()`. */
+  index(): number;
+  /** Replace the current step's snapshot in place (for an async result that belongs to the step just taken). */
+  replace(): void;
   state(): UndoHistoryState;
   /** Stops the timer and the keys; nothing is recorded after it. */
   dispose(): void;
@@ -183,6 +187,12 @@ export function undoHistory(opts: UndoHistoryOptions): UndoHistory {
     redo,
     toStart,
     reset,
+    index: () => at,
+    replace() {
+      if (holding()) return;
+      steps[at] = opts.snapshot();
+      emit();
+    },
     state,
     dispose() {
       disposed = true;

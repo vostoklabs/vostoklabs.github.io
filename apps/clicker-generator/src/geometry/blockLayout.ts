@@ -7,7 +7,11 @@
 import { isSymbolChar } from '@vostok/ui-kit/symbol-rules';
 import type { BlockKeycap, BlockOrientation, BlockSlot, BlockStyle, BlockTexture } from '../types';
 import { lookOf, lookRings, type SymbolLook } from '../image/symbolRings';
-import { BLOCK_KEYCAPS, clampCapLower, isBlockKeycap, profileMeta, rimRaiseMax, RIM_RAISE_MAX_MM } from './blockKeycaps';
+import {
+  BLOCK_GAP_RANGE_MM, BLOCK_KEYCAPS, BLOCK_WALL_RANGE_MM, CAP_SIZE_RANGE_MM, CAP_TALLER_MAX_MM, clampCapLower, clampMm, isBlockKeycap,
+  profileMeta, rimLowerMax, rimRaiseMax, RIM_RAISE_MAX_MM,
+} from './blockKeycaps';
+import { BODY_DIMS, bodySizeOf, type KeyCell } from './keyBody';
 
 export type BlockLayout = 'row' | 'column' | 'grid' | 'wasd' | 'arrows' | 'custom';
 
@@ -91,11 +95,25 @@ export function isLineLayout(layout: BlockLayout): boolean {
 }
 
 /** The keys of a line of text: one per character. In a row or a column every key is a visible
- *  character, so spaces are dropped (as they always were); in a grid a space is a key with
- *  nothing printed on it, which is how "A D" leaves the middle key blank. */
+ *  character, so spaces are dropped (as they always were), and a whole number is one key: "25"
+ *  is one key, "Ian25" four, and "1 2 3" three, the spaces keeping its digits apart. In a grid a
+ *  space is a key with nothing printed on it, which is how "A D" leaves the middle key blank,
+ *  and every character is a key of its own, so the number pad stays 1 to 9. */
 export function lineKeys(text: string, spacesAreBlank: boolean): string[] {
   const chars = Array.from(text);
-  return spacesAreBlank ? chars.map((ch) => (/\s/.test(ch) ? ' ' : ch)) : chars.filter((ch) => !/\s/.test(ch));
+  if (spacesAreBlank) return chars.map((ch) => (/\s/.test(ch) ? ' ' : ch));
+  const keys: string[] = [];
+  let prev = '';
+  for (const ch of chars) {
+    if (/\s/.test(ch)) {
+      prev = ch;
+      continue;
+    }
+    if (/[0-9]/.test(ch) && /[0-9]/.test(prev) && keys.length) keys[keys.length - 1] += ch;
+    else keys.push(ch);
+    prev = ch;
+  }
+  return keys;
 }
 
 function slotFor(ch: string | undefined, symbols: Readonly<Record<string, BlockSymbol>>): BlockSlot {
@@ -327,9 +345,31 @@ export function toggleKey(s: BlockState, index: number): Partial<BlockState> {
   };
 }
 
+/** The sizes of the keycap and the body round it, which the Keycap and Body categories set. */
+export interface BlockSizeState {
+  /** How much wider and longer than drawn the keycap is, mm. */
+  blockCapGrowXMm: number;
+  blockCapGrowYMm: number;
+  /** The gap round each keycap, per side, mm. */
+  blockGapMm: number;
+  /** The outer wall, and the wall between keys, mm. */
+  blockWallMm: number;
+  blockInnerWallMm: number;
+}
+
+/** A new block set's sizes: the keycap as drawn in the standard body. */
+export const DEFAULT_BLOCK_SIZES: Readonly<BlockSizeState> = {
+  blockCapGrowXMm: 0,
+  blockCapGrowYMm: 0,
+  blockGapMm: BODY_DIMS.clearance,
+  blockWallMm: BODY_DIMS.wall,
+  blockInnerWallMm: BODY_DIMS.wall,
+};
+
 /** The build's view of the blocks: where the keys are, how the body looks and which keycap. */
-export function blockBuildParams(s: BlockState & {
+export function blockBuildParams(s: BlockState & Partial<BlockSizeState> & {
   blockStyle: BlockStyle; blockTexture: BlockTexture; blockRimRaiseMm: number; blockKeycap?: BlockKeycap; blockCapLowerMm?: number;
+  blockCapTallerMm?: number;
 }) {
   const a = arrangementOf(s);
   return {
@@ -341,6 +381,12 @@ export function blockBuildParams(s: BlockState & {
     blockRimRaiseMm: s.blockRimRaiseMm,
     blockKeycap: s.blockKeycap,
     blockCapLowerMm: s.blockCapLowerMm,
+    blockCapTallerMm: s.blockCapTallerMm,
+    blockCapGrowXMm: s.blockCapGrowXMm,
+    blockCapGrowYMm: s.blockCapGrowYMm,
+    blockGapMm: s.blockGapMm,
+    blockWallMm: s.blockWallMm,
+    blockInnerWallMm: s.blockInnerWallMm,
   };
 }
 
@@ -348,21 +394,59 @@ export function blockBuildParams(s: BlockState & {
 export interface BlockCapState {
   blockKeycap: BlockKeycap;
   blockCapLowerMm: number;
+  blockCapTallerMm: number;
   blockRimRaiseMm: number;
 }
 
 /**
  * The keycap fields held together: a profile that is not one is Standard, the cut stays inside
- * what that cap can take, and then the rim stays low enough for the cap it now has. A load, an
- * undo and every control go through this one function, so none of them can leave a rim the
- * slider cannot reach.
+ * what that cap can take, a cap is either cut shorter or made taller, and then the rim stays
+ * between the bottom of the caps' skirts and low enough for the cap it now has. A load, an undo
+ * and every control go through this one function, so none of them can leave a rim the slider
+ * cannot reach.
  */
-export function clampBlockCap(s: { blockKeycap?: unknown; blockCapLowerMm?: unknown; blockRimRaiseMm?: unknown }): BlockCapState {
+export function clampBlockCap(s: {
+  blockKeycap?: unknown; blockCapLowerMm?: unknown; blockCapTallerMm?: unknown; blockRimRaiseMm?: unknown;
+}): BlockCapState {
   const blockKeycap: BlockKeycap = isBlockKeycap(s.blockKeycap) ? s.blockKeycap : 'standard';
   const blockCapLowerMm = clampCapLower(profileMeta(BLOCK_KEYCAPS[blockKeycap]), s.blockCapLowerMm);
+  const blockCapTallerMm = blockCapLowerMm > 0 ? 0 : clampMm(s.blockCapTallerMm, [0, CAP_TALLER_MAX_MM], 0);
   const rim = typeof s.blockRimRaiseMm === 'number' && Number.isFinite(s.blockRimRaiseMm) ? s.blockRimRaiseMm : 0;
-  const blockRimRaiseMm = Math.min(rimRaiseMax(blockKeycap, blockCapLowerMm), Math.max(0, rim));
-  return { blockKeycap, blockCapLowerMm, blockRimRaiseMm };
+  const blockRimRaiseMm = Math.min(rimRaiseMax(blockKeycap, blockCapLowerMm, blockCapTallerMm), Math.max(-rimLowerMax(blockKeycap), rim));
+  return { blockKeycap, blockCapLowerMm, blockCapTallerMm, blockRimRaiseMm };
+}
+
+/** The body's outer size seen from above, mm, across and front to back, for the line under the
+ *  Body category's sizes: the build's own rule (keyBody.ts), without the keyring loop. */
+export function blockBodySize(s: BlockState & BlockSizeState & { blockStyle: BlockStyle; blockKeycap: BlockKeycap }): [number, number] {
+  const a = arrangementOf(s);
+  const cells: KeyCell[] = [];
+  a.keys.forEach((on, i) => {
+    if (on) cells.push({ row: Math.floor(i / a.grid.cols), col: i % a.grid.cols });
+  });
+  const foot = BLOCK_KEYCAPS[isBlockKeycap(s.blockKeycap) ? s.blockKeycap : 'standard'].footMm;
+  const z = clampBlockSizes(s);
+  return bodySizeOf(cells, s.blockStyle, {
+    ...BODY_DIMS,
+    cap: foot + z.blockCapGrowXMm,
+    capY: foot + z.blockCapGrowYMm,
+    clearance: z.blockGapMm,
+    wall: z.blockWallMm,
+    innerWall: z.blockInnerWallMm,
+  });
+}
+
+/** The sizes held to their ranges; anything missing or not a number takes the default. */
+export function clampBlockSizes(s: Partial<Record<keyof BlockSizeState, unknown>>): BlockSizeState {
+  const d = DEFAULT_BLOCK_SIZES;
+  const blockWallMm = clampMm(s.blockWallMm, BLOCK_WALL_RANGE_MM, d.blockWallMm);
+  return {
+    blockCapGrowXMm: clampMm(s.blockCapGrowXMm, CAP_SIZE_RANGE_MM, d.blockCapGrowXMm),
+    blockCapGrowYMm: clampMm(s.blockCapGrowYMm, CAP_SIZE_RANGE_MM, d.blockCapGrowYMm),
+    blockGapMm: clampMm(s.blockGapMm, BLOCK_GAP_RANGE_MM, d.blockGapMm),
+    blockWallMm,
+    blockInnerWallMm: clampMm(s.blockInnerWallMm, BLOCK_WALL_RANGE_MM, d.blockInnerWallMm),
+  };
 }
 
 /** The traced symbols, by character, for `parseBlockChain`: their rings turned and mirrored
@@ -427,12 +511,13 @@ const STYLES: readonly BlockStyle[] = ['walls', 'open'];
 const TEXTURES: readonly BlockTexture[] = ['smooth', 'knurl', 'ribs', 'flutes', 'dots', 'chevron'];
 
 /** What a saved project may set for blocks. */
-export type LoadedBlocks = Partial<BlockState & {
+export type LoadedBlocks = Partial<BlockState & BlockSizeState & {
   blockStyle: BlockStyle;
   blockTexture: BlockTexture;
   blockRimRaiseMm: number;
   blockKeycap: BlockKeycap;
   blockCapLowerMm: number;
+  blockCapTallerMm: number;
   legendScale: number;
   legendBold: number;
 }>;
@@ -461,10 +546,16 @@ export function loadedBlocks(set: Record<string, unknown>): LoadedBlocks {
   // left out (so Standard), and a cut or a rim past what the cap allows loads at its limit.
   const rim = num(set.blockRimRaiseMm);
   const lower = num(set.blockCapLowerMm);
-  const cap = clampBlockCap({ blockKeycap: set.blockKeycap, blockCapLowerMm: lower, blockRimRaiseMm: rim });
+  const taller = num(set.blockCapTallerMm);
+  const cap = clampBlockCap({ blockKeycap: set.blockKeycap, blockCapLowerMm: lower, blockCapTallerMm: taller, blockRimRaiseMm: rim });
   if (isBlockKeycap(set.blockKeycap)) out.blockKeycap = cap.blockKeycap;
   if (lower !== undefined) out.blockCapLowerMm = cap.blockCapLowerMm;
+  if (taller !== undefined) out.blockCapTallerMm = cap.blockCapTallerMm;
   if (rim !== undefined) out.blockRimRaiseMm = cap.blockRimRaiseMm;
+  // The sizes: each one a project has, held to its range. A project from before they could be
+  // set has none, and opens as drawn in the standard body.
+  const sizes = clampBlockSizes(set);
+  for (const k of Object.keys(sizes) as (keyof BlockSizeState)[]) if (num(set[k]) !== undefined) out[k] = sizes[k];
   const scale = num(set.legendScale);
   const bold = num(set.legendBold);
   if (scale !== undefined) out.legendScale = Math.max(0.4, Math.min(1.6, scale));

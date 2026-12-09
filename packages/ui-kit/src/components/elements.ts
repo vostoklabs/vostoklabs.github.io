@@ -242,6 +242,13 @@ export interface TextareaFieldOptions {
 
 export type TextareaHandle = HTMLElement & {
   setValue(value: string, notify?: boolean): void;
+  /** What the field holds: with `setDisabled`, the `ValueRow` pair, so a multi-line field sits in
+   *  an app's controls map and `syncControls` shows it like every other control. */
+  getValue(): string;
+  setDisabled(disabled: boolean): void;
+  /** Says something else above the field (one field that means different things in different
+   *  modes of an app), keeping its "?" help. */
+  setLabel(text: string): void;
   readonly value: string;
   /** The element itself, for the callers that measure or focus it. */
   readonly field: HTMLTextAreaElement;
@@ -264,7 +271,8 @@ export function textareaField(opts: TextareaFieldOptions): TextareaHandle {
   area.addEventListener('input', () => opts.onInput?.(area.value));
 
   const label = el('label', { text: opts.label });
-  if (opts.help) label.append(helpTip(opts.help));
+  const areaTip = opts.help ? helpTip(opts.help) : null;
+  if (areaTip) label.append(areaTip);
   const id = uid('vl-ta');
   area.id = id;
   label.setAttribute('for', id);
@@ -275,6 +283,15 @@ export function textareaField(opts: TextareaFieldOptions): TextareaHandle {
   root.setValue = (value, notify = false) => {
     area.value = value;
     if (notify) opts.onInput?.(value);
+  };
+  root.getValue = () => area.value;
+  root.setDisabled = (disabled) => {
+    root.setAttribute('aria-disabled', String(disabled));
+    area.disabled = disabled;
+  };
+  root.setLabel = (text) => {
+    label.textContent = text;
+    if (areaTip) label.append(areaTip);
   };
   return root;
 }
@@ -387,6 +404,9 @@ export type TextFieldHandle = HTMLElement & {
    *  house-number's controls map already declares this as a `ValueRow<string>`. */
   getValue(): string;
   setDisabled(disabled: boolean): void;
+  /** Says something else above the field, keeping its "?" help; a field made without a label
+   *  takes it as its accessible name. */
+  setLabel(text: string): void;
   readonly value: string;
   /** The input itself, for callers that focus, select or measure it. */
   readonly field: HTMLInputElement;
@@ -424,7 +444,8 @@ export function textField(opts: TextFieldOptions): TextFieldHandle {
   input.id = id;
   const label = el('label', { text: opts.label });
   label.setAttribute('for', id);
-  if (opts.help) label.append(helpTip(opts.help));
+  const tip = opts.help ? helpTip(opts.help) : null;
+  if (tip) label.append(tip);
   if (!opts.label) input.setAttribute('aria-label', opts.placeholder ?? opts.title ?? 'Text');
 
   const root = el('div', { className: 'vl-field' }, [
@@ -445,6 +466,14 @@ export function textField(opts: TextFieldOptions): TextFieldHandle {
     root.classList.toggle('vl-control--disabled', disabled);
     root.setAttribute('aria-disabled', String(disabled));
     input.disabled = disabled;
+  };
+  root.setLabel = (text) => {
+    if (!opts.label) {
+      input.setAttribute('aria-label', text);
+      return;
+    }
+    label.textContent = text;
+    if (tip) label.append(tip);
   };
   return root;
 }

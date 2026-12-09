@@ -2,7 +2,7 @@
   manifold-3d's JS glue, less its leaks.
 
   manifold-3d 3.5.1 wraps its embind classes in a layer of JS (`Module.setup()` in manifold.js),
-  and three of its conveniences leave WASM memory behind on every call. The heap never shrinks,
+  and four of its conveniences leave WASM memory behind on every call. The heap never shrinks,
   so a generator that rebuilds on every slider step grows until the tab is reloaded.
 
   - `new CrossSection(rings, rule)`, and everything that builds one from rings for you
@@ -14,6 +14,7 @@
   - `cs.extrude(…)`, and `Manifold.extrude(cs, …)`, which calls it: `this._ToPolygons()` is
     handed to `_Extrude` and never freed, 16 bytes a vertex; and with `center` the uncentred
     solid is dropped without a `delete()` — the whole mesh, 864 KB for one 1 000-vertex ring.
+  - `cs.revolve(…)`, and `Manifold.revolve(cs, …)`: the same `_ToPolygons()` left unfreed.
 
   These do what the glue does, through the same embind pieces, and free what it forgets. If a
   later manifold moves those pieces they fall back to the glue: leaking, never wrong. The
@@ -22,7 +23,14 @@
   two CrossSections or Manifolds are clean already — as long as every result, the ones in the
   middle of a chain included, is deleted.
 
-  `pnpm check:manifold` fails the build when app code calls the leaky three directly.
+  `pnpm check:manifold` fails the build when app code calls the leaky four directly.
+
+  Two more go wrong only when they fail, and failing is a normal step for a generator that builds
+  its own meshes: `Manifold.ofMesh(mesh)` (and `new Manifold(mesh)`) throws on a mesh that does
+  not close WITHOUT freeing the solid it has just made; `solid.warp(fn)` leaves the kernel's work
+  behind when `fn` throws, and hands back an empty solid, silently, when `fn` leaves a vertex
+  that is not a number. `solidFromMesh` and `warp` below free them and throw instead.
+  `refine(n)` and `refineToLength(mm)` have no glue around them: they are clean.
 */
 
 /** A point as the glue takes one. */
@@ -117,6 +125,90 @@ export function extrude(
   } finally {
     solid.delete();
   }
+}
+
+/**
+ * `cs.revolve(circularSegments, revolveDegrees)` — and so `Manifold.revolve(cs, …)` — without
+ * the leak: the glue hands `this._ToPolygons()` to `_Revolve` and never frees it, 16 bytes a
+ * vertex. The solid is new; `cs` is untouched.
+ */
+export function revolve(wasm: any, cs: any, circularSegments = 0, revolveDegrees = 360): any {
+  if (typeof cs._ToPolygons !== 'function' || typeof wasm._Revolve !== 'function') {
+    return cs.revolve(circularSegments, revolveDegrees);
+  }
+  const polys = cs._ToPolygons();
+  try {
+    return wasm._Revolve(polys, circularSegments, revolveDegrees);
+  } finally {
+    polys.delete();
+  }
+}
+
+/** A triangle mesh as manifold takes one: `numProp` floats a vertex, x y z first. */
+export interface MeshData {
+  numProp?: number;
+  vertProperties: Float32Array;
+  triVerts: Uint32Array;
+  mergeFromVert?: Uint32Array;
+  mergeToVert?: Uint32Array;
+}
+
+/**
+ * `Manifold.ofMesh(mesh)` without the leak: the solid, which the caller owns, or a throw of the
+ * glue's own `ManifoldError` (its `code` says why) with nothing left behind.
+ *
+ * The glue's `ofMesh` makes the solid, reads its status and throws, never freeing it: a whole
+ * solid's worth of heap for every mesh that does not close. Takes a glue `Mesh` or the plain
+ * `{ numProp, vertProperties, triVerts }` one is made from. Made through the embind class under
+ * the glue's wrapper, the route `csOf` takes; if a later manifold moves it, this falls back to the
+ * glue: leaking on a failure, never wrong.
+ */
+export function solidFromMesh(wasm: any, mesh: MeshData): any {
+  const m = mesh instanceof wasm.Mesh ? mesh : new wasm.Mesh({ numProp: 3, ...mesh });
+  const proto = Object.getPrototypeOf(wasm.Manifold.prototype);
+  if (typeof proto?._GetMeshJS !== 'function') return wasm.Manifold.ofMesh(m);
+  const solid = new proto.constructor(m);
+  const status = solid.status();
+  if (status !== 'NoError') {
+    solid.delete();
+    throw new wasm.ManifoldError(status);
+  }
+  return solid;
+}
+
+/**
+ * `solid.warp(fn)` without the leak: a new solid with every vertex moved by `fn`, which changes
+ * the `[x, y, z]` it is handed in place. `solid` is untouched.
+ *
+ * The glue's warp turns a vertex that is not a number into an empty solid without a word, and
+ * `fn` throwing inside the kernel's loop leaves the kernel's own work behind. Here a vertex `fn`
+ * cannot place, or a throw, keeps that vertex where it was so the kernel finishes cleanly; then
+ * the result is freed and the first problem thrown.
+ */
+export function warp(solid: any, fn: (v: number[]) => void): any {
+  let problem: unknown = null;
+  const out = solid.warp((v: number[]) => {
+    if (problem) return;
+    const [x, y, z] = v as [number, number, number];
+    try {
+      fn(v);
+      if (!Number.isFinite(v[0]) || !Number.isFinite(v[1]) || !Number.isFinite(v[2])) {
+        problem = new Error(`warp moved (${x}, ${y}, ${z}) to a point that is not a number`);
+      }
+    } catch (e) {
+      problem = e;
+    }
+    if (problem) {
+      v[0] = x;
+      v[1] = y;
+      v[2] = z;
+    }
+  });
+  if (problem) {
+    out.delete();
+    throw problem;
+  }
+  return out;
 }
 
 /** Anything manifold hands out that has to be freed: the WASM heap only grows. */

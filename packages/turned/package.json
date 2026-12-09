@@ -1,0 +1,21 @@
+{
+  "name": "@vostok/turned",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Turned shapes for 3D printing upright without supports: the screw thread that joins two printed parts, and (to come) the hollow body turned from an outline.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node tests/run.mjs"
+  },
+  "dependencies": {
+    "@vostok/manifold": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  }
+}

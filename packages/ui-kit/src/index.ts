@@ -65,7 +65,7 @@ export {
 export { sidebarFooter, type SidebarFooterOptions } from './components/sidebar-footer';
 export { readProjectFile, markProject, type ProjectShape } from './components/project-file';
 export { createStore, type Store, type Listener } from './store';
-export { appShell, type AppShellOptions, type AppShell, type PanelOptions } from './components/app-shell';
+export { appShell, phoneShell, type AppShellOptions, type AppShell, type PanelOptions, type ShellPanel } from './components/app-shell';
 export { showWhatsNew, maybeShowWhatsNew, type WhatsNewItem, type WhatsNewOptions } from './components/whats-new';
 export {
   openChangelog,
@@ -249,6 +249,32 @@ export {
 } from './components/design-canvas';
 // A size drawn as a drawing shows it: a line, arrowheads, extension lines and the size in words.
 export { dimensionLine, type DimensionLine, type DimensionLineSpec, type DimPoint } from './components/dimension-line';
+// A crop box over a picture: corner and edge grips, the outside dimmed, in fractions of the picture.
+export {
+  cropBox,
+  dragCrop,
+  nudgeCrop,
+  clampCrop,
+  sameCrop,
+  CROP_GRIPS,
+  FULL_CROP,
+  type CropBoxOptions,
+  type CropBoxHandle,
+  type CropRect,
+  type CropGrip,
+} from './components/crop-box';
+// One repeat of a repeating cross-section, or a turned shape's half outline, shaped by dragging
+// its points; the curve it draws.
+export {
+  profileEditor,
+  profileDepthAt,
+  type ProfileEditorOptions,
+  type ProfileEditorHandle,
+  type ProfileInput,
+  type ProfileOutlineOptions,
+  type ProfilePoint,
+  type ProfileValue,
+} from './components/profile-editor';
 export { ICONS, svgEl, svgPathEl } from './icons';
 export { el, svgNode } from './dom';
 export { themeColorHex, themeColor } from './tokens';

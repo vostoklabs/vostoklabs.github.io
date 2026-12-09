@@ -10,7 +10,8 @@
   on it, so it is a decision, made here on purpose, never a side effect.
 
   Then the parts that are new here: a rounded rectangle placed by its centre, the box of some
-  rings with its width and height, and a rectangle from two corners beside `rect`.
+  rings with its width and height, a rectangle from two corners beside `rect`, and the bands
+  across a frame (moved from the laser studio's frame module as they were).
 */
 import * as S from '../src/index';
 import { digests, type ShapeApi } from './corpus';
@@ -136,6 +137,48 @@ for (const [w, h, r, seg] of [[20, 10, 3, 10], [57.3, 41.9, 2, 8], [0.7, 0.3, 0.
   for (const [cx, cy, w, h] of [[0, 0, 10, 6], [-3.3, 2.2, 0.1, 1e3], [13.1, -7.7, 57.3, 41.9]] as const) {
     ok(same(S.rectRing(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), S.rect(cx, cy, w, h)), `${w} x ${h} at (${cx}, ${cy}): rect's corners, worked out the same way, are rectRing's, to the bit`);
   }
+}
+
+// ---- 5. the convex hull round some points
+
+{
+  const sq: [number, number][] = [[0, 0], [4, 0], [4, 4], [0, 4], [2, 2], [1, 3], [2, 0], [4, 2]];
+  const h = S.convexHull(sq);
+  ok(h.length === 4 && S.signedArea(h) === 16, `a square with points inside and on its sides: its four corners, counter-clockwise (${JSON.stringify(h)})`);
+  ok(S.convexHull([]).length === 0 && S.convexHull([[1, 1]]).length === 1 && S.convexHull([[0, 0], [1, 1], [2, 2]]).length <= 2,
+    'nothing, one point and a line give what there is');
+  // A ring of 200 points on a circle and a scatter inside it: the hull is the circle's points.
+  const ring: [number, number][] = Array.from({ length: 200 }, (_, k) => [10 * Math.cos((k * Math.PI) / 100), 10 * Math.sin((k * Math.PI) / 100)]);
+  const scatter: [number, number][] = Array.from({ length: 500 }, (_, k) => [6 * Math.cos(k * 1.7) * ((k % 7) / 7), 6 * Math.sin(k * 2.3) * ((k % 5) / 5)]);
+  const hc = S.convexHull([...scatter, ...ring]);
+  ok(hc.length === 200 && hc.every((p) => Math.abs(Math.hypot(p[0], p[1]) - 10) < 1e-9), `a circle with a scatter inside: the hull is the circle's 200 points (${hc.length})`);
+  ok(sq.every((p) => S.pointInRing(p, h) || [0, 1, 2, 3].some((i) => S.pointSegmentDistance(p, h[i]!, h[(i + 1) % 4]!) < 1e-9)),
+    'every point is inside the hull or on its edge');
+}
+
+// ---- 6. the bands across a frame
+
+{
+  ok(S.bandChordWidth(5, 3) === 8 && S.bandChordWidth(5, -3) === 8, 'the chord of a 5 mm circle 3 mm off its centre is 8 mm');
+  ok(S.bandChordWidth(5, 5) === 0 && S.bandChordWidth(5, 7) === 0, 'at the edge and past it, nothing');
+  for (const [R, y] of [[10, -4], [42.5, -30.1], [7, 0], [3, -2.999]] as const) {
+    const half = Math.sqrt(R * R - y * y);
+    const band = S.circleBandRing(R, y);
+    const cap = S.circleCapRing(R, y);
+    const tag = `R ${R}, chord at ${y}`;
+    ok(band.length === 49 && cap.length === 97, `${tag}: 48 and 96 steps by default`);
+    ok(band.every(([x, yy]) => Math.abs(Math.hypot(x, yy) - R) < 1e-9 && yy <= y + 1e-9), `${tag}: the band is the arc below the chord`);
+    ok(cap.every(([x, yy]) => Math.abs(Math.hypot(x, yy) - R) < 1e-9 && yy >= y - 1e-9), `${tag}: the cap is the arc above it`);
+    ok(Math.abs(band[0]![0] + half) < 1e-9 && Math.abs(band[48]![0] - half) < 1e-9 && Math.abs(band[0]![1] - y) < 1e-9, `${tag}: the band runs from the left chord end to the right`);
+    ok(Math.abs(band[48]![0] - cap[0]![0]) < 1e-9 && Math.abs(band[48]![1] - cap[0]![1]) < 1e-9, `${tag}: band and cap meet at the right chord end`);
+    ok(Math.abs(band[0]![0] - cap[96]![0]) < 1e-9 && Math.abs(band[0]![1] - cap[96]![1]) < 1e-9, `${tag}: and at the left one`);
+    ok(S.signedArea(band) > 0 && S.signedArea(cap) > 0, `${tag}: both counter-clockwise`);
+    ok(Math.abs(S.signedArea(band) + S.signedArea(cap) - Math.PI * R * R) < 0.01 * Math.PI * R * R, `${tag}: together, the disc`);
+  }
+  ok(S.circleBandRing(10, -4, 7.6).length === 9 && S.circleBandRing(10, -4, 1).length === 3, 'a step count is rounded, and never under two');
+  ok(same(S.stripBandRing(20, 10, 'bottom', 3), S.rectRing(-10, -5, 10, -2)), 'a bottom strip is the rectangle from the bottom edge up, to the bit');
+  ok(same(S.stripBandRing(20, 10, 'top', 3), S.rectRing(-10, 2, 10, 5)), 'a top strip, from the top edge down');
+  ok(same(S.stripBandRing(20, 10, 'bottom', 15), S.rectRing(-10, -5, 10, 5)) && same(S.stripBandRing(20, 10, 'top', -1), S.rectRing(-10, 5, 10, 5)), 'the depth held to the box');
 }
 
 console.log(`${checks - failed} passed, ${failed} failed`);

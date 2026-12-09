@@ -1,0 +1,10 @@
+Vostok Labs symbols: the vostok: set of @vostok/symbols
+(data/vostok-symbols.json, data/vostok-symbols.outlines.json, drawn by scripts/vostok-art.mjs)
+
+CC0 1.0 Universal (Public Domain Dedication)
+
+Drawn by Vostok Labs. To the extent possible under law, Vostok Labs has waived all copyright and
+related or neighboring rights to these drawings. You can copy, modify, distribute and use them,
+even for commercial purposes, all without asking permission.
+
+The full legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode

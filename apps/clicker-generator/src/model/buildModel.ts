@@ -4,12 +4,13 @@
 // `parts` message — so the viewer, the recolour picking, the plate layout and every export path
 // take a Model-mode clicker exactly the way they take an image one.
 import type { ClickerPart, RGB, SwitchPlacement } from '../types';
-import type { ModelCutParams, ModelMeta } from './types';
+import type { LoopBase, ModelCutParams, ModelLoopPose, ModelMeta } from './types';
 import { scope, type Scope, type SwitchKit, type SwitchPose } from './switchKit';
 import { sectionAt } from './section';
 import { cutSlice, type SeamMemo } from './cutSlice';
 import { cutStand } from './cutStand';
 import { cutButton } from './cutButton';
+import { addKeyLoop, autoLoopPose } from './keyLoop';
 
 type Wasm = any;
 type Solid = any;
@@ -21,12 +22,19 @@ export interface Piece {
   /** Rides on the switch (the button side) rather than holding it. */
   moving: boolean;
   color: RGB;
+  /** Its own object on the plate: one of several buttons, packed apart from the others. */
+  objectKey?: string;
 }
 
 /** What every cutter returns. Solids are owned by the build's scope. */
 export interface CutOutput {
   pieces: Piece[];
   pose: SwitchPose;
+  /** Every switch, for a cut with several. Absent = just `pose`. */
+  poses?: SwitchPose[];
+  buttonsAt?: { x: number; y: number }[];
+  /** How many buttons fit. Absent = one: a stand. */
+  maxButtons?: number;
   warnings: string[];
   cutHeight: number | null;
   cutRange: [number, number] | null;
@@ -84,7 +92,7 @@ export function buildModelClicker(
   kit: SwitchKit,
   base: Solid,
   p: ModelCutParams,
-): { parts: ClickerPart[]; switchPlacements: SwitchPlacement[]; warnings: string[]; meta: ModelMeta } {
+): { parts: ClickerPart[]; switchPlacements: SwitchPlacement[]; warnings: string[]; meta: ModelMeta; loopBase: LoopBase | null } {
   const sc = scope();
   try {
     const oriented = orientModel(sc, base, p.rotation, p.sizeMm);
@@ -98,9 +106,29 @@ export function buildModelClicker(
       : p.cutter === 'button' ? cutButton(wasm, sc, kit, model, size, p)
       : cutSlice(wasm, sc, kit, model, size, p, memoFor(base));
 
+    // The keyring loop: where it was put, or the build's place for it, on whatever it reaches.
+    let loopAt: ModelLoopPose | null = null;
+    /** The piece the loop went on, and that piece without it. */
+    let welded: { piece: Piece; before: Solid } | null = null;
+    if (p.keychain?.enabled) {
+      const hole = p.keychain.holeDiameterMm;
+      loopAt = p.loop ?? autoLoopPose(wasm, sc, cut.pieces, hole);
+      const res = loopAt
+        ? addKeyLoop(wasm, sc, kit, cut.poses ?? [cut.pose], cut.pieces, loopAt, { holeDiameterMm: hole, travel: p.travel, gap: p.tolerance, socketFitPct: p.socketFitPct })
+        : { warning: 'The keyring loop does not reach the model. Move it closer.' };
+      if ('warning' in res) cut.warnings.push(res.warning);
+      else {
+        welded = { piece: cut.pieces[res.index], before: cut.pieces[res.index].solid };
+        cut.pieces[res.index].solid = res.solid;
+        cut.warnings.push(...res.warnings);
+      }
+    }
+
     const parts: ClickerPart[] = [];
+    let loopBase: LoopBase | null = null;
     for (const piece of cut.pieces) {
       if (piece.solid.isEmpty()) continue;
+      if (welded?.piece === piece) loopBase = loopBaseOf(parts.length, welded.before);
       parts.push(toPart(piece));
     }
     let minZ = Infinity;
@@ -110,9 +138,10 @@ export function buildModelClicker(
       }
     }
     const { x, y, z, rotation } = cut.pose;
+    const poses = cut.poses ?? [cut.pose];
     return {
       parts,
-      switchPlacements: parts.length > 1 ? [{ x, y, z, rotation }] : [],
+      switchPlacements: parts.length > 1 ? poses.map((q) => ({ x: q.x, y: q.y, z: q.z, rotation: q.rotation })) : [],
       warnings: cut.warnings,
       meta: {
         sizeMm: size,
@@ -120,12 +149,17 @@ export function buildModelClicker(
         cutRangeMm: cut.cutRange,
         switchAt: { x, y, z, rotation },
         buttonAt: cut.buttonAt,
+        buttonsAt: cut.buttonsAt ?? (cut.buttonAt ? [cut.buttonAt] : []),
+        maxButtons: cut.maxButtons ?? 1,
         movingGrams: cut.movingGrams,
         flattenMm: flat,
         canHideSeam: cut.canHideSeam,
         hideSeam: cut.hideSeam,
         assemblyMinZ: isFinite(minZ) ? minZ : 0,
+        loopAt,
+        loopWelded: welded !== null,
       },
+      loopBase,
     };
   } finally {
     sc.free();
@@ -142,6 +176,11 @@ function memoFor(base: object): SeamMemo {
   return { get: (k) => memo.get(k), set: (k, z) => void memo.set(k, z) };
 }
 
+function loopBaseOf(index: number, solid: Solid): LoopBase {
+  const mesh = solid.getMesh();
+  return { index, numProp: mesh.numProp, vertProperties: new Float32Array(mesh.vertProperties), triVerts: new Uint32Array(mesh.triVerts) };
+}
+
 function toPart(piece: Piece): ClickerPart {
   const mesh = piece.solid.getMesh();
   return {
@@ -155,5 +194,6 @@ function toPart(piece: Piece): ClickerPart {
     // A model's top is not flat, so nothing here prints face-down: every moving piece stands on
     // the flat face the post's bottom sits on (switchKit rule 1).
     ...(piece.moving ? { printUpright: true } : {}),
+    ...(piece.objectKey ? { objectKey: piece.objectKey } : {}),
   };
 }

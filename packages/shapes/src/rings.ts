@@ -208,6 +208,62 @@ export function dogTagRing(w: number, h: number): Ring {
   return roundedRectRing(w, h, h / 2, 14);
 }
 
+// ------------------------------------------------------ bands across a frame --
+//
+// A frame with a band along its foot (a family name over a year, say) is a window and a band:
+// the circle's arc above a chord and the segment below it, or a strip cut off a rectangle. The
+// two halves of a circle share the chord's ends, so the window and the band meet edge to edge.
+
+/** Chord width of a circle radius `R` at height `y` from its centre — the standard segment
+ *  identity (sagitta h = R − |y|, chord = 2·√(h·(2R−h)) = 2·√(R² − y²)). How much room a name
+ *  has across a band. */
+export function bandChordWidth(R: number, y: number): number {
+  return 2 * Math.sqrt(Math.max(0, R * R - y * y));
+}
+
+/** The circle's arc below `y = bandY`, closed by the chord: a true circular segment, wound CCW
+ *  (left chord end → round the bottom → right chord end → the chord closes it). */
+export function circleBandRing(R: number, bandY: number, n = 48): Ring {
+  const r = Math.max(0, R);
+  const y = Math.max(-r, Math.min(r, bandY));
+  const half = Math.sqrt(Math.max(0, r * r - y * y));
+  const end = Math.atan2(y, half); // the right chord end
+  const start = -Math.PI - end; // the left chord end, reached the long way round the bottom
+  const ring: Ring = [];
+  const steps = Math.max(2, Math.round(n));
+  for (let i = 0; i <= steps; i++) {
+    const t = start + ((end - start) * i) / steps;
+    ring.push([r * Math.cos(t), r * Math.sin(t)]);
+  }
+  return ring;
+}
+
+/** The circle's arc ABOVE `y`, closed by the chord — exactly the complement of
+ *  `circleBandRing`, and the window a bottom band leaves in a round frame. Wound CCW: up the
+ *  right side, over the top, down to the left chord end, and the chord closes it. */
+export function circleCapRing(R: number, y: number, n = 96): Ring {
+  const yy = Math.min(R, Math.max(-R, y));
+  const half = Math.sqrt(Math.max(0, R * R - yy * yy));
+  const start = Math.atan2(yy, half); // the right chord end
+  const end = Math.PI - start; // the left chord end, the long way over the top
+  const ring: Ring = [];
+  const steps = Math.max(2, Math.round(n));
+  for (let i = 0; i <= steps; i++) {
+    const t = start + ((end - start) * i) / steps;
+    ring.push([R * Math.cos(t), R * Math.sin(t)]);
+  }
+  return ring;
+}
+
+/** The same half-plane clip on a rectangle: a strip `depth` mm deep, flush with one edge of a
+ *  `w × h` box centred on the origin. Wound CCW. */
+export function stripBandRing(w: number, h: number, side: 'top' | 'bottom', depth: number): Ring {
+  const d = Math.max(0, Math.min(h, depth));
+  const lo = side === 'top' ? h / 2 - d : -h / 2;
+  const hi = side === 'top' ? h / 2 : -h / 2 + d;
+  return [[-w / 2, lo], [w / 2, lo], [w / 2, hi], [-w / 2, hi]];
+}
+
 // --------------------------------------------------- contours → islands --
 
 /** A point genuinely inside a ring — never a vertex.

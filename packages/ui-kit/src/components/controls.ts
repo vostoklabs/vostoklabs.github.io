@@ -656,10 +656,10 @@ export type StepperRowHandle = TaggedRow<number> & {
 export function stepperRow(opts: StepperRowOptions): StepperRowHandle {
   const step = opts.step ?? 1;
   const fmt = opts.format ?? ((v: number) => (opts.unit ? `${v} ${opts.unit}` : String(v)));
-
-  // Mutable, because `setBounds` re-points the stepper at a different range.
   let lo = opts.min;
   let hi = opts.max;
+
+
   const clamp = (v: number) => Math.min(hi, Math.max(lo, v));
   const snap = (v: number) => {
     const snapped = Math.round((v - lo) / step) * step + lo;
@@ -739,11 +739,19 @@ export function stepperRow(opts: StepperRowOptions): StepperRowHandle {
     minus.disabled = rowDisabled || current <= lo + 1e-9;
     plus.disabled = rowDisabled || current >= hi - 1e-9;
   };
+  /** New ends, for a range only known later. The value is pulled inside them, silently. A
+   *  `label` renames the row as `sliderRow`'s does: its caption and its buttons' names, for one
+   *  row that serves several mutually-exclusive settings. */
   row.setBounds = (min, max, label) => {
     lo = min;
     hi = Math.max(min, max);
-    // The box is named from this span, so a rename reaches it too.
-    if (label !== undefined) cap.text.textContent = label;
+    if (label !== undefined && label !== cap.text.textContent) {
+      cap.text.textContent = label;
+      if (!opts.arrows) {
+        minus.setAttribute('aria-label', `Decrease ${label}`);
+        plus.setAttribute('aria-label', `Increase ${label}`);
+      }
+    }
     current = snap(current);
     showValue(fmt(current));
     paintBounds();
@@ -862,6 +870,13 @@ export interface SegmentedOptions<T extends string = string> {
    * (`label`) names the group itself and wins. Default: none.
    */
   ariaLabel?: string;
+  /**
+   * Let nothing be picked: `clear()` lights no option and the pill stands down, until a click or
+   * a `setValue` picks one again. For quick picks over a finer control (three sizes over a size
+   * slider), where a value between them is none of them. Default false: exactly one option is
+   * always lit, as before, and `clear()` does nothing.
+   */
+  allowNone?: boolean;
 }
 
 /** What `segmentedControl` returns: a `ValueRow` plus per-option visibility. */
@@ -887,6 +902,8 @@ export type SegmentedRow<T extends string = string> = TaggedRow<T> & {
    * is on screen, a Pro mark once the pack is owned.
    */
   setBadge(value: T, badge: string | null): void;
+  /** With `allowNone`: light no option (`getValue()` is then null). Without it, nothing. */
+  clear(): void;
 };
 
 /** A segmented (tab-style) picker. Exactly one option is active.
@@ -928,7 +945,8 @@ export function segmentedControl<T extends string = string>(
   const indicator = el('span', { className: 'vl-tabs__indicator', attrs: { 'aria-hidden': 'true' } });
   root.append(indicator);
 
-  let active = opts.value ?? opts.options[0]?.value;
+  // Null only with `allowNone`, once `clear()` has lit nothing.
+  let active: T | null | undefined = opts.value ?? opts.options[0]?.value;
   const buttons = new Map<T, HTMLButtonElement>();
   const picturesByValue = new Map<T, HTMLElement>();
   /** A picture, or the skeleton pulse while there is none yet. */
@@ -958,7 +976,11 @@ export function segmentedControl<T extends string = string>(
    */
   const place = (animate: boolean) => {
     const btn = buttons.get(active as T);
-    if (!btn) return;
+    if (!btn) {
+      // Nothing picked (`allowNone`): the pill stands down rather than staying on the last pick.
+      if (opts.allowNone) indicator.classList.remove('is-ready');
+      return;
+    }
     const box = btn.getBoundingClientRect();
     /* Zero width means the active tab is not being rendered — the control is still detached,
        sits in a `display: none` panel, or the active option has been hidden by
@@ -1112,6 +1134,11 @@ export function segmentedControl<T extends string = string>(
     paint();
     if (notify) opts.onChange?.(value);
   };
+  row.clear = () => {
+    if (!opts.allowNone || active === null) return;
+    active = null;
+    paint();
+  };
   withAccess(row, () => active, [...buttons.values()]);
 
   row.setOptionVisible = (value: T, visible: boolean) => {
@@ -1122,9 +1149,11 @@ export function segmentedControl<T extends string = string>(
     btn.style.display = visible ? '' : 'none';
     // Re-track the grid to the options that are actually showing, or the row keeps a dead
     // column and the indicator travels to a gap. A picture list is one card per row whatever
-    // shows, so its columns stay put.
+    // shows, so its columns stay put; and a row given its `columns` never grows past them
+    // (cards one to a line stay one to a line when an option comes or goes).
     const shown = opts.options.length - hidden.size;
-    if (!pictures) root.style.gridTemplateColumns = `repeat(${Math.max(1, shown)}, minmax(0, 1fr))`;
+    const across = Math.max(1, Math.min(opts.columns ?? shown, shown));
+    if (!pictures) root.style.gridTemplateColumns = `repeat(${across}, minmax(0, 1fr))`;
     syncTabStop();
     place(false);
   };

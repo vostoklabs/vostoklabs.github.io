@@ -5,7 +5,9 @@
   "type": "module",
   "description": "The standard Vostok Labs 3D preview: Z-up CAD frame, PBR lighting, build plate, part picking.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./surface": "./src/surface.ts",
+    "./gizmo": "./src/gizmo.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tests.json",

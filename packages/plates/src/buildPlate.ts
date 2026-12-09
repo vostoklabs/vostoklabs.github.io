@@ -21,6 +21,10 @@ export interface BuildPlateOptions {
   /** Which way is up in the host scene. `z` (default) is the CAD convention the
    *  generators use; `y` is three.js's default, which the keycap viewer keeps. */
   up?: 'y' | 'z';
+  /** Start hidden, and build nothing (no mesh, no speckle texture) until `setVisible(true)`
+   *  first shows it; a choice or a theme set before then is built then. Default false: built
+   *  and shown at once. */
+  lazy?: boolean;
 }
 
 export interface BuildPlate {
@@ -92,6 +96,9 @@ export function createBuildPlate(THREE: Three, opts: BuildPlateOptions = {}): Bu
 
   const object = new THREE.Group();
   object.renderOrder = -1;
+  /** Whether the plate has been shown, so may be built: always, unless it is `lazy`. */
+  let shown = !opts.lazy;
+  if (!shown) object.visible = false;
 
   /** Track a material so ghosting can dim it, and return it unchanged. */
   function skin<T extends { transparent: boolean; opacity: number; depthWrite: boolean }>(mat: T): T {
@@ -154,6 +161,7 @@ export function createBuildPlate(THREE: Three, opts: BuildPlateOptions = {}): Bu
   }
 
   function build() {
+    if (!shown) return;
     disposeChildren();
     const c = palette(theme);
 
@@ -251,6 +259,10 @@ export function createBuildPlate(THREE: Three, opts: BuildPlateOptions = {}): Bu
     },
     setVisible(on) {
       object.visible = on;
+      if (on && !shown) {
+        shown = true;
+        build();
+      }
     },
     setGhosted(on) {
       if (on === ghosted) return;

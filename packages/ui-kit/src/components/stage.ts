@@ -15,10 +15,12 @@
 //   bottom-centre `.vl-stage__hint` / `stagePanel()` — the panel replaces the
 //                 hint while a mode is active; don't show both at once
 import { el, uid } from '../dom';
-import { svgEl } from '../icons';
+import { ICONS, svgEl } from '../icons';
 import type { Diagnostic } from '../diagnostics';
-import { badgePill } from './button';
+import { badgePill, iconButton } from './button';
 import { firstNumber, valueField } from './controls';
+import { popover, type PopoverHandle } from './editor-shell';
+import { progressBar, type ProgressHandle } from './elements';
 
 // --------------------------------------------------------------- mode bar --
 
@@ -491,6 +493,11 @@ export interface StageStatus {
    * show the first of several and say nothing of the rest, which is what six generators did.
    */
   setDiagnostics(list: readonly Diagnostic[], ok: string): void;
+  /**
+   * A bar under the words, for work long enough to watch: 0–1, or `null` to take it away. While
+   * it shows, the card sits in the middle of the stage, a size up, and the views behind it blur.
+   */
+  setProgress(value: number | null): void;
 }
 
 export interface StageStatusOptions {
@@ -508,11 +515,21 @@ export interface StageStatusOptions {
    * how many there are.
    */
   every?: boolean;
+  /**
+   * The message folds behind one small round button instead of lying over the model as text: an
+   * "i" for news, a "!" in the warning or error colour for a problem, and only a spinner while
+   * busy. Pressing the button opens the whole message under it, one line for each part of it
+   * (the parts a message joins with " · "), and `setDiagnostics` hands it every problem, not the
+   * worst. The text stays in the live region, so a screen reader still hears it as it arrives.
+   * Default false: the line shows its text.
+   */
+  folded?: boolean;
 }
 
 /** Bottom-left one-liner: what the generator is doing, or warning about. A live region, so a
  *  build error or a warning is read out when it appears, not only when someone goes looking. */
 export function stageStatus(initial = '', opts: StageStatusOptions = {}): StageStatus {
+  if (opts.folded) return foldedStatus(initial, opts);
   // `set()` rewrites the class on every message, so the position goes into the base it starts from.
   const base =
     (opts.position === 'top' ? 'vl-stage-status vl-stage-status--top' : 'vl-stage-status') +
@@ -522,14 +539,34 @@ export function stageStatus(initial = '', opts: StageStatusOptions = {}): StageS
     text: initial,
     attrs: { role: 'status', 'aria-live': 'polite' },
   });
+  // While a bar shows, the words sit in their own span beside it, so new words leave the bar be.
+  let bar: ProgressHandle | null = null;
+  let words: HTMLElement | null = null;
   const set = (text: string, kind: StatusKind = 'idle') => {
-    root.textContent = text;
+    if (!words) root.textContent = text;
+    else if (words.textContent !== text) words.textContent = text;
     root.className =
-      base + (kind === 'idle' ? '' : ` vl-stage-status--${kind}`);
+      base + (kind === 'idle' ? '' : ` vl-stage-status--${kind}`) + (bar ? ' vl-stage-status--progress' : '');
   };
   return {
     root,
     set,
+    setProgress(value) {
+      if (value === null) {
+        if (!words) return;
+        root.textContent = words.textContent;
+        bar = words = null;
+        root.classList.remove('vl-stage-status--progress');
+        return;
+      }
+      if (!bar) {
+        bar = progressBar({ label: 'Progress' });
+        words = el('span', { text: root.textContent ?? '' });
+        root.replaceChildren(words, bar);
+        root.classList.add('vl-stage-status--progress');
+      }
+      bar.setValue(value);
+    },
     setDiagnostics(list, ok) {
       const problems = list.filter((d) => d.level !== 'info');
       const worst = problems.find((d) => d.level === 'error') ?? problems[0];
@@ -540,6 +577,62 @@ export function stageStatus(initial = '', opts: StageStatusOptions = {}): StageS
       }
       const count = problems.length > 1 ? `${problems.length} problems · ` : '';
       set(count + worst.message, worst.level === 'error' ? 'error' : 'warn');
+    },
+  };
+}
+
+/** `stageStatus(text, { folded: true })`: the message behind a button. */
+function foldedStatus(initial: string, opts: StageStatusOptions): StageStatus {
+  const base = `vl-stage-status vl-stage-status--folded${opts.position === 'top' ? ' vl-stage-status--top' : ''}`;
+  // The live region: the message itself, read out as it arrives, never painted.
+  const said = el('span', { className: 'vl-stage-status__said' });
+  const busy = el('span', { className: 'vl-stage-status__busy', attrs: { 'aria-hidden': 'true' } }, [
+    el('span', { className: 'vl-busy__spinner' }),
+  ]);
+  let text = '';
+  let shownIcon = ICONS.info;
+  let shown: PopoverHandle | null = null;
+  const lines = el('div', { className: 'vl-stage-status__lines' });
+  const fill = () => lines.replaceChildren(...text.split(' · ').map((line) => el('p', { text: line })));
+  const btn = iconButton({
+    icon: ICONS.info,
+    label: 'Show the message',
+    className: 'vl-stage-status__btn',
+    onClick: () => {
+      if (shown) return shown.close();
+      fill();
+      shown = popover({ anchor: btn, content: lines, align: 'start', onClose: () => { shown = null; } });
+    },
+  });
+  btn.setAttribute('aria-haspopup', 'dialog');
+  const root = el('div', { className: base, attrs: { role: 'status', 'aria-live': 'polite' } }, [said, busy, btn]);
+
+  const set = (next: string, kind: StatusKind = 'idle') => {
+    const changed = next !== text;
+    text = next;
+    said.textContent = next;
+    root.className = base + (kind === 'idle' ? '' : ` vl-stage-status--${kind}`);
+    busy.hidden = kind !== 'busy';
+    btn.hidden = kind === 'busy' || !next;
+    root.hidden = kind !== 'busy' && !next;
+    // Swapped only when it changes: a status set on every repaint must not rebuild the button.
+    const icon = kind === 'warn' || kind === 'error' ? ICONS.alert : ICONS.info;
+    if (icon !== shownIcon) btn.setIcon((shownIcon = icon));
+    btn.setLabel(kind === 'error' ? 'Show the error' : kind === 'warn' ? 'Show the warning' : 'Show the message');
+    // An open message follows the line: rewritten in place, closed when there is none to show.
+    if (shown && btn.hidden) shown.close();
+    else if (shown && changed) fill();
+  };
+  set(initial);
+  return {
+    root,
+    set,
+    // A folded status shows no bar: while work runs it is the spinner alone ('busy').
+    setProgress() {},
+    setDiagnostics(list, ok) {
+      const problems = list.filter((d) => d.level !== 'info');
+      if (!problems.length) return set(ok);
+      set(problems.map((d) => d.message).join(' · '), problems.some((d) => d.level === 'error') ? 'error' : 'warn');
     },
   };
 }
