@@ -3,7 +3,7 @@
   "generators": [
     {
       "id": "clicker",
-      "name": "Image to Clicker",
+      "name": "Clicker Generator",
       "route": "both",
       "status": "live",
       "appUrl": "/Clicker-Generator/",
@@ -166,7 +166,6 @@
         "desk-home"
       ],
       "process": "3d-print",
-      "featured": 3,
       "lifetimeLicence": "keycapLifetimeLicence",
       "media": [
         {
@@ -657,7 +656,6 @@
         "signs"
       ],
       "process": "laser",
-      "featured": 2,
       "media": [
         {
           "type": "image",
@@ -962,6 +960,7 @@
       "name": "Ornament Studio",
       "route": "app",
       "status": "live",
+      "featured": 2,
       "appUrl": "/ornament-studio/",
       "blurb": "Christmas baubles and ornaments with your names on them. Pick a shape and a pattern, type a name, and the hanger screws into the neck. Flat ornaments, a family tree and a family ring too.",
       "topics": [
@@ -1033,6 +1032,7 @@
       "name": "Pegboard Studio",
       "route": "app",
       "status": "live",
+      "featured": 3,
       "appUrl": "/pegboard/",
       "thumb": "pegboard.jpg",
       "blurb": "Hooks, bins, shelves and holders for your pegboard, sized to what hangs on them. Nine accessory types plus your own STL, 3MF or OBJ with hooks added.",
@@ -1095,6 +1095,7 @@
       "name": "3D Box Generator",
       "route": "app",
       "status": "live",
+      "featured": 4,
       "appUrl": "/box-generator/",
       "blurb": "Design custom 3D-printable boxes in 10 mechanisms — hinged, sliding, lift-off and open trays — with custom compartment layouts and lid decoration.",
       "topics": [

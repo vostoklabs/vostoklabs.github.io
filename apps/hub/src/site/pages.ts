@@ -5,11 +5,11 @@ import { BRAND } from '@vostok/brand';
 import { el, linkButton } from '@vostok/ui-kit';
 import type { Generator } from '../registry';
 import {
-  breadcrumb, cardGrid, faqList, featuredGrid, hero, homeTopicOf, licenceBand, mobileActionBar,
-  liveToolCard, productCard, productLayout, section, supportStrip, toolCard, topicTiles, whatsNew,
+  breadcrumb, cardGrid, faqList, featuredGrid, homeTopicOf, licenceBand, mobileActionBar,
+  liveToolCard, productCard, productLayout, section, supportStrip, toolCard, topBar, topicTiles,
 } from './blocks';
 import {
-  fmtPrice, inTopic, live, liveTools, moreLike, mwOnly, productPath, soonTools, TOPICS, topicPath, webApps,
+  chronoMwOnly, chronoWebApps, fmtPrice, inTopic, live, liveTools, moreLike, mwOnly, productPath, soonTools, TOPICS, topicPath, webApps,
 } from './content';
 import { FAQ } from './faq';
 import type { Topic } from './topics';
@@ -29,16 +29,29 @@ const l = BRAND.pricing.lifetime;
 const lifetimeGenerators = () => live.filter((g) => g.lifetimeLicence);
 
 function home(): Page {
-  const news = whatsNew();
   return {
     path: '/',
     title: `${BRAND.name}: generators for things you print and cut`,
     description: 'Free browser generators and MakerWorld models for keychains, boxes, signs, fidgets and laser cuts. Customise, download, print. Commercial licences for sellers.',
     render: () => blocks([
-      hero(),
-      section({ title: 'Featured', more: ['All generators', '/make/'] }, [featuredGrid()]),
-      section({ title: 'Browse by what you make' }, [topicTiles()]),
-      news && section({ title: 'New this month' }, [news]),
+      topBar(),
+      section({ title: 'Featured', className: 'hub-shelf hub-section--tight' }, [featuredGrid()]),
+      section({
+        title: 'All generators',
+        className: 'hub-shelf',
+        aside: el('div', { className: 'hub-controls', attrs: { 'data-home-controls': '' } }),
+      }, [
+        cardGrid(chronoWebApps.map(productCard), 'hub-grid--4'),
+      ]),
+      chronoMwOnly.length > 0 && section({
+        id: 'makerworld',
+        title: `On MakerWorld · ${chronoMwOnly.length}`,
+        lead: 'Customise in MakerWorld’s Parametric Model Maker and print from there.',
+        className: 'hub-shelf',
+      }, [
+        cardGrid(chronoMwOnly.map(productCard), 'hub-grid--4'),
+      ]),
+      el('p', { className: 'hub-container hub-empty', text: 'Nothing matches that search.', attrs: { 'data-empty': '', hidden: '' } }),
       section({ title: 'Free to make, licensed to sell' }, [licenceBand()]),
     ]),
   };
@@ -93,7 +106,7 @@ function topicPage(t: Topic): Page {
     title: `${t.name} generators · ${BRAND.name}`,
     description: `${t.line} ${items.length} free generators: customise in your browser or on MakerWorld, then print.`,
     render: () => [
-      section({ className: 'hub-section--crumbs' }, [breadcrumb([['Generators', '/make/'], [t.name]])]),
+      section({ className: 'hub-section--crumbs' }, [breadcrumb([['Generators', '/'], [t.name]])]),
       section({ title: t.name, level: 'h1', lead: t.line }, [cardGrid(items.map(productCard))]),
       section({ title: 'Selling what you make?' }, [licenceBand()]),
       section({ title: 'Make something else' }, [topicTiles(TOPICS.filter((o) => o.id !== t.id))]),
@@ -108,7 +121,7 @@ function productPage(g: Generator): Page {
     title: `${g.name} · ${BRAND.name}`,
     description: g.blurb,
     render: () => blocks([
-      section({ className: 'hub-section--crumbs' }, [breadcrumb([['Generators', '/make/'], ...(topic ? [[topic.name, topicPath(topic)] as [string, string]] : []), [g.name]])]),
+      section({ className: 'hub-section--crumbs' }, [breadcrumb([['Generators', '/'], ...(topic ? [[topic.name, topicPath(topic)] as [string, string]] : []), [g.name]])]),
       section({ className: 'hub-product' }, [productLayout(g, moreLike(g))]),
       mobileActionBar(g),
     ]),
@@ -162,7 +175,7 @@ function licences(): Page {
           plan({
             id: 'free', name: 'Free', price: '$0', note: 'For you, your friends, your home.',
             points: ['Every generator, every feature', 'No watermark, no account', 'Print as many as you like'],
-            actions: [linkButton({ label: 'Browse generators', href: '/make/', emphasis: 'secondary', block: true })],
+            actions: [linkButton({ label: 'Browse generators', href: '/', emphasis: 'secondary', block: true })],
           }),
           plan({
             id: 'membership', name: 'Membership', price: fmtPrice(s.month), per: '/month', highlight: true, mount: 'data-term-switch',
@@ -212,7 +225,7 @@ function notFound(): Page {
     description: 'That page does not exist.',
     render: () => [
       section({ title: 'That page doesn’t exist', level: 'h1', lead: 'It may have moved. The generators are all one click away.' }, [
-        el('div', { className: 'hub-actions' }, [linkButton({ label: 'Browse generators', href: '/make/', emphasis: 'primary' })]),
+        el('div', { className: 'hub-actions' }, [linkButton({ label: 'Browse generators', href: '/', emphasis: 'primary' })]),
       ]),
     ],
   };

@@ -158,7 +158,58 @@ function gallery(): void {
   }
 }
 
+/** The home page's inline 3D print / laser switch and search field, narrowing the Featured and
+ *  All generators shelves in place. */
+function homeFilter(): void {
+  const mount = document.querySelector<HTMLElement>('[data-home-controls]');
+  if (!mount) return;
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-card]')];
+  const shelves = [...document.querySelectorAll<HTMLElement>('.hub-shelf')];
+  const empty = document.querySelector<HTMLElement>('[data-empty]');
+  let query = (new URLSearchParams(location.search).get('q') ?? '').trim().toLowerCase();
+  let process: Process = 'all';
+
+  const apply = () => {
+    for (const card of cards) {
+      const okText = !query || (card.dataset.search ?? '').includes(query);
+      const okProcess = process === 'all' || (card.dataset.process ?? '').split(' ').includes(process);
+      card.hidden = !(okText && okProcess);
+    }
+    let any = false;
+    for (const shelf of shelves) {
+      const shown = shelf.querySelector('[data-card]:not([hidden])') !== null;
+      shelf.hidden = !shown;
+      any ||= shown;
+    }
+    if (empty) empty.hidden = any;
+  };
+
+  mount.append(
+    segmentedControl<Process>({
+      value: 'all',
+      fit: 'content',
+      ariaLabel: 'Process',
+      onChange: (v) => { process = v; apply(); },
+      options: [
+        { value: 'all', label: 'All' },
+        { value: '3d-print', label: '3D print' },
+        { value: 'laser', label: 'Laser' },
+      ],
+    }),
+    el('div', { className: 'hub-search' }, [
+      searchField({
+        label: 'Search generators',
+        placeholder: 'Search generators',
+        value: query,
+        onInput: (v) => { query = v.trim().toLowerCase(); apply(); },
+      }),
+    ]),
+  );
+  apply();
+}
+
 gallery();
+homeFilter();
 catalogueFilter();
 termSwitch();
 licenceFinder();

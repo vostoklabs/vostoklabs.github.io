@@ -5,7 +5,7 @@
    Colours, type, radii, spacing and motion are the kit's tokens. */
 
 :root {
-  --hub-max-w: 1240px;
+  --hub-max-w: 1280px;
   --hub-gutter: var(--space-5);
   --hub-gap: var(--space-4);
   --hub-aside-w: 360px;
@@ -85,8 +85,9 @@
 
 /* ---------- Sections ---------- */
 
-.hub-section { padding-block: var(--space-5); }
+.hub-section { padding-block: var(--space-4); }
 .hub-section:first-child { padding-top: var(--space-6); }
+.hub-section.hub-section--tight { padding-top: var(--space-2); }
 .hub-section.hub-section--crumbs { padding-block: var(--space-5) 0; }
 
 .hub-section__head {
@@ -114,13 +115,57 @@ h1.hub-section__title { font-size: clamp(30px, 4vw, 40px); }
 .hub-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .hub-empty { padding-block: var(--space-6); color: var(--muted); text-align: center; }
 
-/* ---------- Hero ---------- */
+/* ---------- Top bar & licence callout ---------- */
 
-.hub-hero { padding-block: var(--space-6) var(--space-4); }
-.hub-hero__inner { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
-.hub-hero__title { max-width: 15ch; font-size: clamp(36px, 5.4vw, 60px); }
-.hub-hero__sub { max-width: 50ch; color: var(--muted); font-size: var(--fs-subtitle); }
-.hub-hero__note { color: var(--muted); font-size: var(--fs-small); }
+.hub-top { padding-block: var(--space-5) var(--space-3); }
+.hub-top__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-5);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.hub-top__title { font-size: clamp(26px, 3vw, 34px); letter-spacing: -0.01em; }
+.hub-top__sub { margin-top: var(--space-1); color: var(--muted); font-size: var(--fs-medium); }
+
+.hub-licence-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 14px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+.hub-licence-bar__copy { display: flex; flex-direction: column; gap: 2px; }
+.hub-licence-bar__label {
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.hub-licence-bar__line { color: var(--muted); font-size: var(--fs-caption); }
+.hub-licence-bar__line strong {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.hub-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.hub-controls .hub-search { flex: 0 1 220px; }
+
+@media (max-width: 640px) {
+  .hub-licence-bar { width: 100%; justify-content: space-between; }
+}
 
 /* ---------- Cards ---------- */
 
@@ -131,7 +176,15 @@ h1.hub-section__title { font-size: clamp(30px, 4vw, 40px); }
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: var(--hub-gap);
 }
+.hub-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .hub-grid--compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+
+@media (max-width: 1120px) {
+  .hub-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .hub-grid--4 { grid-template-columns: minmax(0, 1fr); }
+}
 
 .hub-card {
   display: flex;

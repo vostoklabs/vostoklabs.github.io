@@ -29,6 +29,14 @@ export const featured = live
   .filter((g) => g.featured)
   .sort((a, b) => (a.featured ?? 0) - (b.featured ?? 0));
 
+const mwIdNum = (g: Generator) => Number(g.mwUrl?.match(/\/(\d+)(?:$|[/?#])/)?.[1] ?? 0);
+
+/** Non-featured browser web apps in chronological order (newest first). */
+export const chronoWebApps = [...webApps].reverse().filter((g) => !g.featured);
+
+/** MakerWorld-only parametric models, newest first. */
+export const chronoMwOnly = [...mwOnly].sort((a, b) => mwIdNum(b) - mwIdNum(a)).filter((g) => !g.featured);
+
 export const productPath = (g: Generator) => `/generators/${g.id}/`;
 export const topicPath = (t: Topic) => `/make/${t.id}/`;
 export const thumbPath = (g: Generator) => thumbFor(g.thumb ?? `${g.id}.png`);

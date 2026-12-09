@@ -63,6 +63,7 @@ function thumb(g: Generator, alt: string): HTMLElement {
 export function productCard(g: Generator): HTMLElement {
   const href = productPath(g);
   const app = appHref(g);
+  const mw = mwHref(g);
   return el('article', {
     className: 'hub-card',
     attrs: {
@@ -74,11 +75,11 @@ export function productCard(g: Generator): HTMLElement {
   }, [
     el('a', { className: 'hub-card__media', attrs: { href, tabindex: '-1', 'aria-hidden': 'true' } }, [thumb(g, '')]),
     el('div', { className: 'hub-card__body' }, [
-      el('p', { className: 'hub-card__meta', text: metaLine(g) }),
       el('h3', { className: 'hub-card__name' }, [el('a', { text: g.name, attrs: { href } })]),
       el('p', { className: 'hub-card__blurb', text: g.blurb, attrs: { title: g.blurb } }),
       el('div', { className: 'hub-card__actions' }, kids([
-        app ? linkButton({ label: 'Open app', href: app, emphasis: 'primary' }) : null,
+        app ? linkButton({ label: 'Open app', href: app, emphasis: 'primary' })
+          : mw ? linkButton({ label: 'MakerWorld', href: mw, emphasis: 'primary', external: true }) : null,
         linkButton({ label: 'Details', href }),
       ])),
     ]),
@@ -121,25 +122,36 @@ export function cardGrid(cards: HTMLElement[], className = ''): HTMLElement {
 // Home
 // ---------------------------------------------------------------------------
 
-export function hero(): HTMLElement {
-  return el('section', { className: 'hub-hero' }, [
-    el('div', { className: 'hub-container hub-hero__inner' }, [
-      el('h1', { className: 'hub-hero__title', text: 'Make it yours, then print it.' }),
-      el('p', {
-        className: 'hub-hero__sub',
-        text: 'Generators for keychains, boxes, signs, fidgets and laser cuts. Customise in your browser, download, print.',
-      }),
-      el('div', { className: 'hub-actions' }, [
-        linkButton({ label: 'Browse generators', href: '/make/', emphasis: 'primary' }),
-        linkButton({ label: 'Selling prints?', href: '/licences/' }),
+export function topBar(): HTMLElement {
+  return el('section', { className: 'hub-top' }, [
+    el('div', { className: 'hub-container' }, [
+      el('div', { className: 'hub-top__row' }, [
+        el('div', {}, [
+          el('h1', { className: 'hub-top__title', text: 'Make it yours, then print it.' }),
+          el('p', {
+            className: 'hub-top__sub',
+            text: 'Free for personal use · Customise in your browser, download, print · No account, no watermark',
+          }),
+        ]),
+        el('div', { className: 'hub-licence-bar' }, [
+          el('div', { className: 'hub-licence-bar__copy' }, [
+            el('span', { className: 'hub-licence-bar__label', text: 'Selling prints?' }),
+            el('p', { className: 'hub-licence-bar__line' }, [
+              'Whole catalogue from ',
+              el('strong', { text: `${fmtPrice(s.month)}/month` }),
+              ' · Lifetime ',
+              el('strong', { text: fmtPrice(l.one) }),
+            ]),
+          ]),
+          linkButton({ label: 'Licences', href: '/licences/', emphasis: 'tonal' }),
+        ]),
       ]),
-      el('p', { className: 'hub-hero__note', text: 'Free for personal use · No account · No watermark' }),
     ]),
   ]);
 }
 
 export function featuredGrid(): HTMLElement {
-  return cardGrid(featured.map(productCard));
+  return cardGrid(featured.map(productCard), 'hub-grid--4');
 }
 
 export function topicTiles(topics: Topic[] = TOPICS): HTMLElement {
@@ -159,7 +171,7 @@ export function topicTiles(topics: Topic[] = TOPICS): HTMLElement {
   }));
 }
 
-/** Free for yourself, a licence to sell: the one decision a visitor has to make, side by side. */
+/** Commercial membership vs lifetime licence, side by side in the hub's native flat panel style. */
 export function licenceBand(): HTMLElement {
   const side = (label: string, big: (string | HTMLElement)[], line: string, action?: HTMLElement) =>
     el('div', { className: 'hub-band__side' }, kids([
@@ -169,11 +181,15 @@ export function licenceBand(): HTMLElement {
       action ?? null,
     ]));
   return el('div', { className: 'hub-band' }, [
-    side('For yourself', ['Free'], 'Every feature of every generator. No account, no watermark, print as many as you like.',
-      el('div', { className: 'hub-actions' }, [linkButton({ label: 'Browse generators', href: '/make/' })])),
-    side('Selling prints', ['From ', fmtPrice(s.month), el('small', { text: '/month' })],
-      `A membership covers the whole catalogue; a lifetime licence is ${fmtPrice(l.one)} once for one generator.`,
-      el('div', { className: 'hub-actions' }, [linkButton({ label: 'Compare licences', href: '/licences/' })])),
+    side('Commercial membership', ['From ', fmtPrice(s.month), el('small', { text: '/month' })],
+      `Sell physical prints from every generator in the catalogue, new releases included. ${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year.`,
+      el('div', { className: 'hub-actions' }, [
+        linkButton({ label: 'Join membership', href: '/licences/#membership', emphasis: 'primary' }),
+        linkButton({ label: 'Compare plans', href: '/licences/' }),
+      ])),
+    side('Lifetime licence', [fmtPrice(l.one), el('small', { text: ' once' })],
+      'Pay once for one generator, yours forever. Covers physical prints and digital files, with no subscription.',
+      el('div', { className: 'hub-actions' }, [linkButton({ label: 'See lifetime licences', href: '/licences/#lifetime' })])),
   ]);
 }
 
