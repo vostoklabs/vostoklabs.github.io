@@ -113,6 +113,8 @@ apps/foldbox/README.internal.md
 !apps/photo-frame/tests/**
 !apps/pegboard/tests/
 !apps/pegboard/tests/**
+!apps/box-generator/tests/
+!apps/box-generator/tests/**
 !apps/ornament-studio/tests/
 apps/ornament-studio/tests/*
 !apps/ornament-studio/tests/*.test.mts
