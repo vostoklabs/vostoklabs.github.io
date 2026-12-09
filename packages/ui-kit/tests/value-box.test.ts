@@ -109,6 +109,26 @@ syncControls({ spacing: 1.1 }, { spacing });
 leave(spacingBox);
 check('slider: the box\'s own text is never read back over a load ("110%" stays 1.1)', spacing.getValue() === 1.1 && typedSpacing.length === 0);
 
+// A number typed past the range is held at its end, and `onLimit` says so; one inside it does not.
+const limits: string[] = [];
+const depth = sliderRow({ label: 'Depth', min: 20, max: 244, step: 1, value: 60, unit: 'mm', onLimit: (limit, typed) => limits.push(`${limit}<-${typed}`) });
+const depthBox = boxOf(depth);
+type(depthBox, '400');
+leave(depthBox);
+check('slider: a number typed over the range is held at the top, and onLimit is told', depth.getValue() === 244 && depthBox.value === '244 mm' && limits.join() === '244<-400');
+type(depthBox, '5');
+leave(depthBox);
+check('slider: one typed under it is held at the bottom, and onLimit is told', depth.getValue() === 20 && limits.join() === '244<-400,20<-5');
+type(depthBox, '100');
+leave(depthBox);
+depth.setValue(999);
+check('slider: a number in the range, and a setValue past it, tell onLimit nothing', depth.getValue() === 244 && limits.length === 2);
+depth.setBounds(20, 120);
+type(depthBox, '200');
+leave(depthBox);
+check('slider: onLimit follows setBounds', depth.getValue() === 120 && limits[2] === '120<-200');
+check('slider: getBounds reads the range as setBounds left it', depth.getBounds().min === 20 && depth.getBounds().max === 120 && width.getBounds().max === 120 && width.getBounds().min === 20);
+
 /* ---- stepperRow ---- */
 
 const typedLayers: number[] = [];
@@ -141,6 +161,18 @@ type(fitBox, '2');
 syncControls({ fit: -1.5 }, { fit });
 leave(fitBox);
 check('stepper: the box\'s own text is never read back over a load ("−1.5%" stays -1.5)', fit.getValue() === -1.5 && typedFit.length === 0);
+
+// setBounds with a label renames the caption; without one it leaves it.
+const captionOf = (node: unknown): string[] => {
+  const n = node as { attrs?: Record<string, string>; textContent?: string; kids?: unknown[] };
+  const own = n.attrs?.id?.startsWith('vl-cap') ? [String(n.textContent)] : [];
+  return [...own, ...(n.kids ?? []).flatMap(captionOf)];
+};
+const across = stepperRow({ label: 'Hooks across', min: 1, max: 8, value: 2 });
+across.setBounds(1, 4, 'Pegs across');
+const renamed = captionOf(across);
+across.setBounds(1, 3);
+check('stepper: setBounds with a label renames the caption, and without one keeps it', renamed.join() === 'Pegs across' && captionOf(across).join() === 'Pegs across' && across.getValue() === 2);
 
 console.log(`\nvalue box: ${pass} passed, ${fails.length} failed`);
 if (fails.length) process.exit(1);

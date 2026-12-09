@@ -62,6 +62,10 @@ const LAYERS = [
   ['packages/export/', 'connector'],
   ['packages/plates/', 'connector'],
   ['packages/render/', 'connector'],
+  ['packages/layout/', 'core'],
+  ['packages/layout/src/ui/', 'ui'],
+  ['packages/pegboard/', 'core'],
+  ['packages/pegboard/src/solids/', 'connector'],
 ];
 
 const MAY_IMPORT = {

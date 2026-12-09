@@ -1,0 +1,39 @@
+/* `insideEditor()` from @vostok/layout/ui: a box's sections from above on the kit's Design canvas.
+   It covers the 3D stage behind it. The walls in the panel's colour, each section a pocket in
+   the stage's own, the picked one tinted with the accent. Strokes stay one pixel wide at any
+   zoom. */
+.vl-inside {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+}
+/* On a stage the bottom corners are the status line's and the hint's: the zoom goes top right,
+   where a phone puts it anyway. */
+.vl-inside > .vl-zoom-control {
+  top: var(--space-3);
+  bottom: auto;
+}
+.vl-inside__wall {
+  fill: var(--panel-2);
+  stroke: var(--line);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.vl-inside__pocket {
+  fill: var(--bg);
+  stroke: var(--line);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.vl-inside__pocket--picked {
+  fill: rgb(var(--accent-rgb) / 0.14);
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+}
+/* What the back stands against, over the back wall. */
+.vl-inside__caption {
+  fill: var(--muted);
+  font-size: var(--fs-small);
+  text-anchor: middle;
+  dominant-baseline: auto;
+}

@@ -70,6 +70,7 @@ const BUDGET = {
 const GENERIC = new Set([
   'num', 'str', 'bool', 'number', 'toggle', 'select', 'section', 'button', 'chip', 'popover', 'slider',
   'rect', 'slot', 'star', 'circle', 'arc', 'hexagon', 'roundedRect', 'rng', 'SIZE', 'GAP', 'TOUCH', 'TAU', 'SQRT3',
+  'EDGE', 'ROW', 'FITS', 'solve', 'encode', 'normalise', 'markVoids', 'hangOptions', 'countOf',
 ]);
 
 /* ------------------------------------------------------------------ the shelf's names */

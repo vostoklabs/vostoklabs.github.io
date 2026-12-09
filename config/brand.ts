@@ -51,6 +51,13 @@ export const BRAND = {
   },
   freeTierLine:
     'Free for personal use. Selling prints requires a commercial license.',
+  // Pegboard Studio's lines that name the board it fits. The board's maker never appears in the
+  // product's name, title or logo: only here, in the subtitle and the disclaimer under it.
+  pegboard: {
+    subtitle: 'Hooks, holders and shelves that fit IKEA SKÅDIS pegboards.',
+    disclaimer:
+      'Independent product, not affiliated with, sponsored or endorsed by IKEA. IKEA and SKÅDIS are trademarks of their respective owners.',
+  },
 } as const;
 
 export type Brand = typeof BRAND;

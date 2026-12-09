@@ -1,0 +1,23 @@
+{
+  "name": "@vostok/layout",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Sections inside a box, in millimetres: a tree of splits across and down with weights, solved to rectangles that tile the inside exactly, with the edits a section editor needs (add at an edge, split, remove, drag a divider, type a size, equal sizes), even grids, minimums and a compact file form. No machine, no screen.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui/index.ts",
+    "./ui.css": "./src/ui/inside.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "esbuild tests/layout.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/layout.test.mjs --log-level=error && node node_modules/.cache/layout.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "@vostok/ui-kit": "workspace:*"
+  }
+}

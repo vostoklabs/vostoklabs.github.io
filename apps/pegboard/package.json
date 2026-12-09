@@ -1,0 +1,37 @@
+{
+  "name": "pegboard",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:mw": "vite --mode makerworld --port 5331 --strictPort",
+    "build:mw": "tsc -p tsconfig.json && vite build --mode makerworld",
+    "pack:mw": "pnpm run build:mw && node makerlab/pack.mjs",
+    "serve:build": "node makerlab/csp-server.mjs dist-mw makerlab/config.json 5332",
+    "serve:mw": "node makerlab/server.cjs -c makerlab/config.json -p 8061",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node scripts/run-tests.mjs"
+  },
+  "dependencies": {
+    "@vostok/brand": "workspace:*",
+    "@vostok/export": "workspace:*",
+    "@vostok/layout": "workspace:*",
+    "@vostok/manifold": "workspace:*",
+    "@vostok/pegboard": "workspace:*",
+    "@vostok/plates": "workspace:*",
+    "@vostok/ui-kit": "workspace:*",
+    "@vostok/viewer": "workspace:*",
+    "@vostok/watermark": "workspace:*",
+    "manifold-3d": "^3.0.1",
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.171.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  },
+  "description": "Hooks, holders and shelves for a pegboard wall, made to your size."
+}

@@ -361,6 +361,13 @@ export interface SliderOptions {
    * `textField`'s `onCommit` already draws.
    */
   onCommit?: (value: number) => void;
+  /**
+   * Fired when a number typed in the value box was outside the range and was held at the nearest
+   * end of it: with that end, and what was typed. For saying so ("Width goes up to 244 mm"):
+   * without it a typed 400 becomes 244 and nothing says why. Absent, the row holds the value
+   * without a word, as it always has.
+   */
+  onLimit?: (limit: number, typed: number) => void;
   /** Render the value-box text. Default: the number plus an optional unit. */
   format?: (value: number) => string;
   /** Appended to the default value display, e.g. 'mm'. Ignored if format is set. */
@@ -391,7 +398,7 @@ export interface SliderOptions {
  *  clamp to the top of the range, so the box looks like it ignored what was typed. Anything
  *  a format leaves after the number — a unit, a `%`, a parenthetical — is now simply not
  *  part of it. */
-function firstNumber(text: string): number {
+export function firstNumber(text: string): number {
   const m = /-?\d*\.?\d+/.exec(text);
   return m ? Number(m[0]) : NaN;
 }
@@ -407,7 +414,7 @@ function firstNumber(text: string): number {
  * measuring: a detached element has no computed font to measure from, so measuring is
  * wrong at exactly the moment it matters, the first paint.
  */
-function valueField(labelledBy: string, id = uid('vl-val')): {
+export function valueField(labelledBy: string, id = uid('vl-val')): {
   input: HTMLInputElement;
   fit: HTMLElement;
   show(text: string): void;
@@ -455,6 +462,9 @@ export type SliderRowHandle = TaggedRow<number> & {
    * height, which changes with every upload, turn and resize.
    */
   setBounds(min: number, max: number, label?: string): void;
+  /** The range as it stands, after any `setBounds`: for a value that comes from somewhere else
+   *  on the page (a size typed on the stage) and has to be checked against it. */
+  getBounds(): { min: number; max: number };
 };
 
 export function sliderRow(opts: SliderOptions): SliderRowHandle {
@@ -529,7 +539,9 @@ export function sliderRow(opts: SliderOptions): SliderRowHandle {
     const raw = valBox.value;
     const parsed = firstNumber(raw);
     if (!Number.isFinite(parsed)) return commit(current);
-    commit(opts.parse ? opts.parse(parsed, raw) : parsed);
+    const typed = opts.parse ? opts.parse(parsed, raw) : parsed;
+    commit(typed);
+    if (typed < lo || typed > hiBound) opts.onLimit?.(current, typed);
     opts.onCommit?.(current);
   });
 
@@ -561,6 +573,7 @@ export function sliderRow(opts: SliderOptions): SliderRowHandle {
   };
   withAccess(row, () => current, [range, valBox]);
   const handle = row as SliderRowHandle;
+  handle.getBounds = () => ({ min: lo, max: hiBound });
   handle.setBounds = (min: number, max: number, label?: string) => {
     if (min === lo && max === hiBound && (label === undefined || label === cap.text.textContent)) return;
     lo = min;
@@ -635,8 +648,9 @@ export interface StepperRowOptions {
 export type StepperRowHandle = TaggedRow<number> & {
   /** Re-point the stepper at a different range: a count that may go only as high as there is
    *  room for. The value is held to it, and a button at an end shows it cannot go further.
-   *  Fires nothing. */
-  setBounds(min: number, max: number): void;
+   *  Fires nothing. `label` renames it, as a slider's does: one row whose caption follows what it
+   *  counts (Pegboard Studio's "Hooks across" is "Pegs across" on its Hook). */
+  setBounds(min: number, max: number, label?: string): void;
 };
 
 export function stepperRow(opts: StepperRowOptions): StepperRowHandle {
@@ -725,9 +739,11 @@ export function stepperRow(opts: StepperRowOptions): StepperRowHandle {
     minus.disabled = rowDisabled || current <= lo + 1e-9;
     plus.disabled = rowDisabled || current >= hi - 1e-9;
   };
-  row.setBounds = (min, max) => {
+  row.setBounds = (min, max, label) => {
     lo = min;
     hi = Math.max(min, max);
+    // The box is named from this span, so a rename reaches it too.
+    if (label !== undefined) cap.text.textContent = label;
     current = snap(current);
     showValue(fmt(current));
     paintBounds();

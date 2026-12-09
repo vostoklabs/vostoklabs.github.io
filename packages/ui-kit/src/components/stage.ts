@@ -14,10 +14,11 @@
 //                                        'top'`, top-left under the label instead
 //   bottom-centre `.vl-stage__hint` / `stagePanel()` — the panel replaces the
 //                 hint while a mode is active; don't show both at once
-import { el } from '../dom';
+import { el, uid } from '../dom';
 import { svgEl } from '../icons';
 import type { Diagnostic } from '../diagnostics';
 import { badgePill } from './button';
+import { firstNumber, valueField } from './controls';
 
 // --------------------------------------------------------------- mode bar --
 
@@ -325,6 +326,79 @@ export function stageHandle(opts: StageHandleOptions): StageHandle {
     });
   }
   return node;
+}
+
+// ------------------------------------------------------- stage value box --
+
+export interface StageValueBoxOptions {
+  /** The positioned element it floats in; `at` is measured from its top left. */
+  host: HTMLElement;
+  /** Where to put its middle, px. Held inside the host, clear of its edges. */
+  at: readonly [number, number];
+  /** What it changes, shown in the box: "Width". */
+  label: string;
+  value: number;
+  /** Shown after the number: "mm". */
+  unit?: string;
+  /** Fired once with what was typed, if it is a number and a new one. The app clamps it, as it
+   *  would a value from anywhere else. */
+  onCommit(value: number): void;
+}
+
+export interface StageValueBox {
+  root: HTMLElement;
+  /** Take it away without committing. */
+  close(): void;
+}
+
+/** The box open in each host: there is one at a time. */
+const openBoxes = new WeakMap<HTMLElement, StageValueBox>();
+
+/** Clear of the host's edges, px. */
+const VALUE_BOX_MARGIN = 8;
+
+/**
+ * A number typed where it is read: a size on the stage, pressed, opens this over it with the number
+ * selected. Enter, or pressing anywhere else, commits it; Escape leaves it as it was. The number box
+ * is the slider's own.
+ */
+export function stageValueBox(opts: StageValueBoxOptions): StageValueBox {
+  openBoxes.get(opts.host)?.close();
+  const name = el('span', { className: 'vl-stage-value__name', text: opts.label, attrs: { id: uid('vl-stage-value') } });
+  const { input, fit, show } = valueField(name.id);
+  show(String(opts.value));
+  const root = el('div', { className: 'vl-stage-value' }, [name, fit]);
+  if (opts.unit) root.append(el('span', { className: 'vl-stage-value__unit', text: opts.unit }));
+
+  let done = false;
+  const finish = (commit: boolean) => {
+    if (done) return;
+    done = true;
+    if (openBoxes.get(opts.host) === box) openBoxes.delete(opts.host);
+    const typed = firstNumber(input.value);
+    root.remove();
+    if (commit && Number.isFinite(typed) && typed !== opts.value) opts.onCommit(typed);
+  };
+  const box: StageValueBox = { root, close: () => finish(false) };
+  openBoxes.set(opts.host, box);
+
+  input.addEventListener('keydown', (e) => {
+    const key = (e as KeyboardEvent).key;
+    if (key !== 'Enter' && key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    finish(key === 'Enter');
+  });
+  input.addEventListener('blur', () => finish(true));
+
+  opts.host.append(root);
+  // Through the CSSOM, never a style attribute, which a strict CSP can forbid.
+  const hold = (v: number, half: number, size: number) => Math.max(half + VALUE_BOX_MARGIN, Math.min(size - half - VALUE_BOX_MARGIN, v));
+  root.style.left = `${Math.round(hold(opts.at[0], root.offsetWidth / 2, opts.host.clientWidth))}px`;
+  root.style.top = `${Math.round(hold(opts.at[1], root.offsetHeight / 2, opts.host.clientHeight))}px`;
+  input.focus();
+  input.select();
+  return box;
 }
 
 // ------------------------------------------------------------ stage panel --

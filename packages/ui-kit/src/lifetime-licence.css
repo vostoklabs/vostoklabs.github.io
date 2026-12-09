@@ -139,6 +139,28 @@
   color: var(--text);
 }
 
+/* Another way to buy it: one line, then a picture of where (a host's own button). */
+.vl-licence__howto {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vl-licence__howto-text {
+  margin: 0;
+  font-size: 0.92em;
+}
+
+.vl-licence__howto-img {
+  display: block;
+  /* Its own size, never stretched across the window: a picture of a button stays button-sized. */
+  align-self: flex-start;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--line);
+}
+
 .vl-licence__foot {
   margin: 0;
   font-size: 0.86em;

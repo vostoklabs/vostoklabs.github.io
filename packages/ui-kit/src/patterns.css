@@ -440,6 +440,17 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
   gap: 8px;
 }
 
+/* One row that scrolls sideways: under a stage on a phone, where a grid would push the rest away. */
+.vl-samples--row {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+}
+.vl-samples--row .vl-sample {
+  flex: 0 0 76px;
+}
+
 .vl-sample {
   display: flex;
   flex-direction: column;
@@ -481,6 +492,15 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
   /* Samples are usually dark line art, so they need a light backing in both
      themes — not var(--panel), which would swallow them in light mode. */
   background: #fff;
+}
+/* A picture still being made: an empty frame in the panel's own colour and the picture's own
+   size, so the tile does not change size when the picture comes. */
+.vl-sample .vl-sample__blank {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: var(--panel);
 }
 
 .vl-sample span {
@@ -942,6 +962,47 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
   stroke: var(--bg);
   stroke-width: 5px;
   stroke-linejoin: round;
+}
+/* A size that can be pressed: the one part of the drawing that takes a press, and it says so. */
+.vl-size-arrows__hit {
+  fill: transparent;
+  pointer-events: all;
+  cursor: text;
+  outline: none;
+}
+.vl-size-arrows__hit:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.vl-size-arrows__dim:has(.vl-size-arrows__hit:hover) .vl-size-arrows__label,
+.vl-size-arrows__dim:has(.vl-size-arrows__hit:focus-visible) .vl-size-arrows__label {
+  fill: var(--accent);
+}
+
+/* ---------------------------------------------------- stage overlay: typed value */
+/* `stageValueBox()`: a number typed where it is read, floating over the stage and over the size
+   arrows, its middle on the point it was opened at. Placed through the CSSOM. */
+.vl-stage-value {
+  position: absolute;
+  z-index: 30;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-toast);
+  color: var(--text);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.vl-stage-value .vl-val-fit {
+  min-width: 56px;
+}
+.vl-stage-value__unit {
+  color: var(--muted);
 }
 
 /* ----------------------------------------------------------------- preview card */

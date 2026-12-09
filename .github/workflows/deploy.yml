@@ -148,6 +148,12 @@ jobs:
       - name: Copy Render Studio to Hub Dist
         run: cp -r apps/render-studio/dist apps/hub/dist/render-studio
 
+      - name: Build Pegboard Studio
+        run: pnpm build:pegboard
+
+      - name: Copy Pegboard Studio to Hub Dist
+        run: cp -r apps/pegboard/dist apps/hub/dist/pegboard
+
       # Every generator the hub links to has to exist under the path generators.json gives it,
       # or the card is a 404 — which is exactly what shipped: the app was written, the registry
       # entry was added, and nothing here ever built it. Cheap to assert, and it fails the

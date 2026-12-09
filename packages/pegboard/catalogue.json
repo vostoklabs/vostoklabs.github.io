@@ -1,0 +1,89 @@
+{
+  "$comment": "Every value this package exports, claimed once: as a block (plain name + what it is for), as part of one (\"with\"), or as internal. Read by scripts/catalogue.mjs; pnpm check:catalogue fails when this file and the package disagree.",
+  "blocks": [
+    {
+      "name": "Pegboard lattice",
+      "category": "engine",
+      "use": [
+        "BOARDS",
+        "boardSlots",
+        "slotsIn",
+        "isSlot",
+        "fitsLattice",
+        "placeClips",
+        "placeHooks",
+        "hangOptions",
+        "placeGrid",
+        "clipFloorHeight",
+        "backSlots",
+        "onBoard",
+        "fitFor",
+        "spotsIn"
+      ],
+      "with": [
+        "SLOT",
+        "THICKNESS",
+        "PITCH",
+        "ROW",
+        "EDGE",
+        "BEHIND",
+        "CORNER_RADIUS",
+        "PHASE",
+        "CLIP",
+        "MIN_CLIPS",
+        "DIAGONAL_HEIGHT",
+        "DIAGONAL_WIDTH",
+        "clipColumns",
+        "FITS",
+        "boardGap",
+        "RAMP_LEAD_IN",
+        "DOVETAIL_CLEARANCE"
+      ],
+      "for": "The slotted pegboard accessories hang on, in millimetres: the three board sizes and every slot on them (5 x 15 mm slots, 40 mm apart in a row, rows 20 apart and shifted 20, the top row the short one), a piece of endless board round a module, which offsets land two clips on slots, where the engine puts a module's clips (a column per 40 mm, rows from the bed up, the diagonal pair for a narrow part), what a module can carry and the clips for a chosen count, the free slots on a module's back (or on any stretch of it, of any shape), and the fit gaps (Snug, Standard, Loose), on the 5 mm board or one of another thickness."
+    },
+    {
+      "name": "Pegboard clips and hooks",
+      "category": "print3d",
+      "use": [
+        "clipsSolid",
+        "hooksSolid",
+        "mountsOn",
+        "hangersOf",
+        "hangOptionsFor",
+        "backForCount",
+        "heightFloorOf",
+        "placeMounts",
+        "hangersIn",
+        "fitsBack",
+        "mountAt"
+      ],
+      "with": [
+        "clipOutline",
+        "clipReach",
+        "PRONG",
+        "HOOK",
+        "hookProfile",
+        "sidewaysSection",
+        "hookReach",
+        "HOOK_SLOT_ABOVE_FOOT",
+        "SHIFT_RANGE"
+      ],
+      "for": "What hangs a module on the slotted pegboard, as solids grown out of its back wall: barbed snap-in clips sized by the fit (the lowest row standing on the bed, every one above it with a 45 degree underside so nothing needs support), and built-in hooks with a lip that drops behind the board (on the bed they print as they stand; above it, the lip needs the slicer's supports). Built with manifold-3d in a worker, from the lattice core's places. Where the customer wants them: the spots they picked and the whole set slid across and up the back, the free spots beside them to pick next, and one mount alone to draw a free spot with."
+    },
+    {
+      "name": "Pegboard module back",
+      "category": "print3d",
+      "use": [
+        "backPlate",
+        "boardPiece",
+        "markZone",
+        "markVoids"
+      ],
+      "with": [
+        "frontRounded",
+        "meshOut"
+      ],
+      "for": "What every accessory on a slotted pegboard has in common: a back plate standing on the bed, the piece of real board drawn behind it for the screen, and the covert mark buried in the plate clear of every clip root. Built with manifold-3d in a worker."
+    }
+  ]
+}

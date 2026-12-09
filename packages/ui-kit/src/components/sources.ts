@@ -222,7 +222,8 @@ export function uploadCta(opts: UploadCtaOptions): HTMLElement {
 // ---------------------------------------------------------------- samples --
 
 export interface SampleItem {
-  /** Thumbnail URL — an import, a data URI, anything an <img> takes. */
+  /** Thumbnail URL — an import, a data URI, anything an <img> takes. Empty: the tile shows its
+   *  name over an empty frame until `setPicture` brings the picture (one still being made). */
   src: string;
   label: string;
   /** Passed back on pick; use it to load the full-size asset. */
@@ -234,6 +235,8 @@ export interface SampleGridOptions {
   heading?: string;
   items: SampleItem[];
   onPick: (item: SampleItem, index: number) => void;
+  /** One row that scrolls sideways, so the tiles' height never changes. Default: a grid. */
+  row?: boolean;
 }
 
 export type SampleGridHandle = HTMLDivElement & {
@@ -241,6 +244,9 @@ export type SampleGridHandle = HTMLDivElement & {
    *  Only items given an `id` can be marked — a grid whose items have none simply has nothing
    *  for this to select, the same opt-in `thumbTile()` uses for `aria-pressed`. */
   setSelected(id: string | null): void;
+  /** Put a picture on a tile (by its `SampleItem.id`) once it is made: the names show at once and
+   *  nothing waits on the slowest picture. */
+  setPicture(id: string, src: string): void;
 };
 
 export interface ThumbTileOptions {
@@ -369,11 +375,16 @@ export function thumbGrid(opts: ThumbGridOptions): HTMLElement {
 export function sampleGrid(opts: SampleGridOptions): SampleGridHandle {
   const wrap = el('div') as SampleGridHandle;
   if (opts.heading) wrap.append(el('span', { className: 'vl-samples__heading', text: opts.heading }));
-  const grid = el('div', { className: 'vl-samples' });
+  const grid = el('div', { className: opts.row ? 'vl-samples vl-samples--row' : 'vl-samples' });
   // Keyed by id rather than index: items across several grids (one per pack, plus the
   // bundled-sample grid) share nothing but their ids, and `setSelected` is called once with
   // whatever is loaded — each grid has to work out on its own whether that is one of its tiles.
   const byId = new Map<string, HTMLElement>();
+  /** Each tile's picture, or the empty frame that holds its place. */
+  const frameById = new Map<string, { item: SampleItem; at: HTMLElement }>();
+  // Not lazy: a sample grid is a handful of small thumbnails sitting at the
+  // top of a panel, and lazy ones stay blank until the panel is scrolled.
+  const picture = (item: SampleItem, src: string) => el('img', { attrs: { src, alt: item.label, decoding: 'async' } });
   opts.items.forEach((item, i) => {
     const btn = el('button', {
       className: 'vl-sample',
@@ -387,16 +398,28 @@ export function sampleGrid(opts: SampleGridOptions): SampleGridHandle {
       },
       on: { click: () => opts.onPick(item, i) },
     });
-    // Not lazy: a sample grid is a handful of small thumbnails sitting at the
-    // top of a panel, and lazy ones stay blank until the panel is scrolled.
-    const img = el('img', { attrs: { src: item.src, alt: item.label, decoding: 'async' } });
-    btn.append(img, el('span', { text: item.label }));
+    // A picture still being made: an empty frame of the picture's own size, so the tile is the
+    // same size before and after. Never an <img> without a `src`: a browser draws that as a
+    // broken picture beside its alt text, in a box the size of the text.
+    const at = item.src ? picture(item, item.src) : el('span', { className: 'vl-sample__blank', attrs: { 'aria-hidden': 'true' } });
+    btn.append(at, el('span', { text: item.label }));
     grid.append(btn);
-    if (item.id !== undefined) byId.set(item.id, btn);
+    if (item.id !== undefined) {
+      byId.set(item.id, btn);
+      frameById.set(item.id, { item, at });
+    }
   });
   wrap.append(grid);
   wrap.setSelected = (id) => {
     for (const [itemId, btn] of byId) btn.setAttribute('aria-pressed', String(itemId === id));
+  };
+  wrap.setPicture = (id, src) => {
+    const frame = frameById.get(id);
+    if (!frame) return;
+    if (frame.at.tagName === 'IMG') return void frame.at.setAttribute('src', src);
+    const img = picture(frame.item, src);
+    frame.at.replaceWith(img);
+    frame.at = img;
   };
   return wrap;
 }

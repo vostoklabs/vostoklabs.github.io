@@ -30,3 +30,5 @@ Present:
 - `price-calculator.png`: the calculator itself, filled in, in light mode with no top bar.
 - `render-studio.png`: four photos of the Render Studio's sample made by its own engine, in four
   looks, two across at 800×600.
+- `pegboard.jpg`: a filled pegboard wall built from the app's own geometry (bins, hooks, shelves,
+  cups, tape and tool holders).

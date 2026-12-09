@@ -1,0 +1,80 @@
+/* App-specific styles only.
+
+   Everything structural already comes from @vostok/ui-kit/styles.css:
+     tokens.css       colours, spacing, radii, fonts   (var(--accent), …)
+     base.css         .vl-section .vl-label .vl-hint .vl-btn .vl-row
+     components.css   sliders, toggles, colour rows, dialogs, toasts, footer, topbar
+     font-picker.css  the font cards and the font library
+     patterns.css     stage overlays, status line, preview bar
+     editor-shell.css the settings rail
+     app-shell.css    the three-column layout and its panels
+   plus @vostok/plates/plates.css for the build-plate picker, and @vostok/fonts/fonts.css
+   for the font cards' previews.
+
+   If you find yourself restyling one of those, fix it in the ui-kit instead —
+   that is what keeps every generator looking like the same product. */
+
+/* The page frame — background, text colour, fonts, margin — comes from the kit's
+   root.css. A generator only adds this: it fills the viewport, so the page itself
+   never scrolls (the panels do). */
+body {
+  overflow: hidden;
+}
+
+/* The viewer mounts its canvas here; it fills the stage behind the overlays. */
+.pe-stage-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.pe-stage-canvas canvas {
+  display: block;
+}
+
+/* The Sections category's controls are one synced value (the layout), and the two hook counts
+   another; each wrapper takes no room of its own, so they space like every other row in the rail. */
+.pe-sections,
+.pe-hangs {
+  display: contents;
+}
+.pe-sections[hidden],
+.pe-hangs[hidden] {
+  display: none;
+}
+
+/* On a phone the rail is behind Settings: what you are making stays in front, under the stage. */
+.pe-phone-only {
+  display: none;
+}
+@media (max-width: 760px) {
+  .pe-phone-only {
+    display: block;
+  }
+}
+
+/* On a phone the top right corner holds the plate picker or the zoom tools: the view bars keep
+   clear of it and wrap. */
+@media (max-width: 760px) {
+  .pe-tools {
+    max-width: calc(100% - 150px);
+  }
+}
+
+/* The line under the hooks ("4 clips, placed for you") with its Auto / Yours tag at its end. */
+.pe-hang-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* My model's file and its side: each a group of rows, spaced as the rows round it. */
+.pe-model {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pe-model > [hidden] {
+  display: none;
+}

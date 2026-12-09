@@ -7,7 +7,7 @@
 */
 import './support/install-mini-dom';
 import { miniDocument, type MiniElement } from './support/mini-dom';
-import { lifetimeLicenceButton } from '../src/components/lifetime-licence';
+import { lifetimeLicenceButton, openLicenceOffer } from '../src/components/lifetime-licence';
 
 let pass = 0;
 const fails: string[] = [];
@@ -101,6 +101,39 @@ function make(buy: () => Promise<boolean>) {
   btn.click();
   check('a purchase that throws leaves the button working', dialogs().length === 1 && state.purchased === 0);
   closeAll();
+}
+
+/* -------------------------------------------- another way to buy it */
+
+{
+  openLicenceOffer({
+    title: 'Lifetime commercial licence',
+    terms: ['Sell what you make'],
+    buyLabel: 'Buy it',
+    onBuy: async () => false,
+    howTo: { text: 'Or buy it at the top right.', image: { src: './where.webp', alt: 'The Upgrade Plan button' } },
+  });
+  const how = body.querySelectorAll('.vl-licence__howto');
+  const img = body.querySelectorAll('.vl-licence__howto-img')[0];
+  check('howTo: its line and its picture, in the offer', how.length === 1
+    && body.querySelectorAll('.vl-licence__howto-text')[0]?.textContent === 'Or buy it at the top right.'
+    && img?.getAttribute('src') === './where.webp' && img?.getAttribute('alt') === 'The Upgrade Plan button');
+  closeAll();
+  openLicenceOffer({ title: 'Lifetime commercial licence', terms: ['Sell what you make'], buyLabel: 'Buy it', onBuy: async () => false });
+  check('no howTo: nothing drawn for it', body.querySelectorAll('.vl-licence__howto').length === 0);
+  closeAll();
+}
+
+/* ----------------------------------------------- its own width, in a row */
+
+{
+  const btn = lifetimeLicenceButton({
+    owned: () => false,
+    offer: () => ({ title: 'Lifetime commercial licence', terms: ['Sell what you make'], buyLabel: 'Buy it', onBuy: async () => false }),
+    certificate: { title: 'Your commercial licence', lede: 'Keep this.', bodyText: 'TERMS' },
+    block: false,
+  }) as unknown as MiniElement;
+  check('block: false: still the cta rung, at its own width', btn.classList.contains('vl-btn--cta') && !btn.classList.contains('vl-btn--block'));
 }
 
 /* ----------------------------------------------- held when it is built */

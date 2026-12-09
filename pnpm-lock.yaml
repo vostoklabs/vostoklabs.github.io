@@ -437,6 +437,9 @@ importers:
       '@vostok/brand':
         specifier: workspace:*
         version: link:../../config
+      '@vostok/layout':
+        specifier: workspace:*
+        version: link:../../packages/layout
       '@vostok/ui-kit':
         specifier: workspace:*
         version: link:../../packages/ui-kit
@@ -607,6 +610,52 @@ importers:
       '@fortawesome/fontawesome-free':
         specifier: ^6.5.2
         version: 6.5.2
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vite:
+        specifier: ^6.0.5
+        version: 6.4.3(@types/node@24.13.3)(lightningcss@1.33.0)
+
+  apps/pegboard:
+    dependencies:
+      '@vostok/brand':
+        specifier: workspace:*
+        version: link:../../config
+      '@vostok/export':
+        specifier: workspace:*
+        version: link:../../packages/export
+      '@vostok/layout':
+        specifier: workspace:*
+        version: link:../../packages/layout
+      '@vostok/manifold':
+        specifier: workspace:*
+        version: link:../../packages/manifold
+      '@vostok/pegboard':
+        specifier: workspace:*
+        version: link:../../packages/pegboard
+      '@vostok/plates':
+        specifier: workspace:*
+        version: link:../../packages/plates
+      '@vostok/ui-kit':
+        specifier: workspace:*
+        version: link:../../packages/ui-kit
+      '@vostok/viewer':
+        specifier: workspace:*
+        version: link:../../packages/viewer
+      '@vostok/watermark':
+        specifier: workspace:*
+        version: link:../../packages/watermark
+      manifold-3d:
+        specifier: ^3.0.1
+        version: 3.5.1(@gltf-transform/core@4.4.1)(@gltf-transform/extensions@4.4.1)(@gltf-transform/functions@4.4.1)(esbuild-wasm@0.27.7)
+      three:
+        specifier: ^0.171.0
+        version: 0.171.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.171.0
+        version: 0.171.0
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -848,6 +897,19 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  packages/layout:
+    dependencies:
+      '@vostok/ui-kit':
+        specifier: workspace:*
+        version: link:../ui-kit
+    devDependencies:
+      esbuild:
+        specifier: ^0.24.2
+        version: 0.24.2
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   packages/manifold:
     devDependencies:
       typescript:
@@ -862,6 +924,22 @@ importers:
       '@vostok/ui-kit':
         specifier: workspace:*
         version: link:../ui-kit
+    devDependencies:
+      esbuild:
+        specifier: ^0.24.2
+        version: 0.24.2
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/pegboard:
+    dependencies:
+      '@vostok/manifold':
+        specifier: workspace:*
+        version: link:../manifold
+      '@vostok/watermark':
+        specifier: workspace:*
+        version: link:../watermark
     devDependencies:
       esbuild:
         specifier: ^0.24.2

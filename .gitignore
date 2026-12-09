@@ -43,6 +43,7 @@ apps/*/
 !apps/laser-box/
 !apps/magnet-generator/
 !apps/name-keychain/
+!apps/pegboard/
 !apps/pen-topper/
 
 # Packages are private by default too.
@@ -51,9 +52,11 @@ packages/*/
 !packages/fonts/
 !packages/keycaps/
 !packages/laser/
+!packages/layout/
 !packages/manifold/
 !packages/manifold-noeval/
 !packages/patterns/
+!packages/pegboard/
 !packages/plates/
 !packages/qr/
 !packages/render/
@@ -102,6 +105,8 @@ apps/foldbox/README.internal.md
 !apps/business-card/tests/**
 !apps/photo-frame/tests/
 !apps/photo-frame/tests/**
+!apps/pegboard/tests/
+!apps/pegboard/tests/**
 !apps/price-calculator/tests/
 !apps/price-calculator/tests/**
 !apps/render-studio/tests/
@@ -148,6 +153,10 @@ packages/laser/tests/silhouettes.test.mjs
 !packages/qr/tests/**
 !packages/render/tests/
 !packages/render/tests/**
+!packages/layout/tests/
+!packages/layout/tests/**
+!packages/pegboard/tests/
+!packages/pegboard/tests/**
 # What the suites write while they run
 **/tests/.*
 

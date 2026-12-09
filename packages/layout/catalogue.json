@@ -1,0 +1,45 @@
+{
+  "$comment": "Every value this package exports, claimed once: as a block (plain name + what it is for), as part of one (\"with\"), or as internal. Read by scripts/catalogue.mjs; pnpm check:catalogue fails when this file and the package disagree.",
+  "blocks": [
+    {
+      "name": "Section layout",
+      "category": "engine",
+      "use": [
+        "solve",
+        "makeGrid",
+        "asGrid",
+        "addAtEdge",
+        "splitSection",
+        "removeSection",
+        "moveDivider",
+        "setSectionSize",
+        "setCount",
+        "equalise",
+        "fitWeights",
+        "encode",
+        "decode"
+      ],
+      "with": [
+        "normalise",
+        "countOf",
+        "sizeRange",
+        "leaves",
+        "handles",
+        "minExtent",
+        "minBox",
+        "canSplit",
+        "MAX_SECTIONS",
+        "MAX_DEPTH"
+      ],
+      "for": "The inside of a box divided into sections (compartments, pockets, shelf bays): a tree of splits across and down whose children carry weights, solved to rectangles that tile the inside exactly with the dividers between them. Fast mode is an even grid (makeGrid / asGrid); the detailed editor adds a strip at an edge, splits, removes, drags a divider or types a size, every edit pure and held to the minimum section. fitWeights is the clamp for a settings sync; encode / decode is the file and share-link form."
+    },
+    {
+      "name": "Section editor",
+      "category": "ui",
+      "use": [
+        "insideEditor"
+      ],
+      "for": "A box’s sections from above on the Design canvas, true scale: drag a divider (it snaps to an even split and stops at the minimum, and the model follows once it is let go), a + on the right and front edges for a strip along that edge, press a section to pick it and a + on its own edges divides just that section, Delete to remove it, arrow keys to move a picked divider. Each finished edit is one call with the new layout, so it is one undo step. Sizes, when on, are drawn once per section and outside the box, the same at any zoom; the box's two can say what they measure, and any of them can be pressed to type a new one. Its stylesheet is @vostok/layout/ui.css."
+    }
+  ]
+}

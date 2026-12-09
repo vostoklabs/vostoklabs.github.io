@@ -400,6 +400,7 @@ export class MiniElement extends MiniNode {
   blur() {
     if (miniDocument.activeElement === this) miniDocument.activeElement = null;
   }
+  select() {}
   click() {
     if (!this.disabled) this.dispatchEvent({ type: 'click' });
   }

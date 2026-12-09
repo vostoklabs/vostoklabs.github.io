@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./read": "./src/read.ts",
-    "./makerlab": "./src/makerlab.ts"
+    "./makerlab": "./src/makerlab.ts",
+    "./vite": "./vite.js"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

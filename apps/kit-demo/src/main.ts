@@ -1,5 +1,8 @@
 import '@vostok/ui-kit/styles.css';
+import '@vostok/layout/ui.css';
 import { BRAND } from '@vostok/brand';
+import { makeGrid } from '@vostok/layout';
+import { insideEditor } from '@vostok/layout/ui';
 import {
   el,
   linkButton,
@@ -89,6 +92,7 @@ import {
   stepper,
   stageHandle,
   stageStatus,
+  stageValueBox,
   previewCard,
   zoomControl,
   designCanvas,
@@ -1883,6 +1887,40 @@ app.append(
   ),
 );
 
+/* ---------- Stage value box ---------- */
+/* A size pressed on the stage opens a box to type the new one where it is read. */
+const typedHost = el('div');
+typedHost.style.cssText = 'position: relative; width: 320px; height: 90px;';
+const typedSvg = svgNode('svg', { width: 320, height: 90, viewBox: '0 0 320 90', class: 'vl-size-arrows' });
+typedHost.append(typedSvg);
+let typedSize = 80;
+const typedLine = dimensionLine(typedSvg);
+const paintTyped = () =>
+  typedLine.set({
+    a: [30, 54],
+    b: [290, 54],
+    ext: [[[30, 16], [30, 62]], [[290, 16], [290, 62]]],
+    label: `Width ${typedSize} mm`,
+    onPress: (at) => {
+      stageValueBox({
+        host: typedHost, at, label: 'Width', value: typedSize, unit: 'mm',
+        onCommit: (v) => {
+          typedSize = v;
+          paintTyped();
+        },
+      });
+    },
+  });
+paintTyped();
+app.append(
+  entry(
+    'stageValueBox()',
+    'Stage value box',
+    'Press the size to type a new one over it: Enter or pressing elsewhere keeps it, Escape leaves it.',
+    typedHost,
+  ),
+);
+
 /* ---------- Diagnostics ---------- */
 /* What a build found, three ways. The "build" is a real buildLoop whose result is the list, so
    Download is refused through settled() exactly as it is in an app. */
@@ -2700,6 +2738,29 @@ app.append(
         'the counts follow and the empty states. Below 760 px the rail becomes a row of chips and ' +
         'the theme switch at its foot moves up beside the title.',
       inWindow(frontDoor.root),
+    ),
+  ),
+  fullWidth(
+    entry(
+      'insideEditor() (@vostok/layout/ui)',
+      'Section editor',
+      'A box’s sections from above on the Design canvas: drag a divider to resize, press + to add ' +
+        'a column or row, or click a section to split or remove it.',
+      (() => {
+        let layout = makeGrid(2, 2);
+        const box = { width: 120, depth: 80, inside: { x: -56, y: 4, w: 112, d: 72 }, side: 4, back: 4, radius: 6, pocketRadius: 3 };
+        const rules = { divider: 2, minSection: 14 };
+        const editor = insideEditor({
+          backLabel: 'Board',
+          onEdit: (next) => {
+            layout = next;
+            editor.set({ layout, box, rules, sizes: true });
+          },
+          onPick: () => {},
+        });
+        editor.set({ layout, box, rules, sizes: true });
+        return inWindow(editor.root);
+      })(),
     ),
   ),
 );

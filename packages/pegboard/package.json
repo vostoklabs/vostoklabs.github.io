@@ -1,0 +1,23 @@
+{
+  "name": "@vostok/pegboard",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The slotted pegboard in millimetres: board sizes, the 40/20 slot lattice and its phase, which slots can carry one part, where a module's clips go on it, and the fit gaps; beside it, the clips and hooks as solids (manifold-3d).",
+  "exports": {
+    ".": "./src/index.ts",
+    "./solids": "./src/solids/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "esbuild tests/pegboard.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/pegboard.test.mjs --log-level=error && node node_modules/.cache/pegboard.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "@vostok/manifold": "workspace:*",
+    "@vostok/watermark": "workspace:*"
+  }
+}

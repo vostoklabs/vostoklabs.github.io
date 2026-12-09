@@ -283,3 +283,155 @@ function read3mf(data: Uint8Array): ModelMesh {
   // The one rounding: everything above is in doubles.
   return { positions: Float32Array.from(coords), indices: Uint32Array.from(triangles) };
 }
+
+/**
+ * Weld vertices that sit at exactly the same position — an STL is a triangle soup, three fresh
+ * vertices per triangle, and a closed surface only exists once they are shared. Exact, not
+ * epsilon: `Mesh.merge()` closes the near-misses afterwards, and an epsilon weld here would also
+ * pinch together features that are merely close. Degenerate and non-finite triangles are dropped,
+ * and unreferenced vertices are compacted out.
+ */
+export function weldMesh(pos: Float32Array, idx: Uint32Array): { positions: Float32Array; indices: Uint32Array; triangles: number } {
+  const n = pos.length / 3;
+  const bits = new Uint32Array(n * 3);
+  const f = new Float32Array(1);
+  const u = new Uint32Array(f.buffer);
+  for (let i = 0; i < n * 3; i++) {
+    f[0] = pos[i] === 0 ? 0 : pos[i]!; // -0 and +0 are one position
+    bits[i] = u[0]!;
+  }
+  let size = 1;
+  while (size < n * 2) size <<= 1;
+  const table = new Int32Array(size).fill(-1);
+  const remap = new Uint32Array(n);
+  const outBits = new Uint32Array(n * 3);
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const a = bits[i * 3]!;
+    const b = bits[i * 3 + 1]!;
+    const c = bits[i * 3 + 2]!;
+    let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) & (size - 1);
+    for (;;) {
+      const j = table[h]!;
+      if (j < 0) {
+        table[h] = count;
+        outBits[count * 3] = a;
+        outBits[count * 3 + 1] = b;
+        outBits[count * 3 + 2] = c;
+        remap[i] = count++;
+        break;
+      }
+      if (outBits[j * 3] === a && outBits[j * 3 + 1] === b && outBits[j * 3 + 2] === c) {
+        remap[i] = j;
+        break;
+      }
+      h = (h + 1) & (size - 1);
+    }
+  }
+  const positions = new Float32Array(new Uint32Array(outBits.buffer, 0, count * 3).slice().buffer);
+  const finite = (v: number) =>
+    Number.isFinite(positions[v * 3]) && Number.isFinite(positions[v * 3 + 1]) && Number.isFinite(positions[v * 3 + 2]);
+  const tris = new Uint32Array(idx.length);
+  let t = 0;
+  for (let i = 0; i + 2 < idx.length; i += 3) {
+    if (idx[i]! >= n || idx[i + 1]! >= n || idx[i + 2]! >= n) continue;
+    const a = remap[idx[i]!]!;
+    const b = remap[idx[i + 1]!]!;
+    const c = remap[idx[i + 2]!]!;
+    if (a === b || b === c || a === c) continue;
+    if (!finite(a) || !finite(b) || !finite(c)) continue;
+    tris[t++] = a;
+    tris[t++] = b;
+    tris[t++] = c;
+  }
+  // Keep only vertices a face still uses: `ofMesh` rejects a mesh for an unreferenced non-finite vertex.
+  const keep = new Int32Array(count).fill(-1);
+  let used = 0;
+  for (let i = 0; i < t; i++) if (keep[tris[i]!]! < 0) keep[tris[i]!] = used++;
+  const compact = new Float32Array(used * 3);
+  for (let v = 0; v < count; v++) {
+    const k = keep[v]!;
+    if (k < 0) continue;
+    compact[k * 3] = positions[v * 3]!;
+    compact[k * 3 + 1] = positions[v * 3 + 1]!;
+    compact[k * 3 + 2] = positions[v * 3 + 2]!;
+  }
+  for (let i = 0; i < t; i++) tris[i] = keep[tris[i]!]!;
+  return { positions: compact, indices: tris.slice(0, t), triangles: t / 3 };
+}
+
+/** Signed volume of a closed triangle mesh; negative means wound inside-out. */
+export function signedVolume(pos: Float32Array, idx: Uint32Array): number {
+  let v = 0;
+  for (let i = 0; i + 2 < idx.length; i += 3) {
+    const a = idx[i]! * 3;
+    const b = idx[i + 1]! * 3;
+    const c = idx[i + 2]! * 3;
+    v += pos[a]! * (pos[b + 1]! * pos[c + 2]! - pos[b + 2]! * pos[c + 1]!)
+      - pos[a + 1]! * (pos[b]! * pos[c + 2]! - pos[b + 2]! * pos[c]!)
+      + pos[a + 2]! * (pos[b]! * pos[c + 1]! - pos[b + 1]! * pos[c]!);
+  }
+  return v / 6;
+}
+
+/** Reverse the winding of every triangle in place. */
+export function flipAll(idx: Uint32Array): void {
+  for (let i = 0; i + 2 < idx.length; i += 3) {
+    const t = idx[i + 1]!;
+    idx[i + 1] = idx[i + 2]!;
+    idx[i + 2] = t;
+  }
+}
+
+/** Extent of a vertex list on each axis. */
+export function vertexBounds(pos: Float32Array): [number, number, number] {
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) {
+    if (pos[i]! < x0) x0 = pos[i]!; if (pos[i]! > x1) x1 = pos[i]!;
+    if (pos[i + 1]! < y0) y0 = pos[i + 1]!; if (pos[i + 1]! > y1) y1 = pos[i + 1]!;
+    if (pos[i + 2]! < z0) z0 = pos[i + 2]!; if (pos[i + 2]! > z1) z1 = pos[i + 2]!;
+  }
+  return pos.length ? [x1 - x0, y1 - y0, z1 - z0] : [0, 0, 0];
+}
+
+/** Make a Manifold, or null when the mesh is not a closed, consistently wound surface. */
+export function manifoldFromMesh(wasm: any, positions: Float32Array, indices: Uint32Array): any | null {
+  const mesh = new wasm.Mesh({ numProp: 3, vertProperties: positions, triVerts: indices });
+  mesh.merge();
+  let solid: any | null = null;
+  try {
+    solid = wasm.Manifold.ofMesh(mesh);
+  } catch {
+    return null;
+  }
+  if (solid.status() !== 'NoError' || solid.isEmpty()) {
+    solid.delete();
+    return null;
+  }
+  return solid;
+}
+
+/** Join shells that overlap, unless any part is a cavity (negative volume). */
+export function unionShells(wasm: any, solid: any): any {
+  const parts: any[] = solid.decompose();
+  try {
+    if (parts.length < 2) return solid;
+    if (parts.some((p) => p.volume() <= 0)) return solid;
+    return wasm.Manifold.union(parts);
+  } finally {
+    for (const p of parts) p.delete();
+  }
+}
+
+/** Simplify a Manifold solid to `budget` triangles with the smallest tolerance that gets there. Consumes `solid`. */
+export function simplifySolid(solid: any, budget: number, longest: number): any {
+  const unit = longest / 60;
+  let out = solid;
+  for (const t of [0.02, 0.05, 0.1, 0.2, 0.4]) {
+    const next = out.simplify(t * unit);
+    out.delete();
+    out = next;
+    if (out.numTri() <= budget) break;
+  }
+  return out;
+}

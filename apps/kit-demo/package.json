@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@vostok/brand": "workspace:*",
+    "@vostok/layout": "workspace:*",
     "@vostok/ui-kit": "workspace:*"
   },
   "devDependencies": {

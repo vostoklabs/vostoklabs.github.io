@@ -34,6 +34,9 @@ export interface LicenceOfferOptions {
   bonusHeading?: string;
   /** What else the licence unlocks, one bullet each; the block is omitted when empty/undefined. */
   bonus?: LicenceBonus[];
+  /** Another way to buy it: one short line, and optionally a picture of where (a host's own
+   *  button, say). After the terms; left out, nothing is drawn. */
+  howTo?: { text: string; image?: { src: string; alt: string } };
   footNote?: string;
   /** Price belongs in here too. */
   buyLabel: string;
@@ -91,6 +94,16 @@ export function openLicenceOffer(opts: LicenceOfferOptions): void {
     }
     bonus.append(list);
     body.append(bonus);
+  }
+
+  // Another way to buy it, and where: a line, then the picture that shows the place.
+  if (opts.howTo) {
+    const how = el('div', { className: 'vl-licence__howto' });
+    how.append(el('p', { className: 'vl-licence__howto-text', text: opts.howTo.text }));
+    if (opts.howTo.image) {
+      how.append(el('img', { className: 'vl-licence__howto-img', attrs: { src: opts.howTo.image.src, alt: opts.howTo.image.alt } }));
+    }
+    body.append(how);
   }
 
   if (opts.footNote) body.append(el('p', { className: 'vl-licence__foot', text: opts.footNote }));
@@ -178,6 +191,9 @@ export interface LicenceButtonOptions {
   ownedLabel?: string;
   /** Native tooltip while it sells. */
   title?: string;
+  /** Default true: full width, the sidebar shape. False keeps its own width, for a row of
+   *  buttons such as a page header's. */
+  block?: boolean;
 }
 
 /** The licence button, with `refresh()` for when ownership may have changed outside it. */
@@ -201,7 +217,7 @@ export function lifetimeLicenceButton(opts: LicenceButtonOptions): LicenceButton
     label,
     title: opts.title,
     emphasis: 'cta',
-    block: true,
+    block: opts.block ?? true,
     onClick: () => {
       if (opts.owned()) {
         openLicenceCertificate(opts.certificate);
