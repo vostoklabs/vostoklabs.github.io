@@ -102,21 +102,43 @@ jobs:
       - name: Build kit-demo
         run: pnpm build:demo
 
+  # Decide which slow geometry suites need to run based on the files changed in this push/PR.
+  # Falls back to all suites when there is no base commit (e.g. workflow_dispatch or force-push).
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      suites: ${{ steps.select.outputs.suites }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Select affected app suites
+        id: select
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'push' && github.event.before || '') }}
+        run: |
+          suites=$(node scripts/select-app-suites.mjs --base "$BASE_SHA")
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+
   # The suites that build every design an app offers take minutes each, so they run beside the
-  # checks above, one job per app (and one for the turned core, whose relief suite is as long),
-  # rather than after them.
+  # checks above, one job per affected app (and one for the turned core, whose relief suite is as
+  # long), rather than after them. Unchanged apps skip their geometry suites here; `check` above
+  # still typechecks and lints the whole workspace.
   app-suites:
+    needs: plan
+    if: needs.plan.outputs.suites != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        app:
-          - business-card
-          - photo-frame
-          - pegboard
-          - ornament-studio
-          - box-generator
-          - '@vostok/turned'
+        app: ${{ fromJson(needs.plan.outputs.suites) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
