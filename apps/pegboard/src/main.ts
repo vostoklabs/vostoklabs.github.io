@@ -1091,7 +1091,21 @@ const licence = MAKERLAB ? licenceButton() : null;
 
 const shell = appShell({
   // Inside MakerLab the host owns the way out: no top bar of links.
-  topbar: MAKERLAB ? undefined : topbarLinks({ themeToggle: false }),
+  topbar: MAKERLAB ? undefined : topbarLinks({
+    themeToggle: false,
+    // Sold on Buy Me a Coffee; the terms match the licence document the buyer receives.
+    lifetimeLicence: {
+      product: 'Pegboard Studio',
+      href: BRAND.urls.pegboardLifetimeLicence,
+      terms: [
+        'Sell digital files',
+        'Pay once, get a lifetime license',
+        'Sell physical prints',
+        'No subscription',
+        'No credit or attribution required',
+      ],
+    },
+  }),
   phone: true,
   left: {
     compact: true,

@@ -18,6 +18,8 @@ export const BRAND = {
     ornamentStudioLifetimeLicence: 'https://buymeacoffee.com/vostoklabs/e/608392',
     // 3D Box Generator's lifetime commercial licence, sold on Buy Me a Coffee.
     boxGeneratorLifetimeLicence: 'https://buymeacoffee.com/vostoklabs/e/608390',
+    // Pegboard Studio's lifetime commercial licence, sold on Buy Me a Coffee.
+    pegboardLifetimeLicence: 'https://buymeacoffee.com/vostoklabs/e/608485',
     makerworld: 'https://makerworld.com/en/@Vostok_Labs',
     // The same commercial membership, sold on Buy Me a Coffee as well as on MakerWorld.
     buyMeACoffeeMembership: 'https://buymeacoffee.com/vostoklabs/membership',
@@ -46,7 +48,7 @@ export const BRAND = {
       covers: 'the entire catalog',
       note: 'valid while the membership is active',
     },
-    // Sold per generator on Buy Me a Coffee: Clicker, Keycap, Laser Box, Ornament Studio and 3D Box Generator.
+    // Sold per generator on Buy Me a Coffee: Clicker, Keycap, Laser Box, Ornament Studio, 3D Box Generator and Pegboard Studio.
     lifetime: {
       one: 99,
       covers: 'one generator',

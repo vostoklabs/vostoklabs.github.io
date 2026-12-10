@@ -1041,6 +1041,7 @@
         "desk-home"
       ],
       "process": "3d-print",
+      "lifetimeLicence": "pegboardLifetimeLicence",
       "intro": "Pegboard Studio makes hooks, bins, shelves and holders for your pegboard, sized to what you hang on them. Pick what you are making, set its size, and export a 3MF for Bambu Studio.\n\nMake a bin your size, split it into sections and lean it forward, or start from a pen cup, a parts tray or a desk tidy. There are shelves, hooks, cups for anything round, a headphone hanger, cable clips, holders for pliers, scissors, screwdrivers, bits and hex keys, and a tape holder. Or bring your own STL, 3MF or OBJ and the app adds the hooks.\n\nEverything hangs on hooks or snap-in clips, with adjustable board thickness and fit. Pick from 14 filament colours, save and load your project, and see the part on a piece of board before you print.\n\nIndependent product, not affiliated with, sponsored or endorsed by IKEA. IKEA and SKÅDIS are trademarks of their respective owners.",
       "features": [
         [
