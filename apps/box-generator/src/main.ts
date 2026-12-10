@@ -61,6 +61,7 @@ import {
 } from '@vostok/ui-kit';
 import { compactSymbolChooser } from '@vostok/ui-kit/symbol-compact';
 import { NO_PATTERN, patternChooser } from '@vostok/patterns/ui';
+import { BRAND } from '@vostok/brand';
 import { createViewer, type ViewerPart } from '@vostok/viewer';
 import { sizeArrows } from '@vostok/viewer/size-arrows';
 import { creasedSurface } from '@vostok/viewer/surface';
@@ -2758,7 +2759,21 @@ const viewHeader = stageHeader<'iso' | 'lid' | 'top' | 'sections'>({
 });
 
 const shell = appShell({
-  topbar: topbarLinks({ themeToggle: false }),
+  topbar: topbarLinks({
+    themeToggle: false,
+    // Sold on Buy Me a Coffee; the terms match the licence document the buyer receives.
+    lifetimeLicence: {
+      product: '3D Box Generator',
+      href: BRAND.urls.boxGeneratorLifetimeLicence,
+      terms: [
+        'Sell digital files',
+        'Pay once, get a lifetime license',
+        'Sell physical prints',
+        'No subscription',
+        'No credit or attribution required',
+      ],
+    },
+  }),
   phone: true,
   left: {
     compact: true,

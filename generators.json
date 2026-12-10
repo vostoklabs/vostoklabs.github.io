@@ -967,6 +967,7 @@
         "desk-home"
       ],
       "process": "3d-print",
+      "lifetimeLicence": "ornamentStudioLifetimeLicence",
       "intro": "Ornament Studio makes Christmas ornaments with your names on them, printed on a Bambu Lab printer. Pick a bauble, type a name and download a 3MF.\n\nBaubles come in eleven shapes, from a classic ball to a drop, a tree, an icicle and a jingle bell, with deep relief patterns: twist, ridges, knit, diamonds, honeycomb and more, or draw your own rib. Your words wrap round the bauble in the font you like, with Christmas symbols or your own logo beside them, and you drag them where you want them. The hanger screws into the neck and prints on its own, or pick a built-in loop or a hole for a ribbon.\n\nThere are flat ornaments too: 27 outlines, from a star and a snow crystal to a stocking, a gingerbread man and a penguin, with your words raised on them. For the whole family, a family tree of names or a family ring with the names round its rim.\n\nPrint it with an AMS, in one colour, or with the letters on a plate of their own, glued into their slots afterwards, so no AMS is needed. An estimate of grams and time sits beside Download. Not sure where to start? Press Surprise me. Save your design and open it again next year.\n\nBaubles print upright with no supports.",
       "features": [
         [
@@ -1103,6 +1104,7 @@
         "desk-home"
       ],
       "process": "3d-print",
+      "lifetimeLicence": "boxGeneratorLifetimeLicence",
       "intro": "3D Box Generator builds print-ready boxes sized to what goes inside or outside, in millimetres or inches. Pick from ten box architectures: Rugged Case, Deep Rugged Case, Smooth Hinged Box, Squared and Rounded Slide Sleeves, Sliding Rail Lid, Slim Sliding Case, Lift-Off Lid, Drop-In Lid, and Open Tray.\n\nDivide the inside with a quick Columns × Rows grid, or switch to Custom sections to drag dividers, split compartments asymmetrically, and type exact sizes in a 2D plan.\n\nDecorate the lid face-down on the build plate with 330+ geometric patterns (color inlay or carved), custom text in 257 bundled fonts, 1,500+ vector icons, your own SVGs, or multi-colour traced images — then drag, resize, and rotate everything directly in Lid design mode.\n\nExport a ready-to-slice 3MF with multicolor parts and multi-plate splitting built in.",
       "features": [
         [

@@ -46,6 +46,7 @@ import {
   el,
   type Diagnostic,
 } from '@vostok/ui-kit';
+import { BRAND } from '@vostok/brand';
 import { createViewer } from '@vostok/viewer';
 import { mountPlatePicker, plateSize, loadPlateChoice } from '@vostok/plates';
 import { downloadThreeMF, estimatePrint, formatEstimate, pauseForPocket, type ExportPart, type EstimatePart } from '@vostok/export';
@@ -1829,7 +1830,21 @@ const problemPanel = stagePanel({ title: 'What to fix', body: [problems.root] })
 // 9. ASSEMBLE
 // ---------------------------------------------------------------------------
 const shell = appShell({
-  topbar: topbarLinks({ themeToggle: false }),
+  topbar: topbarLinks({
+    themeToggle: false,
+    // Sold on Buy Me a Coffee; the terms match the licence document the buyer receives.
+    lifetimeLicence: {
+      product: 'Ornament Studio',
+      href: BRAND.urls.ornamentStudioLifetimeLicence,
+      terms: [
+        'Sell digital files',
+        'Pay once, get a lifetime license',
+        'Sell physical prints',
+        'No subscription',
+        'No credit or attribution required',
+      ],
+    },
+  }),
   phone: true,
   left: {
     compact: true,
