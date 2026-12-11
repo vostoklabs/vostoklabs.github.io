@@ -54,6 +54,19 @@
 .vl-topbar-btn svg { flex: 0 0 auto; }
 .vl-topbar-btn:hover { border-color: var(--accent); color: var(--accent); }
 .vl-topbar-btn[hidden] { display: none; }
+/* "Install app" (installable apps only) keeps its label where the bar has room for it on one
+   line, and is its icon alone, named by its tooltip, where it has not. Measured: the left group
+   is 392px, the label makes the button 117px and the icon alone 34px; the right group is 426px
+   and the offer 293px. Three across, the side columns are equal, so the label fits from 1384px;
+   two groups side by side, from 988px. */
+@media (min-width: 1241px) and (max-width: 1400px) {
+  .vl-topbar--centred .vl-topbar-btn--install { padding-inline: 8px; }
+  .vl-topbar--centred .vl-topbar-btn--install .vl-topbar-btn__label { display: none; }
+}
+@media (max-width: 1000px) {
+  .vl-topbar-btn--install { padding-inline: 8px; }
+  .vl-topbar-btn--install .vl-topbar-btn__label { display: none; }
+}
 
 /* Commercial license + Buy me a coffee: red, emphasized. */
 .vl-topbar-btn--license,

@@ -72,13 +72,19 @@ export function installAppButton(opts: InstallAppButtonOptions = {}): ButtonHand
   }));
 }
 
-/** The same, in the top bar's look (topbarLinks puts it there). */
+/** The same, in the top bar's look (topbarLinks puts it there). Where the bar is too narrow for
+ *  the label on one line it shows the icon alone, so the label is its own span and the tooltip
+ *  names the button. */
 export function topbarInstallButton(): HTMLButtonElement {
   const b = el('button', {
-    className: 'vl-topbar-btn',
-    attrs: { type: 'button', title: 'Its own window and icon, and it works offline' },
+    className: 'vl-topbar-btn vl-topbar-btn--install',
+    attrs: {
+      type: 'button',
+      'aria-label': 'Install app',
+      title: 'Install app: its own window and icon, and it works offline',
+    },
   }) as HTMLButtonElement;
-  b.append(svgEl(ICONS.download), 'Install app');
+  b.append(svgEl(ICONS.download), el('span', { className: 'vl-topbar-btn__label', text: 'Install app' }));
   b.addEventListener('click', install);
   return track(b);
 }
