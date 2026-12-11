@@ -3,6 +3,24 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-11',
+    title: 'Better 3MF files',
+    changes: [
+      {
+        kind: 'added',
+        text: 'The 3MF carries a picture of your box, so Bambu Studio and your file browser show what is inside.',
+      },
+      {
+        kind: 'changed',
+        text: 'A box whose lid prints apart from the body comes as two objects, so each can be moved or printed on its own. Hinged boxes stay one piece.',
+      },
+      {
+        kind: 'fixed',
+        text: 'A box too big for one plate put both pieces on the first plate, one on top of the other. Each piece now has a plate of its own.',
+      },
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Easier to open',
     changes: [
       {

@@ -290,13 +290,23 @@ function toViewerParts(parts: BoxPartMesh[], useLayers: boolean): ViewerPart[] {
   }));
 }
 
-function toExportParts(parts: BoxPartMesh[]): ExportPart[] {
+/**
+ * The box as the file writers take it. With `objectPerPiece`, each piece that prints apart (the
+ * body, a lid or a sleeve, with whatever is laid into it) is an object of its own in the slicer,
+ * named as the piece is. A box whose lid prints in place on its hinge stays one object, so the
+ * slicer cannot pull the hinge apart.
+ */
+function toExportParts(parts: BoxPartMesh[], objectPerPiece = false): ExportPart[] {
+  const pieceName = new Map(parts.filter((p) => p.id === p.groupId).map((p) => [p.groupId, p.name]));
+  const split = objectPerPiece && pieceName.size > 1;
   return parts.map((p) => ({
     name: p.name,
     positions: p.vertProperties,
     indices: p.triVerts,
     color: hexToRgb(p.color),
-    ...(p.plate !== undefined ? { plate: p.plate } : {}),
+    ...(split ? { group: pieceName.get(p.groupId) ?? p.groupId } : {}),
+    // The box counts its plates from 0, the file from 1 (read as 0 and 1, both went on plate 1).
+    ...(p.plate !== undefined ? { plate: p.plate + 1 } : {}),
   }));
 }
 
@@ -2529,14 +2539,17 @@ const footer = sidebarFooter({
     assertExportable(blocking(exportOutput.diagnostics));
 
     const m = styleMeta(settings.style);
+    // The picture a slicer shows for the file: the box as the stage shows it.
+    const cover = await viewer.renderCoverPng(512).catch(() => null);
     downloadThreeMF(
-      toExportParts(exportOutput.parts),
+      toExportParts(exportOutput.parts, !m.isPip),
       {
         title: `3D Box — ${m.name}`,
         generator: 'box-generator',
         application: 'Vostok Labs 3D Box Generator',
         buildId: import.meta.env.VITE_BUILD_ID,
         plateSize: plateSize(loadPlateChoice()),
+        ...(cover ? { cover: new Uint8Array(await cover.arrayBuffer()) } : {}),
       },
       `${settings.style}-box.3mf`,
     );
