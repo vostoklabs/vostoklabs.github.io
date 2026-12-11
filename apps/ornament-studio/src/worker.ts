@@ -2,6 +2,8 @@
 import Module from 'manifold-3d';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { answerRequests } from '@vostok/ui-kit/build-loop';
+import { carveSphere, triangulate, type PlainMesh } from '@vostok/manifold';
+import { markExport } from '@vostok/watermark';
 import { creasedSurface, surfaceBuffers } from '@vostok/viewer/surface';
 import type { WithSurface } from './scene';
 import { buildBauble, meshOut, type BuildCache, type BuildRequest, type BuildResult, type MeshOut } from './geometry/build';
@@ -25,7 +27,9 @@ export type WorkerRequest =
   | ({ kind: 'ported' } & PortedRequest)
   | { kind: 'flatTiles'; shapes: FlatShapeId[]; size: number }
   /** The holder tiles, one per hanger in `hangers` (default loop, tab, hole). */
-  | { kind: 'flatHangers'; size: number; hangers?: FlatHanger[] };
+  | { kind: 'flatHangers'; size: number; hangers?: FlatHanger[] }
+  /** The covert mark on the file's meshes, at export (`markExport`): never the preview's. */
+  | { kind: 'mark'; seed: string; meshes: PlainMesh[] };
 export type WorkerReply =
   | { kind: 'logo'; islands: Ring[][] }
   | ({ kind: 'bauble' } & BuildResult)
@@ -34,7 +38,8 @@ export type WorkerReply =
   | ({ kind: 'tree' } & FlatResult)
   | ({ kind: 'ported' } & FlatResult)
   | { kind: 'flatTiles'; meshes: FlatTileMesh[] }
-  | { kind: 'flatHangers'; meshes: FlatTileMesh[] };
+  | { kind: 'flatHangers'; meshes: FlatTileMesh[] }
+  | { kind: 'mark'; meshes: PlainMesh[] };
 
 type Wasm = Awaited<ReturnType<typeof Module>>;
 let wasm: Promise<Wasm> | null = null;
@@ -61,6 +66,7 @@ function plain(solid: any): MeshOut {
 function meshesOf(r: WorkerReply): MeshOut[] {
   switch (r.kind) {
     case 'logo':
+    case 'mark':
       return [];
     case 'hangers':
       return r.meshes;
@@ -91,10 +97,13 @@ answerRequests<WorkerRequest, WorkerReply>(
   async (req) => withSurfaces(await answer(req)),
   {
     // The meshes and their surfaces move to the screen rather than being copied.
-    transfer: (r) => meshesOf(r).flatMap((m) => {
-      const s = (m as MeshOut & WithSurface).surface;
-      return [m.vertProperties.buffer, m.triVerts.buffer, ...(s ? surfaceBuffers(s) : [])];
-    }),
+    transfer: (r) => [
+      ...meshesOf(r).flatMap((m) => {
+        const s = (m as MeshOut & WithSurface).surface;
+        return [m.vertProperties.buffer, m.triVerts.buffer, ...(s ? surfaceBuffers(s) : [])];
+      }),
+      ...(r.kind === 'mark' ? r.meshes.flatMap((m) => [m.vertProperties.buffer, m.triVerts.buffer]) : []),
+    ],
   },
 );
 
@@ -115,6 +124,8 @@ async function answer(req: WorkerRequest): Promise<WorkerReply> {
       return { kind: 'flatTiles', meshes: flatTiles(w, req.shapes, req.size) };
     case 'flatHangers':
       return { kind: 'flatHangers', meshes: flatHangerTiles(w, req.size, req.hangers) };
+    case 'mark':
+      return { kind: 'mark', meshes: markExport(req.meshes, { seed: req.seed, triangulate: (rings, eps) => triangulate(w, rings, eps), carve: (m, v) => carveSphere(w, m, [v.x, v.y, v.z], v.d) }).meshes };
     default:
       return { kind: 'bauble', ...buildBauble(w, req, cache) };
   }

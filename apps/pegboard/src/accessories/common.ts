@@ -13,8 +13,11 @@ export type Stop = 'model' | 'shape' | 'size' | 'sections';
 export type StageView = '3d' | 'inside' | 'plate';
 export type Axis3 = 'x' | 'y' | 'z';
 
-/** The covert mark's seed: the same voids for every copy of this app. */
-export const MARK_SEED = 'vostok-labs/pegboard-studio/2026';
+/** The builds bury no voids of their own any more: the covert mark goes on the file at export
+ *  (`withMark` in main.ts), keyed to `FILE_MARK_SEED`. Every accessory's spec passes this. */
+export const MARK_SEED = '';
+/** The covert mark's seed: the same marks for every copy of this app. */
+export const FILE_MARK_SEED = 'vostok-labs/pegboard-studio/2026';
 /** Kept clear round a part on the plate, mm. */
 export const PLATE_MARGIN = 12;
 /** About how far the clips or hooks reach behind the back, mm: keeps a slider from offering what

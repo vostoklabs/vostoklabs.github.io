@@ -74,7 +74,8 @@ const plain = [
 ] as const;
 for (const { a, back } of plain) {
   for (const hang of ['clips', 'hooks'] as const) {
-    const spec: any = a.spec({ ...a.defaults, hang } as never, SHARED, false);
+    // The app's builds bury no voids now (the mark goes on the file at export), so the seed is the test's.
+    const spec: any = { ...a.spec({ ...a.defaults, hang } as never, SHARED, false), seed: 'test-seed' };
     const built = buildAny(wasm, spec);
     const w = built.report.size[0], h = back(spec);
     const room = cornerRoom(w, h, BACK_TOP_R, built.report.hangers);

@@ -47,7 +47,8 @@ import { BRAND } from '@vostok/brand';
 import { createViewer, type ViewerPart } from '@vostok/viewer';
 import { sizeArrows } from '@vostok/viewer/size-arrows';
 import { buildHeight, mountPlatePicker, plateSize, loadPlateChoice, plateLabel, type PlateChoice } from '@vostok/plates';
-import { downloadThreeMF, downloadFile, buildObjMtl, exportPartOf } from '@vostok/export';
+import { downloadThreeMF, downloadFile, buildObjMtl, exportPartOf, type ExportPart } from '@vostok/export';
+import { markSeed } from '@vostok/watermark';
 import { BLANK_COVER, exportToHost, modelExport, type HostLink, type HostModelExportOptions } from '@vostok/export/makerlab';
 // MakerLab's glue in `--mode makerworld`; everywhere else a stand-in whose `MAKERLAB` is false.
 import { MAKERLAB, can, initMakerlab, isEmbedded, isExportCancelled, isReady, licenceButton, needsUpdate, sdkExport, sdkToast } from 'virtual:makerlab';
@@ -56,11 +57,11 @@ import { HOOK, SHIFT_RANGE } from '@vostok/pegboard/solids';
 import { BOARD_THICKNESS, DEFAULT_SETTINGS, type BinSettings, type Hang, type HangCount } from './state';
 import type { BuildResult, MeshOut } from './geometry/build';
 import type { AnySpec } from './geometry/index';
-import type { WorkerAnswer, WorkerRequest } from './worker';
+import type { MarkAnswer, WorkerAnswer, WorkerRequest } from './worker';
 import { MODEL_MISSING, SAMPLE } from './model/words';
 import { ensureInWorker, modelFile, workerLost } from './model-files';
 import { ACCESSORIES, POPULAR_READY, GROUPS, accessoryById, freshStates, fromProject, toProject, type States } from './accessories/index';
-import { PLATE_MARGIN, mm, saysLimit, type Accessory, type AccessoryId, type Axis3, type Built, type Controls, type Host, type InsideView, type Room, type Shared, type Sizes, type StageView, type Stop } from './accessories/common';
+import { FILE_MARK_SEED, PLATE_MARGIN, mm, saysLimit, type Accessory, type AccessoryId, type Axis3, type Built, type Controls, type Host, type InsideView, type Room, type Shared, type Sizes, type StageView, type Stop } from './accessories/common';
 import { modelUpload } from './accessories/model';
 import { hangPicture } from './pictures';
 import { CHANGELOG } from './changelog';
@@ -759,6 +760,17 @@ const reset = button({
 /** The words of the file's provenance mark (invariant #2): the 3MF's and the OBJ's. */
 const PROVENANCE = { title: 'Pegboard Studio', generator: 'pegboard', application: 'Vostok Labs Pegboard Studio', buildId: import.meta.env.VITE_BUILD_ID };
 
+/** The covert mark's seed: the app's own, and the build's secret. */
+const MARK_SEEDS = [FILE_MARK_SEED, markSeed()].filter(Boolean).join('|');
+
+/** The covert mark (invariant #2) on the file's meshes, never the screen's: one void 0.01 mm
+ *  across deep in the thickest plastic, and the V in the triangles of the face on the bed
+ *  (`markExport`, in the worker). The meshes go there as copies: the preview keeps its own. */
+async function withMark(parts: ExportPart[]): Promise<ExportPart[]> {
+  const r = (await worker.call({ kind: 'mark', seed: MARK_SEEDS, meshes: parts.map((p) => ({ vertProperties: p.positions, triVerts: p.indices })) })) as MarkAnswer;
+  return parts.map((p, i) => ({ ...p, positions: r.meshes[i]!.vertProperties, indices: r.meshes[i]!.triVerts }));
+}
+
 /** The glue, as the shelf's `exportToHost` takes it. Outside MakerLab these are the stand-in's
  *  no-ops, and `MAKERLAB` keeps the call from ever being made. */
 const HOST: HostLink<HostModelExportOptions> = {
@@ -770,13 +782,12 @@ const HOST: HostLink<HostModelExportOptions> = {
 /** Inside MakerLab the model goes to the host, which makes the 3MF from it and asks which printer:
  *  OBJ text with the provenance mark in its header and a material a colour, and the part as the
  *  stage shows it for its picture. There is no download there, and no licence window. */
-async function sendToMakerlab(built: Built) {
+async function sendToMakerlab(built: Built, parts: ExportPart[]) {
   const a = accessoryById(built.accessory);
   await exportToHost(
     HOST,
     { status: (text, kind) => status.set(text, kind), toast: (text, kind) => toast(text, { kind }) },
     async () => {
-      const parts = built.result.parts.map((m) => exportPartOf(m, { name: m.name, color: m.color }));
       const { obj, mtl } = buildObjMtl(parts, { provenance: PROVENANCE });
       const needsSupports = built.result.report.supports;
       const supportsOn = needsSupports && built.shared.supports;
@@ -802,9 +813,10 @@ const footer = sidebarFooter({
     if (format !== '3mf') throw new Error('Unknown format: ' + format);
     // The build on the screen; refused, in the problem's own words, while an error stands.
     const built = await loop.settled();
-    if (MAKERLAB) return sendToMakerlab(built);
+    const parts = await withMark(built.result.parts.map((m) => exportPartOf(m, { name: m.name, color: m.color })));
+    if (MAKERLAB) return sendToMakerlab(built, parts);
     downloadThreeMF(
-      built.result.parts.map((m) => ({ name: m.name, positions: m.vertProperties, indices: m.triVerts, color: m.color })),
+      parts,
       {
         ...PROVENANCE,
         plateSize: plateSize(loadPlateChoice()),

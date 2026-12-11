@@ -7,7 +7,8 @@ import { ACCESSORIES, freshStates, fromProject, toProject } from '../src/accesso
 
 const SHARED = { bodyColor: '#0a5cd5', fit: 'standard' as const };
 const key = (c: Clip) => `${c.u},${c.v}`;
-const build = (a: (typeof ACCESSORIES)[number], s: unknown, board = false) => buildAny(wasm, a.spec(s, SHARED, board) as never);
+// The app's builds bury no voids now (the mark goes on the file at export), so the seed is the test's.
+const build = (a: (typeof ACCESSORIES)[number], s: unknown, board = false) => buildAny(wasm, { ...a.spec(s, SHARED, board), seed: 'test-seed' } as never);
 
 for (const a of ACCESSORIES) {
   for (const hang of ['clips', 'hooks'] as const) {

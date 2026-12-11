@@ -248,10 +248,11 @@ function rebuild() {
 // 2. REBUILD: one build at a time in the worker, always from the newest settings. Download
 //    waits on it (`loop.settled()`), so it exports the model on screen.
 // ---------------------------------------------------------------------------
-/** The provenance mark (invariant 2): the body's tier keyed to a seed written here, the hanger's
- *  to the build's secret. A dev build buries none. */
-const SEED = 'vostok-labs/ornament-studio/2026';
-const seeds = import.meta.env.DEV ? { body: '', hanger: '' } : { body: SEED, hanger: markSeed() };
+/** The provenance mark (invariant 2) goes on the file at export (`withMark`), keyed to a seed
+ *  written here and the build's secret. The builds bury no voids of their own any more: their
+ *  seeds stay empty. */
+const MARK_SEED = ['vostok-labs/ornament-studio/2026', markSeed()].filter(Boolean).join('|');
+const seeds = { body: '', hanger: '' };
 
 const worker = workerClient<WorkerRequest, WorkerReply>(() => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
 // Your logo's traced outline is made one clean drawing (inverted when asked) in the worker.
@@ -1676,7 +1677,7 @@ const HELP: Record<OrnamentKind, string> = {
  * a manual swap every part is the base's filament and the file pauses before the first raised
  * layer, so a printer without an AMS prints the second colour too.
  */
-function exportFlat(b: FlatBuilt) {
+async function exportFlat(b: FlatBuilt) {
   const { result, s } = b;
   const pause = pauseOf(b);
   const base = result.parts.find((p) => p.role === 'base')!.colour;
@@ -1690,7 +1691,7 @@ function exportFlat(b: FlatBuilt) {
     plate: 1,
   }));
   const name = b.kind === 'tree' ? `family tree ${s.year}` : (linesOf(s)[0] ?? 'ornament');
-  downloadThreeMF(parts, {
+  downloadThreeMF(await withMark(parts), {
     title: 'Ornament Studio',
     generator: 'ornament-studio',
     application: 'Vostok Labs Ornament Studio',
@@ -1704,6 +1705,15 @@ function exportFlat(b: FlatBuilt) {
   licenseAfterExport();
   const said = pause !== null ? `The print pauses at ${pause} mm: load the second colour, then resume` : 'Print it face up, with no supports';
   toast(said, { kind: 'ok' });
+}
+
+/** The covert mark (invariant #2) on the file's meshes, never the screen's: one void 0.01 mm
+ *  across deep in the thickest plastic, and the V in the triangles of the face on the bed
+ *  (`markExport`, in the worker). The meshes go there as copies: the preview keeps its own. */
+async function withMark(parts: ExportPart[]): Promise<ExportPart[]> {
+  const r = await worker.call({ kind: 'mark', seed: MARK_SEED, meshes: parts.map((p) => ({ vertProperties: p.positions, triVerts: p.indices })) });
+  if (r.kind !== 'mark') throw new Error('The mark came back as ' + r.kind);
+  return parts.map((p, i) => ({ ...p, positions: r.meshes[i]!.vertProperties, indices: r.meshes[i]!.triVerts }));
 }
 
 const project = projectFile({
@@ -1756,7 +1766,7 @@ const footer = sidebarFooter({
     for (const x of result.extras ?? []) parts.push({ name: x.name, positions: x.mesh.vertProperties, indices: x.mesh.triVerts, color: rgb(s.bodyColor), group: x.name, plate: 1 });
     // Only the screw-in prints a hanger: plate 2. The Hole and the tops are one plate.
     if (result.hanger) parts.push({ name: 'Hanger', positions: result.hanger.vertProperties, indices: result.hanger.triVerts, color: rgb(s.hangerColor), group: 'Hanger', plate: result.letters ? 3 : 2 });
-    downloadThreeMF(parts, {
+    downloadThreeMF(await withMark(parts), {
       title: 'Ornament Studio',
       generator: 'ornament-studio',
       application: 'Vostok Labs Ornament Studio',

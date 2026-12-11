@@ -15,7 +15,8 @@ for (const a of ACCESSORIES) {
     const name = `${a.id} ${r.id}`;
     const s = { ...a.defaults, ...r.settings };
     check(JSON.stringify(a.coerce(JSON.parse(JSON.stringify(a.toFile ? a.toFile(s) : s)))) === JSON.stringify(a.coerce(a.toFile ? a.toFile(s) : s)), `${name}: comes back from a file`);
-    const built = buildAny(wasm, a.spec(s, SHARED, false));
+    // The app's builds bury no voids now (the mark goes on the file at export), so the seed is the test's.
+    const built = buildAny(wasm, { ...a.spec(s, SHARED, false), seed: 'test-seed' } as never);
     // A hook lies on its side to print, so its mounts are not behind its back.
     if (a.id !== 'hook') checkPart(built, name);
     const part = solidOf(built.parts[0]!), b = part.boundingBox();
