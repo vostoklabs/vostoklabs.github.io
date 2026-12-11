@@ -1,6 +1,9 @@
 {
   "$comment": "Every value this package exports, claimed once: as a block (plain name + what it is for), as part of one (\"with\"), or as internal. Read by scripts/catalogue.mjs; pnpm check:catalogue fails when this file and the package disagree.",
   "blocks": [
-    { "name": "Void watermark", "category": "engine", "use": ["polarVoids", "prng", "markSeed"], "for": "The covert provenance mark: a seeded constellation of small voids to bury in a solid part of a 3D model, the same voids for the same seed forever. Polar placement ready-made, or the seeded generator for a placement of your own, and the build seed." }
+    { "name": "Void watermark", "category": "engine", "use": ["polarVoids", "prng", "markSeed"], "for": "The covert provenance mark: a seeded constellation of small voids to bury in a solid part of a 3D model, the same voids for the same seed forever. Polar placement ready-made, or the seeded generator for a placement of your own, and the build seed." },
+    { "name": "Triangle watermark", "category": "engine", "use": ["triangleMark"], "for": "The covert provenance mark drawn in a flat face: the Vostok V as a patch of small triangles on the face on the bed (or any outermost face), the shape and the print unchanged, seen only in a wireframe view. Each cell's diagonal comes from a seed." },
+    { "name": "Deep voids", "category": "engine", "use": ["deepVoids"], "for": "The void watermark placed by measurement: the model's thickest plastic is found, and each seeded void goes as deep in it as it can, with a set amount of plastic on every side, so no face of the print changes. Any closed mesh, any size." },
+    { "name": "Export watermark", "category": "engine", "use": ["markExport"], "for": "Both covert marks on the meshes of a finished file, as the 3D Box Generator carries them: one 0.01 mm void deep in the thickest plastic, and the Vostok V in the triangles of the face on the bed. For the export only: the search takes about a second." }
   ]
 }

@@ -326,10 +326,203 @@ test('Deep Rugged stands on a flat bottom: the non-slip tread is gone from it', 
 });
 
 // 5. Watermark embeds cleanly without breaking manifold
-test('production watermark embeds cleanly in solid body floor', () => {
-  const res = buildBox(wasm, baseInput('pip-clean', { watermark: true }));
+test('production watermark builds without errors', () => {
+  const res = buildBox(wasm, baseInput('pip-clean', { watermark: true, forExport: true }));
   assert.equal(res.diagnostics.filter((d) => d.severity === 'error').length, 0);
   assert.ok(res.parts[0]!.triVerts.length > 0);
+});
+
+/** Triangles of a part lying on the plate (all three corners at z = 0). */
+function plateTris(p: { vertProperties: Float32Array; triVerts: Uint32Array }): number {
+  const { vertProperties: v, triVerts: t } = p;
+  let n = 0;
+  for (let i = 0; i < t.length; i += 3) {
+    if ([t[i]!, t[i + 1]!, t[i + 2]!].every((k) => Math.abs(v[3 * k + 2]!) < 1e-4)) n++;
+  }
+  return n;
+}
+
+/** The edges, by position, without exactly one twin running the other way. A closed surface has
+ *  none; Float32 rounding gives a few boxes some where two points nearly meet, so a test compares
+ *  a marked body with its plain self. */
+function openEdges(p: { vertProperties: Float32Array; triVerts: Uint32Array }): Set<string> {
+  const { vertProperties: v, triVerts: t } = p;
+  const key = (k: number) => `${v[3 * k]},${v[3 * k + 1]},${v[3 * k + 2]}`;
+  const count = new Map<string, number>();
+  for (let i = 0; i < t.length; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const e = `${key(t[i + j]!)}|${key(t[i + ((j + 1) % 3)]!)}`;
+      count.set(e, (count.get(e) ?? 0) + 1);
+    }
+  }
+  const open = new Set<string>();
+  for (const [e, c] of count) {
+    const [a, b] = e.split('|');
+    if (c !== 1 || count.get(`${b}|${a}`) !== 1) open.add(e);
+  }
+  return open;
+}
+
+/** The separate closed surfaces of a part: its outside, and one more for each void inside it. */
+function shells(p: { vertProperties: Float32Array; triVerts: Uint32Array }): number[][] {
+  const { vertProperties: v, triVerts: t } = p;
+  const id = new Map<string, number>();
+  const at = (k: number) => {
+    const key = `${v[3 * k]},${v[3 * k + 1]},${v[3 * k + 2]}`;
+    if (!id.has(key)) id.set(key, id.size);
+    return id.get(key)!;
+  };
+  const corners = Array.from(t, at);
+  const up = Array.from({ length: id.size }, (_, i) => i);
+  const root = (i: number): number => (up[i] === i ? i : (up[i] = root(up[i]!)));
+  for (let i = 0; i < corners.length; i += 3) {
+    up[root(corners[i + 1]!)] = root(corners[i]!);
+    up[root(corners[i + 2]!)] = root(corners[i]!);
+  }
+  const groups = new Map<number, number[]>();
+  for (let i = 0; i < t.length; i += 3) {
+    const r = root(corners[i]!);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r)!.push(t[i]!, t[i + 1]!, t[i + 2]!);
+  }
+  return [...groups.values()];
+}
+
+/** Distance from a point to the nearest triangle of a part. */
+function distanceTo(p: { vertProperties: Float32Array; triVerts: Uint32Array }, q: readonly number[]): number {
+  const { vertProperties: v, triVerts: t } = p;
+  const sub = (a: readonly number[], b: readonly number[]) => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+  const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  let best = Infinity;
+  for (let i = 0; i < t.length; i += 3) {
+    const [a, b, c] = [t[i]!, t[i + 1]!, t[i + 2]!].map((k) => [v[3 * k]!, v[3 * k + 1]!, v[3 * k + 2]!]) as [number[], number[], number[]];
+    // The closest point by region (Ericson, Real-Time Collision Detection 5.1.5).
+    const ab = sub(b, a), ac = sub(c, a), ap = sub(q, a), bp = sub(q, b), cp = sub(q, c);
+    const d1 = dot(ab, ap), d2 = dot(ac, ap), d3 = dot(ab, bp), d4 = dot(ac, bp), d5 = dot(ab, cp), d6 = dot(ac, cp);
+    const vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6, va = d3 * d6 - d5 * d4;
+    let x: number[];
+    if (d1 <= 0 && d2 <= 0) x = a;
+    else if (d3 >= 0 && d4 <= d3) x = b;
+    else if (d6 >= 0 && d5 <= d6) x = c;
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) x = a.map((ai, j) => ai + (d1 / (d1 - d3)) * ab[j]!);
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) x = a.map((ai, j) => ai + (d2 / (d2 - d6)) * ac[j]!);
+    else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) x = b.map((bi, j) => bi + ((d4 - d3) / (d4 - d3 + (d5 - d6))) * (c[j]! - bi));
+    else {
+      const w = 1 / (va + vb + vc);
+      x = a.map((ai, j) => ai + ab[j]! * vb * w + ac[j]! * vc * w);
+    }
+    const d = Math.hypot(...sub(q, x));
+    if (d < best) best = d; // a degenerate (zero-area) triangle gives NaN; its neighbours cover it
+  }
+  return best;
+}
+
+/** The voids of a marked part: every shell but the largest (the part's outside), by centre and radius. */
+function voidsOf(p: { vertProperties: Float32Array; triVerts: Uint32Array }) {
+  const v = p.vertProperties;
+  return shells(p)
+    .sort((a, b) => b.length - a.length)
+    .slice(1)
+    .map((tris) => {
+      const ks = [...new Set(tris)];
+      const c = [0, 1, 2].map((j) => ks.reduce((s, k) => s + v[3 * k + j]!, 0) / ks.length);
+      const r = Math.max(...ks.map((k) => Math.hypot(v[3 * k]! - c[0]!, v[3 * k + 1]! - c[1]!, v[3 * k + 2]! - c[2]!)));
+      return { c, r };
+    });
+}
+
+/** The floor's thickness under the middle of a part: where a vertical line there first leaves it. */
+function floorUnderMiddle(p: { vertProperties: Float32Array; triVerts: Uint32Array }): number {
+  const { vertProperties: v, triVerts: t } = p;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < v.length; i += 3) {
+    x0 = Math.min(x0, v[i]!); x1 = Math.max(x1, v[i]!);
+    y0 = Math.min(y0, v[i + 1]!); y1 = Math.max(y1, v[i + 1]!);
+  }
+  const [px, py] = [(x0 + x1) / 2 + 0.0123, (y0 + y1) / 2 + 0.0171];
+  const zs: number[] = [];
+  for (let i = 0; i < t.length; i += 3) {
+    const [a, b, c] = [t[i]!, t[i + 1]!, t[i + 2]!].map((k) => [v[3 * k]!, v[3 * k + 1]!, v[3 * k + 2]!]) as [number[], number[], number[]];
+    const d = (b[1]! - c[1]!) * (a[0]! - c[0]!) + (c[0]! - b[0]!) * (a[1]! - c[1]!);
+    if (Math.abs(d) < 1e-12) continue;
+    const l1 = ((b[1]! - c[1]!) * (px - c[0]!) + (c[0]! - b[0]!) * (py - c[1]!)) / d;
+    const l2 = ((c[1]! - a[1]!) * (px - c[0]!) + (a[0]! - c[0]!) * (py - c[1]!)) / d;
+    if (l1 < 0 || l2 < 0 || 1 - l1 - l2 < 0) continue;
+    zs.push(l1 * a[2]! + l2 * b[2]! + (1 - l1 - l2) * c[2]!);
+  }
+  zs.sort((m, n) => m - n);
+  return zs[1]! - zs[0]!;
+}
+
+/** The V opens no edge the plain body did not already have. */
+function noNewOpenEdges(marked: Parameters<typeof openEdges>[0], plain: Parameters<typeof openEdges>[0]): boolean {
+  const before = openEdges(plain);
+  return [...openEdges(marked)].every((e) => before.has(e));
+}
+
+test('export mark: every body gets one void in its thickest plastic and, on a flat bottom, the V', () => {
+  const kinds: string[] = [];
+  const sphere = wasm.Manifold.sphere(0.005, 10);
+  const vSphere = sphere.volume();
+  sphere.delete();
+  for (const style of BOX_STYLES) {
+    for (const tread of [false, true]) {
+      const plain = buildBox(wasm, baseInput(style.id, { tread, forExport: true }));
+      const marked = buildBox(wasm, baseInput(style.id, { tread, forExport: true, watermark: true }));
+      const body = (r: typeof plain) => r.parts.find((p) => p.id === 'body')!;
+      const label = `${style.id}${tread ? ' (tread)' : ''}`;
+      // The void: one, 0.01 mm across, with at least 0.8 mm of plastic between it and every face
+      // of the plain body, and more than the floor could give it, so it is not under the flat inside.
+      const voids = voidsOf(body(marked));
+      assert.equal(voidsOf(body(plain)).length, 0, `${label}: the plain body has no voids`);
+      assert.equal(voids.length, 1, `${label}: one void`);
+      const { c, r } = voids[0]!;
+      assert.ok(Math.abs(2 * r - 0.01) < 1e-3, `${label}: the void is 0.01 mm across (${(2 * r).toFixed(4)})`);
+      const cover = distanceTo(body(plain), c) - r;
+      const floor = floorUnderMiddle(body(plain));
+      assert.ok(cover >= 0.8 - 1e-3, `${label}: the void at ${c.map((x) => x.toFixed(2))} has ${cover.toFixed(3)} mm of plastic round it`);
+      assert.ok(cover > floor / 2, `${label}: the void (${cover.toFixed(2)} mm deep) is deeper than the ${floor.toFixed(2)} mm floor allows`);
+      // The V: on every flat bottom, taking and adding no plastic, opening no edge.
+      const v = plateTris(body(marked)) > plateTris(body(plain)) + 500;
+      if (!tread) assert.ok(v, `${label}: a flat bottom takes the V`);
+      if (v) assert.ok(noNewOpenEdges(body(marked), body(plain)), `${label}: the V leaves the body as closed as it was`);
+      const vPlain = meshVolume(body(plain).vertProperties, body(plain).triVerts);
+      const vMarked = meshVolume(body(marked).vertProperties, body(marked).triVerts);
+      assert.ok(Math.abs(vMarked + voids.length * vSphere - vPlain) < 1e-5 * vPlain, `${label}: only the voids take plastic (${vPlain} → ${vMarked})`);
+      // Nothing but the body changes.
+      for (const p of marked.parts.filter((q) => q.id !== 'body')) {
+        const q = plain.parts.find((r) => r.id === p.id)!;
+        assert.equal(p.triVerts.length, q.triVerts.length, `${label} ${p.id}: unchanged`);
+      }
+      kinds.push(`${label} ${v ? 'V + ' : ''}void ${cover.toFixed(2)} mm deep (floor ${floor.toFixed(1)})`);
+    }
+  }
+  // The preview never carries a mark.
+  const preview = buildBox(wasm, baseInput('simple-lid', { watermark: true }));
+  const previewPlain = buildBox(wasm, baseInput('simple-lid'));
+  const previewBody = preview.parts.find((p) => p.id === 'body')!;
+  assert.equal(plateTris(previewBody), plateTris(previewPlain.parts.find((p) => p.id === 'body')!));
+  assert.equal(voidsOf(previewBody).length, 0);
+  console.log(`    ${kinds.join(', ')}`);
+});
+
+test('export mark: with Layers, both marks go in the body above its first layers, which stay as they were', () => {
+  // The shared mark takes the biggest piece: the body above the first layers, whose underside
+  // rests on them. The thin first layers have no room for the void and get neither.
+  const layers = { colorLayers: { color: '#f5f6f7' }, forExport: true } as const;
+  const plain = buildBox(wasm, baseInput('simple-lid', layers));
+  const marked = buildBox(wasm, baseInput('simple-lid', { ...layers, watermark: true }));
+  const first = (r: typeof plain) => r.parts.find((p) => p.id === 'body-first')!;
+  const rest = (r: typeof plain) => r.parts.find((p) => p.id === 'body')!;
+  assert.equal(first(marked).triVerts.length, first(plain).triVerts.length, 'the first layers are unchanged');
+  assert.equal(voidsOf(rest(marked)).length, 1, 'the void is in the rest of the body');
+  assert.ok(rest(marked).triVerts.length > rest(plain).triVerts.length + 1500, 'the V is drawn on it too');
+  // The void's cut rebuilds the mesh, so edges are not compared with the plain body's: the marked
+  // body must be one closed solid with the void as its one other shell.
+  const solid = solidOfParts([rest(marked)]);
+  assert.equal(solid.status(), 'NoError', 'the marked body is a closed solid');
+  assert.equal(solid.genus(), -1, 'the body and the void, nothing else');
+  solid.delete();
 });
 
 // 6. Multi-plate split for large 2-part boxes on A1 mini (180x180)

@@ -333,12 +333,6 @@ export function buildSlideBodySquared(wasm: any, keep: Keep, spec: ResolvedSpec)
       maxDepth: Math.min(0.6, sleeveWall - 0.7),
       mirrorYForPrint: true,
     },
-    watermarkZone: {
-      cx: x0 + capL + trayL / 2,
-      cy: 0,
-      zFloor: trayFloor,
-      maxRadius: Math.min(innerL, innerW) * 0.26,
-    },
     articulation: {
       durationMs: 580,
       joints: [

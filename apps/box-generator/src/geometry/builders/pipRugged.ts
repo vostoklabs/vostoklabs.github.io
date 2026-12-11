@@ -485,12 +485,6 @@ export function buildPipRugged(wasm: any, keep: Keep, spec: ResolvedSpec): Build
       maxDepth: Math.min(0.8, floorT - 1.0),
       mirrorYForPrint: true,
     },
-    watermarkZone: {
-      cx: 0,
-      cy: (yBotFront + yBotBack) / 2,
-      zFloor: floorT,
-      maxRadius: Math.min(innerL, innerW) * 0.26,
-    },
     articulation: {
       durationMs: 780,
       joints: [

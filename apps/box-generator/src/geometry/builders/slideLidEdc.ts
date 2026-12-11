@@ -280,12 +280,6 @@ export function buildSlideLidEdc(wasm: any, keep: Keep, spec: ResolvedSpec): Bui
       maxDepth: Math.min(0.6, lidTop - 0.6),
       mirrorYForPrint: true,
     },
-    watermarkZone: {
-      cx: 0,
-      cy: 0,
-      zFloor: bottomT,
-      maxRadius: Math.min(innerL, innerW) * 0.28,
-    },
     articulation: {
       durationMs: 560,
       joints: [

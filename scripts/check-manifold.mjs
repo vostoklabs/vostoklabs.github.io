@@ -7,7 +7,7 @@
 
   ## Why this exists
 
-  manifold-3d 3.5.1's JS glue leaks WASM memory on four calls, every time, and the WASM heap
+  manifold-3d 3.5.1's JS glue leaks WASM memory on five calls, every time, and the WASM heap
   never gives memory back. `new CrossSection(rings)` and `cs.toPolygons()` each lose 16 bytes a
   vertex; `cs.extrude(…)` and `cs.revolve(…)` lose the same again, and a centred extrude drops a
   whole solid. A
@@ -24,9 +24,7 @@
     cs.extrude(h, …)                       extrude(wasm, cs, h, …)
     Manifold.extrude(cs, h, …)             extrude(wasm, cs, h, …)
     cs.revolve(…)                          revolve(wasm, cs, …)
-
-  `triangulate(…)` leaks the same way and has no twin yet, because nothing calls it. Add one to
-  @vostok/manifold on the day something needs it.
+    wasm.triangulate(rings, …)             triangulate(wasm, rings, …)
 
   ## What it cannot see
 
@@ -66,7 +64,7 @@ const RULES = [
   { re: /\.\s*toPolygons\s*\(/g, call: '.toPolygons()', use: 'ringsOf(cs)' },
   { re: /\.\s*extrude\s*\(/g, call: '.extrude(…)', use: 'extrude(wasm, cs, h, …)' },
   { re: /\.\s*revolve\s*\(/g, call: '.revolve(…)', use: 'revolve(wasm, cs, …)' },
-  { re: /\.\s*triangulate\s*\(/g, call: 'triangulate(…)', use: 'a twin in @vostok/manifold (none yet)' },
+  { re: /\.\s*triangulate\s*\(/g, call: '.triangulate(rings, …)', use: 'triangulate(wasm, rings, …)' },
 ];
 
 /*

@@ -264,12 +264,6 @@ export function buildSlideBodyRound(wasm: any, keep: Keep, spec: ResolvedSpec): 
       maxDepth: Math.min(0.6, sleeveWall - 0.8),
       mirrorYForPrint: true,
     },
-    watermarkZone: {
-      cx: (trayX0 + trayX1) / 2,
-      cy: 0,
-      zFloor: trayFloor,
-      maxRadius: Math.min(innerL, innerW) * 0.26,
-    },
     articulation: {
       durationMs: 580,
       joints: [

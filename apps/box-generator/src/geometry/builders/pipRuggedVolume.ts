@@ -324,12 +324,6 @@ export function buildPipRuggedVolume(wasm: any, keep: Keep, spec: ResolvedSpec):
       maxDepth: Math.min(0.6, floorT - 0.8),
       mirrorYForPrint: true,
     },
-    watermarkZone: {
-      cx: 0,
-      cy: yBotMid,
-      zFloor: floorT,
-      maxRadius: Math.min(innerL, innerW) * 0.25,
-    },
     articulation: {
       durationMs: 620,
       joints: [

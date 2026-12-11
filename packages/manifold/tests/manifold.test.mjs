@@ -1,9 +1,9 @@
 // @vostok/manifold held to the glue it replaces, on both manifold builds: the npm one and the
 // vendored no-eval one the apps alias.
 //
-// 1. csOf / ringsOf / extrude / revolve give exactly what the glue gives — the same rings, the
-//    same mesh to the byte — for every fill rule, a lone ring, {x, y} points, every extrude
-//    argument, a whole and a part revolve.
+// 1. csOf / ringsOf / extrude / revolve / triangulate give exactly what the glue gives — the
+//    same rings, the same mesh to the byte, the same triangles — for every fill rule, a lone ring,
+//    {x, y} points, every extrude argument, a whole and a part revolve, a ring with holes.
 // 2. Nothing they make stays in the heap, while the glue's own calls do (so the probe can see
 //    a leak at all). Measured by walking the allocator (packages/laser/tests/heap-probe.mjs).
 //
@@ -171,6 +171,21 @@ for (const [name, file] of BUILDS) {
     }
   }
 
+  // ---- triangulate: the glue's own triangles (a square, a ring with two holes, {x, y} points)
+  {
+    const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    const holed = [circle(0, 0, 20, 64), circle(-8, 0, 4, 24, true), circle(8, 0, 4, 24, true)];
+    for (const [label, rings, args] of [
+      ['a square', [square], []],
+      ['a ring with two holes', holed, []],
+      ['a ring with two holes, epsilon given, no convex shortcut', holed, [1e-6, false]],
+    ]) {
+      check(`${name}: triangulate(${label}) is the glue's`, same(wasm.triangulate(rings, ...args), M.triangulate(wasm, rings, ...args)));
+    }
+    const objs = holed.map((r) => r.map(([x, y]) => ({ x, y })));
+    check(`${name}: triangulate takes {x, y} points, as the glue does`, same(wasm.triangulate(objs), M.triangulate(wasm, objs)));
+  }
+
   // ---- 2. nothing stays in the heap -----------------------------------------
   const big = [circle(0, 0, 20, 1000), circle(0, 0, 12, 600, true)];
   const src = M.csOf(wasm, big, 'Positive');
@@ -189,6 +204,7 @@ for (const [name, file] of BUILDS) {
     ['extrude', () => M.extrude(wasm, src, 4).delete(), () => src.extrude(4).delete()],
     ['extrude, centred', () => M.extrude(wasm, src, 4, 0, 0, [1, 1], true).delete(), () => src.extrude(4, 0, 0, [1, 1], true).delete()],
     ['revolve', () => M.revolve(wasm, offAxis, 16).delete(), () => offAxis.revolve(16).delete()],
+    ['triangulate', () => M.triangulate(wasm, big), () => wasm.triangulate(big)],
   ];
   for (const [label, ours, glue] of ops) {
     const g = leakOf(glue);

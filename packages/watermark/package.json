@@ -3,13 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "The covert provenance mark's shared half: a seeded constellation of small voids to bury inside a 3D model, the same voids for the same seed forever. Pure TypeScript, no WASM.",
+  "description": "The covert provenance mark's shared half: a seeded constellation of small voids to bury inside a 3D model (placed by the app, or found in its thickest plastic), or the Vostok V drawn in the triangles of a flat face; the same mark for the same seed forever. Pure TypeScript, no WASM.",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node tests/watermark.test.mjs"
+    "test": "node tests/watermark.test.mjs && node tests/triangle-mark.test.mjs && node tests/deep-voids.test.mjs && node tests/export-mark.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.2",

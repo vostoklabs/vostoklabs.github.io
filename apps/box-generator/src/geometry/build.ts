@@ -1,4 +1,5 @@
-import { csOf, withScope, type Keep } from '@vostok/manifold';
+import { carveSphere, csOf, triangulate, withScope, type Keep } from '@vostok/manifold';
+import { markExport, markSeed } from '@vostok/watermark';
 import { resolveSpec } from './spec';
 import type {
   ArticulationGroupId,
@@ -9,7 +10,7 @@ import type {
   BoxPartMesh,
   DecoratableFace,
 } from './types';
-import { applyWatermarkVoids, carveDepthOf, extrudeZ, manifoldToBuffers, rectBoxRing } from './primitives';
+import { carveDepthOf, extrudeZ, manifoldToBuffers, rectBoxRing } from './primitives';
 import { decorateLid } from './decorate';
 import type { BuilderResult } from './builders/common';
 import { buildOpenTop } from './builders/openTop';
@@ -99,6 +100,9 @@ function unionBBox(solids: any[]) {
   return { minX, minY, minZ, maxX, maxY, maxZ };
 }
 
+/** The seed the mark is drawn from: the app's own, and the build's when it sets one. */
+const MARK_SEED = ['vostok-box-v1', markSeed()].filter(Boolean).join('|');
+
 interface CachedBaseBox {
   key: string;
   wasm: any;
@@ -134,7 +138,6 @@ function baseBoxKey(input: BoxBuildInput): string {
     input.tread,
     input.badgeRecess,
     input.latchCount,
-    input.watermark !== false,
   ]);
 }
 
@@ -161,14 +164,6 @@ function getBaseBox(wasm: any, input: BoxBuildInput): { spec: ReturnType<typeof 
     activeKeep = innerKeep;
     try {
       builtResult = runBuilder(wasm, delegatingKeep, input);
-      // Apply covert watermark voids to body floor once when caching the base box
-      const bodyPart = builtResult.built.parts.find((p) => p.id === 'body');
-      if (bodyPart && input.watermark !== false) {
-        bodyPart.solid = applyWatermarkVoids(wasm, innerKeep, bodyPart.solid, {
-          ...builtResult.built.watermarkZone,
-          enabled: true,
-        });
-      }
       // Clone each final part solid outside `innerKeep` so it survives scope exit cleanly.
       for (const part of builtResult.built.parts) {
         const persisted = part.solid.translate([0, 0, 0]);
@@ -480,6 +475,22 @@ export function buildBox(wasm: any, input: BoxBuildInput): BoxBuildOutput {
         vertProperties,
         triVerts,
         ...(plateCount > 1 && input.pose === 'print' ? { plate: item.plate } : {}),
+      });
+    }
+
+    // 7. The covert mark (invariant #2), in an exported file only: one 0.01 mm void deep in the
+    //    body's thickest plastic and the Vostok V in the triangles of its face on the bed. Simplify
+    //    takes the V's triangles, splitting into parts finds the void: each survives the other.
+    if (forExport && input.watermark !== false) {
+      const bodies = parts.filter((p) => p.groupId === 'body' && p.role === 'body');
+      const { meshes } = markExport(bodies, {
+        seed: MARK_SEED,
+        triangulate: (rings, eps) => triangulate(wasm, rings, eps),
+        carve: (mesh, v) => carveSphere(wasm, mesh, [v.x, v.y, v.z], v.d),
+      });
+      bodies.forEach((p, i) => {
+        p.vertProperties = meshes[i]!.vertProperties;
+        p.triVerts = meshes[i]!.triVerts;
       });
     }
 

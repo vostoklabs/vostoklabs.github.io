@@ -4,8 +4,9 @@
   A 3D generator buries a constellation of small spherical voids in a region of its model that
   is solid at every setting. They are invisible on a print and in the preview, and show in any
   slicer's section view: forensic evidence of where a file came from, never a feature lock.
-  WHERE the voids may sit is each app's own geometry. What lives here is how a constellation is
-  drawn from a seed, so a seed and an app's spec give the same voids forever.
+  WHERE the voids may sit is each app's own geometry, or measured from the model by `deepVoids`
+  (deep-voids.ts). What lives here is how a constellation is drawn from a seed, so a seed and an
+  app's spec give the same voids forever.
 
   Two tiers, by convention: one keyed to a seed string written in the app, which survives a
   copy of the source, and one keyed to the build-time seed `markSeed()` reads, which is empty
@@ -117,3 +118,10 @@ function angularGap(a: number, b: number): number {
   const d = Math.abs((((a - b) % 360) + 360) % 360);
   return Math.min(d, 360 - d);
 }
+
+export { triangleMark } from './triangle-mark';
+export type { Triangulate, TriangleMesh, TriangleMarkOptions, TriangleMarkResult } from './triangle-mark';
+export { deepVoids } from './deep-voids';
+export type { DeepVoid, DeepVoidSpec } from './deep-voids';
+export { markExport } from './export-mark';
+export type { ExportMarkOptions, ExportMarkResult } from './export-mark';

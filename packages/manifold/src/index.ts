@@ -2,7 +2,7 @@
   manifold-3d's JS glue, less its leaks.
 
   manifold-3d 3.5.1 wraps its embind classes in a layer of JS (`Module.setup()` in manifold.js),
-  and four of its conveniences leave WASM memory behind on every call. The heap never shrinks,
+  and five of its conveniences leave WASM memory behind on every call. The heap never shrinks,
   so a generator that rebuilds on every slider step grows until the tab is reloaded.
 
   - `new CrossSection(rings, rule)`, and everything that builds one from rings for you
@@ -15,6 +15,8 @@
     handed to `_Extrude` and never freed, 16 bytes a vertex; and with `center` the uncentred
     solid is dropped without a `delete()` — the whole mesh, 864 KB for one 1 000-vertex ring.
   - `cs.revolve(…)`, and `Manifold.revolve(cs, …)`: the same `_ToPolygons()` left unfreed.
+  - `triangulate(rings, …)`: the rings copied in as `new CrossSection` does, and the triangles'
+    vector never freed. Its twin is in triangulate.ts.
 
   These do what the glue does, through the same embind pieces, and free what it forgets. If a
   later manifold moves those pieces they fall back to the glue: leaking, never wrong. The
@@ -23,7 +25,7 @@
   two CrossSections or Manifolds are clean already — as long as every result, the ones in the
   middle of a chain included, is deleted.
 
-  `pnpm check:manifold` fails the build when app code calls the leaky four directly.
+  `pnpm check:manifold` fails the build when app code calls the leaky five directly.
 
   Two more go wrong only when they fail, and failing is a normal step for a generator that builds
   its own meshes: `Manifold.ofMesh(mesh)` (and `new Manifold(mesh)`) throws on a mesh that does
@@ -269,3 +271,7 @@ export function chamferCutter(wasm: any, footprint: any, outer: any, r: number):
     return keep(boundingVolume.subtract(partVolume)).translate([cx, cy, 0]);
   });
 }
+
+export { triangulate } from './triangulate';
+export { carveSphere } from './carve';
+export type { PlainMesh } from './carve';

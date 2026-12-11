@@ -12,17 +12,9 @@ export interface BuiltSolidPart {
   toOpen: (m: any) => any;
 }
 
-export interface WatermarkZone {
-  cx: number;
-  cy: number;
-  zFloor: number;
-  maxRadius: number;
-}
-
 export interface BuilderResult {
   parts: BuiltSolidPart[];
   decorFace: DecoratableFace | null;
-  watermarkZone: WatermarkZone;
   /** Closed-pose (t = 0) -> Open-pose (t = 1) kinematic articulation metadata. */
   articulation: BoxArticulation;
   /**

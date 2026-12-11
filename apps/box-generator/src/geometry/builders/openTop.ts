@@ -86,12 +86,6 @@ export function buildOpenTop(wasm: any, keep: Keep, spec: ResolvedSpec): Builder
       },
     ],
     decorFace: null,
-    watermarkZone: {
-      cx: 0,
-      cy: 0,
-      zFloor: floorT,
-      maxRadius: Math.min(innerL, innerW) * 0.3,
-    },
     articulation: {
       durationMs: 0,
       joints: [],

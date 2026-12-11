@@ -1,7 +1,6 @@
 import { fitWeights, handles, type Layout } from '@vostok/layout';
 import { csOf, extrude, type Keep, type Ring } from '@vostok/manifold';
 import { circleRing as shapesCircleRing, rectRing as shapesRectRing, roundedRectRing as shapesRoundedRectRing } from '@vostok/shapes';
-import { markSeed, polarVoids } from '@vostok/watermark';
 
 export const SQRT2 = Math.SQRT2;
 export const LAYER = 0.2;
@@ -385,48 +384,6 @@ export function buildDividerGrid(
   const rawGrid = unionAll(wasm, keep, bars);
   const clipSolid = extrudeZ(wasm, keep, clipRing, zFloor - 0.5, zTop + 0.5);
   return keep(rawGrid.intersect(clipSolid));
-}
-
-/**
- * Embed the covert forensic void constellation inside a guaranteed solid floor region
- * (Invariant #2). Active in production builds; skipped when disabled in tests/dev.
- */
-export function applyWatermarkVoids(
-  wasm: any,
-  keep: Keep,
-  solid: any,
-  opts: {
-    cx: number;
-    cy: number;
-    zFloor: number;
-    maxRadius: number;
-    enabled: boolean;
-  },
-): any {
-  if (!opts.enabled || opts.zFloor < 1.2 || opts.maxRadius < 3.5) return solid;
-  const seeds = ['vostok-box-v1', markSeed()].filter(Boolean);
-  const cutters: any[] = [];
-  const zMin = 0.45;
-  const zSpan = Math.max(0.15, opts.zFloor - 0.9);
-  const rMax = Math.min(opts.maxRadius, 12);
-
-  for (const seed of seeds) {
-    const voids = polarVoids(seed, {
-      count: 6,
-      minGapDeg: 35,
-      r: [1.5, Math.max(1.0, rMax - 1.5)],
-      z: [zMin, zSpan],
-      d: [0.65, 0.35],
-    });
-    for (const v of voids) {
-      const rad = (v.thetaDeg * Math.PI) / 180;
-      const vx = opts.cx + v.r * Math.cos(rad);
-      const vy = opts.cy + v.r * Math.sin(rad);
-      const sp = keep(wasm.Manifold.sphere(v.d / 2, 10));
-      cutters.push(keep(sp.translate([vx, vy, v.z])));
-    }
-  }
-  return subtractAll(wasm, keep, solid, cutters);
 }
 
 /** Extract flat transferable mesh buffers from a Manifold solid. */

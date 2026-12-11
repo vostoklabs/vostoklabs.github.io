@@ -137,12 +137,6 @@ export function buildDropLid(wasm: any, keep: Keep, spec: ResolvedSpec): Builder
       maxDepth: Math.min(0.8, lidTop - 0.8),
       mirrorYForPrint: true,
     },
-    watermarkZone: {
-      cx: 0,
-      cy: 0,
-      zFloor: floorT,
-      maxRadius: Math.min(innerL, innerW) * 0.3,
-    },
     articulation: {
       durationMs: 680,
       joints: [

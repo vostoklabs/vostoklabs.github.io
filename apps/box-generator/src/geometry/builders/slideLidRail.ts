@@ -221,12 +221,6 @@ export function buildSlideLidRail(wasm: any, keep: Keep, spec: ResolvedSpec): Bu
       maxDepth: Math.min(0.8, lidT - 1.0),
       mirrorYForPrint: true,
     },
-    watermarkZone: {
-      cx: 0,
-      cy: 0,
-      zFloor: floorT,
-      maxRadius: Math.min(innerL, innerW) * 0.28,
-    },
     articulation: {
       durationMs: 560,
       joints: [
