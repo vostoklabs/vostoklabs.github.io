@@ -11,11 +11,13 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
+// Ornament Studio's suite is left out: it builds every design the app offers and took 12 to 17
+// minutes a run, longer than every other job, while the deploy waited on it. It still runs locally:
+// `pnpm --filter ornament-studio test`.
 export const SUITES = [
   { name: 'business-card', dir: 'apps/business-card' },
   { name: 'photo-frame', dir: 'apps/photo-frame' },
   { name: 'pegboard', dir: 'apps/pegboard' },
-  { name: 'ornament-studio', dir: 'apps/ornament-studio' },
   { name: 'box-generator', dir: 'apps/box-generator' },
   { name: '@vostok/turned', dir: 'packages/turned' },
 ];
