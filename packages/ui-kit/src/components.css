@@ -53,6 +53,7 @@
 }
 .vl-topbar-btn svg { flex: 0 0 auto; }
 .vl-topbar-btn:hover { border-color: var(--accent); color: var(--accent); }
+.vl-topbar-btn[hidden] { display: none; }
 
 /* Commercial license + Buy me a coffee: red, emphasized. */
 .vl-topbar-btn--license,

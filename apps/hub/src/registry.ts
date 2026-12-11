@@ -35,6 +35,10 @@ export interface Generator {
   lifetimeLicence?: BrandUrlKey;
   /** The single-file offline build. No address, no button. */
   offlineUrl?: string;
+  /** Installs as a desktop app and works offline: the deploy gives it a manifest and an offline
+   *  copy (scripts/site-install.mjs), and its page here an Install app button. Needs icons at
+   *  public/app-icons/<route>-192.png and -512.png. */
+  installable?: boolean;
 }
 
 export interface Media {

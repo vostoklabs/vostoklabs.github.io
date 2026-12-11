@@ -1,19 +1,21 @@
 // Makes apps on the website installable: their own window and icon, and working with no connection.
 //
-//   VITE_SITE_FONTS=shared/fonts/ node scripts/site-install.mjs <site> <route> [<route>...]
+//   VITE_SITE_FONTS=shared/fonts/ node scripts/site-install.mjs <site>
 //
 // Run by the Pages deploy after "Share the fonts", once every app is in place under <site>/<route>/.
-// For each route it writes <route>/manifest.webmanifest (name and description from generators.json,
-// icons from <site>/app-icons/<route>-192.png and -512.png) and <route>/sw.js (site-install.sw.js
-// with the list of files it keeps), and links both from <route>/index.html. The worker keeps every
-// file in <route>/ and every font in the shared font folder that the app's code or stylesheets name.
+// The apps are the live entries of generators.json marked "installable" (the hub gives their pages
+// an Install app button from the same mark). For each it writes <route>/manifest.webmanifest (name
+// and description from generators.json, icons from <site>/app-icons/<route>-192.png and -512.png)
+// and <route>/sw.js (site-install.sw.js with the list of files it keeps), and links both from
+// <route>/index.html. The worker keeps every file in <route>/ and every font in the shared font
+// folder that the app's code or stylesheets name.
 //
 // It checks everything before it writes anything, and fails, leaving the site as it was.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, posix, relative, sep } from 'node:path';
 
-const [siteArg, ...routes] = process.argv.slice(2);
+const [siteArg] = process.argv.slice(2);
 const fontDir = process.env.VITE_SITE_FONTS;
 const fail = (...msgs) => {
   for (const msg of msgs) console.error(`site install: ${msg}`);
@@ -21,12 +23,15 @@ const fail = (...msgs) => {
 };
 
 if (!siteArg || !existsSync(siteArg)) fail(`no site folder at ${siteArg ?? '(none given)'}`);
-if (!routes.length) fail('name at least one route to make installable');
 if (!fontDir || !/^(?:[\w-]+\/)+$/.test(fontDir)) fail(`VITE_SITE_FONTS must be the site's shared font folder, like "shared/fonts/" (got "${fontDir ?? ''}")`);
 
 const site = siteArg;
 const registry = JSON.parse(readFileSync(new URL('../generators.json', import.meta.url), 'utf8'));
 const listed = [...registry.generators, ...(registry.sellerTools ?? [])];
+// The hub's rule for an app's address (appHref): its appUrl, else /<id>/.
+const routeOf = (g) => (g.appUrl ?? `/${g.id}/`).replace(/^\/|\/$/g, '');
+const routes = listed.filter((g) => g.installable && g.status === 'live' && !g.external).map(routeOf);
+if (!routes.length) fail('no live entry in generators.json is marked "installable"');
 const worker = readFileSync(new URL('./site-install.sw.js', import.meta.url), 'utf8');
 const rev = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 const MB = (n) => `${(n / 1e6).toFixed(1)} MB`;
@@ -54,10 +59,9 @@ const plans = [];
 for (const route of routes) {
   const before = problems.length;
   const root = join(site, route);
-  const app = listed.find((g) => g.appUrl === `/${route}/`);
+  const app = listed.find((g) => g.installable && routeOf(g) === route);
   const icons = [192, 512].map((size) => ({ size, file: `app-icons/${route}-${size}.png` }));
   if (!existsSync(join(root, 'index.html'))) problems.push(`${route}: no index.html at ${root}`);
-  if (!app) problems.push(`${route}: no entry in generators.json with appUrl "/${route}/"`);
   for (const { file } of icons) if (!existsSync(join(site, file))) problems.push(`${route}: no icon at ${file}`);
   if (problems.length > before) continue;
 

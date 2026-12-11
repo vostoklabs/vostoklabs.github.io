@@ -41,6 +41,7 @@ export {
   type LicenceButtonHandle,
 } from './components/lifetime-licence';
 export { topbarLinks, type TopbarLinksOptions, type TopbarLifetimeLicence } from './components/topbar-links';
+export { installAppButton, type InstallAppButtonOptions } from './components/install-app';
 export { THEME_KEY, resolveTheme, applyTheme, themeToggleButton, type ThemeToggleOptions } from './components/theme';
 export {
   resolveMotion,

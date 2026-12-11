@@ -50,6 +50,8 @@
     background var(--dur-hover) var(--ease-standard),
     transform var(--dur-press) var(--ease-standard);
 }
+/* `display` above would otherwise beat the hidden attribute (installAppButton hides itself). */
+.vl-btn[hidden] { display: none; }
 /* Every hover here carries a `:not(:disabled)` guard. Without it a dead Export button
    still lit up accent blue under the cursor, which invites a click and does nothing —
    the one piece of feedback in the kit that was actively lying. */

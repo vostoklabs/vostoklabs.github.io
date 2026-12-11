@@ -283,6 +283,8 @@ export function buyBox(g: Generator): HTMLElement {
     el('div', { className: 'hub-buy__part' }, kids([
       el('h2', { className: 'vl-label', text: 'Free for personal use' }),
       app ? linkButton({ label: 'Open web app', href: app, emphasis: 'primary', block: true }) : null,
+      // The script puts the Install app button here; it shows when the browser offers it.
+      app && g.installable ? el('div', { attrs: { 'data-install-app': '', hidden: '' } }) : null,
       mw ? linkButton({ label: app ? 'Get it on MakerWorld' : 'Open on MakerWorld', href: mw, emphasis: app ? 'plain' : 'primary', block: true, external: true }) : null,
       el('p', { className: 'hub-buy__note', text: app ? `${formats} · Runs in your browser` : `${formats} · Customise on MakerWorld` }),
       g.offlineUrl ? el('a', { className: 'hub-buy__link', text: 'Download the offline version', attrs: { href: g.offlineUrl } }) : null,

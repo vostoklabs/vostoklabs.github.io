@@ -1099,6 +1099,7 @@
       "status": "live",
       "featured": 4,
       "appUrl": "/box-generator/",
+      "installable": true,
       "blurb": "Design custom 3D-printable boxes in 10 mechanisms — hinged, sliding, lift-off and open trays — with custom compartment layouts and lid decoration.",
       "topics": [
         "boxes",

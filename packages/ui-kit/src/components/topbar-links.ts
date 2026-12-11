@@ -5,6 +5,7 @@ import { themeToggleButton } from './theme';
 import { isDesktop, renderNothing } from '../host-env';
 import { button } from './button';
 import { openLicenceOffer } from './lifetime-licence';
+import { topbarInstallButton } from './install-app';
 
 /** A lifetime commercial licence sold off-site, offered from the middle of the topbar. */
 export interface TopbarLifetimeLicence {
@@ -63,9 +64,9 @@ function openStoreOffer(l: TopbarLifetimeLicence): void {
   });
 }
 
-/** The standard Vostok topbar: "See all generators" + red commercial license on the left,
- *  "Donate:" + green MakerWorld boost + red Buy me a coffee on the right, and optionally a
- *  lifetime licence offer in the middle. */
+/** The standard Vostok topbar: "See all generators" + red commercial license (+ "Install app",
+ *  when the browser offers it) on the left, "Donate:" + green MakerWorld boost + red Buy me a
+ *  coffee on the right, and optionally a lifetime licence offer in the middle. */
 export function topbarLinks(opts: TopbarLinksOptions = {}): HTMLElement {
   // The host app owns its own chrome; a second nav bar inside it is noise.
   if (isDesktop()) return renderNothing();
@@ -85,6 +86,9 @@ export function topbarLinks(opts: TopbarLinksOptions = {}): HTMLElement {
   const leftGroup = el('div', { className: 'vl-topbar-group' }, [
     linkBtn('', ICONS.grid, 'See all generators', BRAND.urls.hub),
     linkBtn('license', ICONS.license, 'Get commercial license', BRAND.urls.mwCommercial),
+    // Hidden unless the browser offers to install this app, which only an installable app
+    // on the site gets, so every other app's bar is exactly as it was.
+    topbarInstallButton(),
   ]);
 
   const licence = opts.lifetimeLicence;

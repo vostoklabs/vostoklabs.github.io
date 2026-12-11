@@ -9,7 +9,7 @@ import {
   liveToolCard, productCard, productLayout, section, supportStrip, toolCard, topBar, topicTiles,
 } from './blocks';
 import {
-  chronoMwOnly, chronoWebApps, fmtPrice, inTopic, live, liveTools, moreLike, mwOnly, productPath, soonTools, TOPICS, topicPath, webApps,
+  appHref, chronoMwOnly, chronoWebApps, fmtPrice, inTopic, live, liveTools, moreLike, mwOnly, productPath, soonTools, TOPICS, topicPath, webApps,
 } from './content';
 import { FAQ } from './faq';
 import type { Topic } from './topics';
@@ -18,6 +18,8 @@ export interface Page {
   path: string;
   title: string;
   description: string;
+  /** An app's manifest, so the page can install that app (its Install app button). */
+  manifest?: string;
   render(): HTMLElement[];
 }
 
@@ -120,6 +122,7 @@ function productPage(g: Generator): Page {
     path: productPath(g),
     title: `${g.name} · ${BRAND.name}`,
     description: g.blurb,
+    manifest: g.installable ? `${appHref(g)}manifest.webmanifest` : undefined,
     render: () => blocks([
       section({ className: 'hub-section--crumbs' }, [breadcrumb([['Generators', '/'], ...(topic ? [[topic.name, topicPath(topic)] as [string, string]] : []), [g.name]])]),
       section({ className: 'hub-product' }, [productLayout(g, moreLike(g))]),

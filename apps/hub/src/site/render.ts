@@ -17,6 +17,7 @@ function head(page: Page): string {
     `<meta property="og:title" content="${esc(page.title)}" />`,
     `<meta property="og:description" content="${esc(page.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
+    ...(page.manifest ? [`<link rel="manifest" href="${esc(page.manifest)}" />`] : []),
   ].join('\n    ');
 }
 
