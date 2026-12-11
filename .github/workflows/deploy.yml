@@ -181,6 +181,12 @@ jobs:
       - name: Share the fonts
         run: node packages/fonts/scripts/site-fonts.mjs apps/hub/dist
 
+      # After the fonts are shared, because the offline copy keeps the shared ones. Each route
+      # named here gets its manifest and service worker, so it installs as its own desktop app
+      # and works with no connection. Its icons are apps/hub/public/app-icons/<route>-192/512.png.
+      - name: Make apps installable
+        run: node scripts/site-install.mjs apps/hub/dist box-generator
+
       # Every generator the hub links to has to exist under the path generators.json gives it,
       # or the card is a 404 — which is exactly what shipped: the app was written, the registry
       # entry was added, and nothing here ever built it. Cheap to assert, and it fails the
