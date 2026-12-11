@@ -25,6 +25,8 @@ export type SegmentOptions = {
   chord: number;
   /** Largest angle between neighbouring triangles that can still lie on one smooth surface. */
   smoothAngle: number;
+  /** Prefer fewer, cleaner CAD faces (merging smooth sheets, absorbing scraps, fitting extrusions). Default true. */
+  clean?: boolean;
 };
 
 export type Region = {
@@ -120,7 +122,9 @@ export function segment(
   // A flat piece of five corners or more is a flat face. A strip of a curved face has four (two
   // rulings and the chords across their ends), while a flat disc meshed from its rim has all of
   // its vertices on one circle, which any coaxial curved surface also passes through.
-  const flatFace = units.map((u) => cornersOf(m, u.tris[0], u.verts, opt.eps) >= 5);
+  const unitSteiner = units.map((u) => steinerChordVerts(m, u.tris, opt.eps));
+  const unitVerts = units.map((u, i) => (unitSteiner[i].size ? u.verts.filter((v) => !unitSteiner[i].has(v)) : u.verts));
+  const flatFace = units.map((u, i) => cornersOf(m, u.tris[0], unitVerts[i], opt.eps) >= 5);
   /**
    * An exporter steps evenly across a face, so each of its facets has a neighbour in the face of
    * about its own size. A wide flat face folded into a fake surface with its narrow neighbours
@@ -137,12 +141,12 @@ export function segment(
   const faceOf = new Int32Array(nU).fill(-1);
   const faces: Face[] = [];
   const trisOf = (us: number[]) => us.flatMap((u) => units[u].tris);
-  const unitFits = (f: Face, u: number) => (flatFace[u] ? null : fitsSurface(m, f.surf, units[u].tris, units[u].verts, opt, f.tol));
+  const unitFits = (f: Face, u: number) => (flatFace[u] ? null : fitsSurface(m, f.surf, units[u].tris, unitVerts[u], opt, f.tol));
 
   const add = (f: Face, u: number, e: number) => {
     faceOf[u] = f.id;
     f.units.push(u);
-    for (const v of units[u].verts) f.verts.add(v);
+    for (const v of unitVerts[u]) f.verts.add(v);
     f.err = Math.max(f.err, e);
   };
 
@@ -174,7 +178,7 @@ export function segment(
         asked.add(u);
         // More of the same face under a wider surface lies close to the surface found so far,
         // for its size; the next face over stands well off it.
-        const off = maxOf(units[u].verts.map((v) => Math.abs(distance(f.surf, vtx(m.pos, v)))));
+        const off = maxOf(unitVerts[u].map((v) => Math.abs(distance(f.surf, vtx(m.pos, v)))));
         if (off > NEAR_WIDER * Math.sqrt(unitArea[u])) continue;
         const fit = fitTris(m, trisOf([...f.units, u]), opt, WIDER[f.surf.kind]);
         // Only on clear evidence: the wider kind must sit far closer than the tolerance.
@@ -186,7 +190,7 @@ export function segment(
 
   // Curved faces from seeds with enough points. Units with the most smooth neighbours go first:
   // they are inside a curved face rather than on its edge.
-  const order = [...units.keys()].sort((a, b) => nbrs[b].size - nbrs[a].size || units[a].verts.length - units[b].verts.length);
+  const order = [...units.keys()].sort((a, b) => nbrs[b].size - nbrs[a].size || unitVerts[a].length - unitVerts[b].length);
   // Every pass and the left-overs each walk `order` once, which is what the progress bar counts.
   const visits = (PASSES.length + 1) * order.length;
   let visited = 0;
@@ -221,7 +225,7 @@ export function segment(
   /** Free units around the seed, smallest first, until there are `need` vertices (or null below `least`). */
   function neighbourhood(seed: number, need: number, least: number): number[] | null {
     const got = [seed];
-    const verts = new Set(units[seed].verts);
+    const verts = new Set(unitVerts[seed]);
     const seen = new Set([seed]);
     const frontier = [...nbrs[seed]].filter((u) => faceOf[u] < 0);
     frontier.forEach((u) => seen.add(u));
@@ -231,10 +235,10 @@ export function segment(
     const unlikeOf = new Map<number, number>();
     const unlike = (u: number) => { let x = unlikeOf.get(u); if (x === undefined) unlikeOf.set(u, (x = Math.abs(Math.log(unitArea[u] / a0)))); return x; };
     while (verts.size < need && frontier.length) {
-      frontier.sort((a, b) => unlike(b) - unlike(a) || units[b].verts.length - units[a].verts.length);
+      frontier.sort((a, b) => unlike(b) - unlike(a) || unitVerts[b].length - unitVerts[a].length);
       const u = frontier.pop()!;
       got.push(u);
-      for (const v of units[u].verts) verts.add(v);
+      for (const v of unitVerts[u]) verts.add(v);
       for (const n of nbrs[u]) if (!seen.has(n) && faceOf[n] < 0) { seen.add(n); frontier.push(n); }
     }
     return verts.size >= least ? got : null;
@@ -245,7 +249,7 @@ export function segment(
    * and `rebuild` is asked for, it is gathered again unit by unit, keeping only what fits.
    */
   function trimmedFit(hood: number[], seed: number, least: number, rebuild: boolean): { hood: number[]; fit: Fit } | null {
-    const vertsIn = (us: number[]) => new Set(us.flatMap((u) => units[u].verts)).size;
+    const vertsIn = (us: number[]) => new Set(us.flatMap((u) => unitVerts[u])).size;
     const key = [...hood].sort((a, b) => a - b).join(',');
     if (failed.has(key)) return null;
     const whole = fitUnits(hood);
@@ -261,7 +265,7 @@ export function segment(
       for (let pass = 0; pass < 2 && (fit || misses < REBUILD_MISSES); pass++) {
         for (let i = 0; i < pending.length && (fit || misses < REBUILD_MISSES); i++) {
           const u = pending[i];
-          if (u < 0 || ![...nbrs[u]].some((n) => inCur.has(n))) continue;
+          if (u < 0 || flatFace[u] || ![...nbrs[u]].some((n) => inCur.has(n))) continue;
           const trial = [...cur, u];
           pending[i] = -1;
           if (vertsIn(trial) < least) { cur = trial; inCur.add(u); continue; }
@@ -288,7 +292,7 @@ export function segment(
       for (const n of new Set(f.units.flatMap((x) => [...nbrs[x]]))) {
         if (faceOf[n] >= 0) continue;
         const fit = fitUnits([...f.units, n]);
-        if (fit) { f.surf = fit.surf; f.err = fit.err; f.tol = fit.tol; add(f, n, fit.err); grew = true; }
+        if (fit) { f.surf = fit.surf; f.err = fit.err; f.tol = fit.tol; add(f, n, fit.err); grew = true; continue; } else if (f.units.length === 1 && !flatFace[u] && !flatFace[n]) { for (const k of new Set([...nbrs[u], ...nbrs[n]])) { if (k === u || k === n || faceOf[k] >= 0 || flatFace[k]) continue; const fit3 = fitUnits([u, n, k]); if (fit3) { f.surf = fit3.surf; f.err = fit3.err; f.tol = fit3.tol; add(f, n, fit3.err); add(f, k, fit3.err); grew = true; break; } } if (grew) break; }
       }
     }
   }
@@ -441,7 +445,20 @@ function evenFacets(m: Mesh, s: Analytic, tris: number[], eps: number): boolean 
   // triangles is a flat face of a faceted design, not a facet of a curved one.
   const size = new Map<number, number>();
   tris.forEach((_, i) => size.set(root(i), (size.get(root(i)) ?? 0) + 1));
-  if ([...size.values()].some((n) => n > 2)) return false;
+  if ([...size.values()].some((n) => n > 2)) {
+    const steiner = steinerChordVerts(m, tris, eps);
+    const pieceSteiner = new Map<number, Set<number>>();
+    tris.forEach((t, i) => {
+      const r = root(i);
+      for (const v of triVerts(m, t)) {
+        if (!steiner.has(v)) continue;
+        let s = pieceSteiner.get(r);
+        if (!s) pieceSteiner.set(r, (s = new Set()));
+        s.add(v);
+      }
+    });
+    for (const [r, n] of size) if (n - (pieceSteiner.get(r)?.size ?? 0) > 2) return false;
+  }
   const pieceTurn = new Map<number, number>();
   tris.forEach((_, i) => pieceTurn.set(root(i), Math.max(pieceTurn.get(root(i)) ?? 0, turn[i])));
   const beside = new Map<number, number>();
@@ -457,8 +474,62 @@ function evenFacets(m: Mesh, s: Analytic, tris: number[], eps: number): boolean 
 }
 
 /** The points, normals and edges a fit works from. */
-function sampleOf(m: Mesh, tris: number[]): Sample & { ids: number[] } {
-  const ids = [...new Set(tris.flatMap((t) => triVerts(m, t)))];
+export function steinerChordVerts(m: Mesh, tris: number[], eps: number): Set<number> {
+  const out = new Set<number>();
+  if (tris.length < 2) return out;
+  const inc = new Map<number, number[]>();
+  for (const t of tris) {
+    for (const v of triVerts(m, t)) {
+      let list = inc.get(v);
+      if (!list) inc.set(v, (list = []));
+      list.push(t);
+    }
+  }
+  const planeTol = Math.max(2 * eps, 1e-5);
+  const lineTol = Math.max(6 * eps, 2e-5);
+  for (const [v, ts] of inc) {
+    if (ts.length < 2) continue;
+    let bestT = ts[0];
+    for (let i = 1; i < ts.length; i++) if (m.area[ts[i]] > m.area[bestT]) bestT = ts[i];
+    const n0 = triNormal(m, bestT);
+    const o0 = vtx(m.pos, m.tri[bestT * 3]);
+    let samePlane = true;
+    for (let i = 0; i < ts.length && samePlane; i++) {
+      if (ts[i] === bestT) continue;
+      if (dot(triNormal(m, ts[i]), n0) < 0.999) { samePlane = false; break; }
+      for (const w of triVerts(m, ts[i])) {
+        const pw = vtx(m.pos, w);
+        if (Math.abs((pw[0] - o0[0]) * n0[0] + (pw[1] - o0[1]) * n0[1] + (pw[2] - o0[2]) * n0[2]) > planeTol) { samePlane = false; break; }
+      }
+    }
+    if (!samePlane) continue;
+    const edgeCount = new Map<number, number>();
+    for (const t of ts) {
+      const [x, y, z] = triVerts(m, t);
+      for (const [p, q] of [[x, y], [y, z], [z, x]]) {
+        if (p === v) edgeCount.set(q, (edgeCount.get(q) ?? 0) + 1);
+        else if (q === v) edgeCount.set(p, (edgeCount.get(p) ?? 0) + 1);
+      }
+    }
+    const rimNbrs: number[] = [];
+    for (const [u, cnt] of edgeCount) if (cnt === 1) rimNbrs.push(u);
+    if (rimNbrs.length !== 2) continue;
+    const pa = vtx(m.pos, rimNbrs[0]), pb = vtx(m.pos, rimNbrs[1]), pv = vtx(m.pos, v);
+    const dx = pb[0] - pa[0], dy = pb[1] - pa[1], dz = pb[2] - pa[2];
+    const L2 = dx * dx + dy * dy + dz * dz;
+    if (L2 <= 16 * eps * eps) continue;
+    const param = ((pv[0] - pa[0]) * dx + (pv[1] - pa[1]) * dy + (pv[2] - pa[2]) * dz) / L2;
+    if (param <= 0.01 || param >= 0.99) continue;
+    const dist = Math.hypot(pv[0] - (pa[0] + param * dx), pv[1] - (pa[1] + param * dy), pv[2] - (pa[2] + param * dz));
+    if (dist <= lineTol) out.add(v);
+  }
+  return out;
+}
+
+function sampleOf(m: Mesh, tris: number[], eps = 0): Sample & { ids: number[] } {
+  const allIds = [...new Set(tris.flatMap((t) => triVerts(m, t)))];
+  const steiner = eps > 0 ? steinerChordVerts(m, tris, eps) : null;
+  const ids = steiner && steiner.size > 0 && allIds.length - steiner.size >= 6 ? allIds.filter((v) => !steiner.has(v)) : allIds;
   const where = new Map(ids.map((v, i) => [v, i]));
   const pts = ids.map((v) => vtx(m.pos, v));
   const acc: V3[] = ids.map(() => [0, 0, 0]);
@@ -469,8 +540,11 @@ function sampleOf(m: Mesh, tris: number[]): Sample & { ids: number[] } {
     tnrm.push(n);
     tpts.push(triCentroid(m, t));
     const [a, b, c] = triVerts(m, t);
-    for (const v of [a, b, c]) { const i = where.get(v)!; acc[i] = add(acc[i], scale(n, m.area[t])); }
-    pairs.push([where.get(a)!, where.get(b)!], [where.get(b)!, where.get(c)!]);
+    for (const v of [a, b, c]) { const i = where.get(v); if (i !== undefined) acc[i] = add(acc[i], scale(n, m.area[t])); }
+    const ia = where.get(a), ib = where.get(b), ic = where.get(c);
+    if (ia !== undefined && ib !== undefined) pairs.push([ia, ib]);
+    if (ib !== undefined && ic !== undefined) pairs.push([ib, ic]);
+    if (ia !== undefined && ic !== undefined && ib === undefined) pairs.push([ia, ic]);
   }
   return { ids, pts, vnrm: acc.map(normalize), tnrm, tpts, pairs };
 }
@@ -496,7 +570,7 @@ function fitKind(sample: Sample, kind: Kind): Analytic | null {
  * centres clearly closer than the simpler one.
  */
 export function fitTris(m: Mesh, tris: number[], opt: SegmentOptions, kinds: Kind[], loose = false): Fit | null {
-  const sample = sampleOf(m, tris);
+  const sample = sampleOf(m, tris, opt.eps);
   let best: (Fit & { centres: number }) | null = null;
   // Facets all parallel to one direction are a straight wall: a cylinder if its ends are circles,
   // an extruded outline if not. No cone, sphere or torus has such facets, bar the band round its
@@ -547,8 +621,8 @@ function extent(pts: V3[]): number {
  * vertex sits off it (mm): for a person who has said what the face is. Null when no surface of
  * that kind can be put through them at all (too few points, or the fit runs away).
  */
-export function fitAs(m: Mesh, tris: number[], kind: Kind): { surf: Analytic; err: number } | null {
-  const sample = sampleOf(m, tris);
+export function fitAs(m: Mesh, tris: number[], kind: Kind, eps = 1e-4): { surf: Analytic; err: number } | null {
+  const sample = sampleOf(m, tris, kind === 'plane' ? 0 : eps);
   // A flat face needs no spare points: one triangle is a plane.
   const s = kind === 'plane' ? fitPlane(sample.pts) : fitKind(sample, kind);
   if (!s) return null;

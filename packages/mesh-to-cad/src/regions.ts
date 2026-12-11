@@ -5,8 +5,9 @@
 
 import { type V3, cross, dot, eigSym3, normalize } from './linalg';
 import { type Mesh, triVerts, vtx } from './mesh';
-import { type Region, type SegmentOptions } from './segment';
+import { type Region, type SegmentOptions, steinerChordVerts } from './segment';
 import { type BSplineFace } from './freeform';
+import { distance, fitPlane } from './surfaces';
 import { basisAt, basisInto } from './bspline';
 import { pieces } from './features';
 import { SAG_SHARE, SHEET_OFF as SHEET_ALLOW_OFF, facetAllowance } from './sheetcheck';
@@ -78,7 +79,7 @@ const greville = (U: number[], n: number) => Array.from({ length: n }, (_, i) =>
  * plane as a height field, or no net that the vertices can pin holds every vertex within SHEET_OFF
  * and every facet, between its corners, within that and the facet's own sag.
  */
-export function heightSheet(m: Mesh, tris: number[]): { surf: BSplineFace; err: number } | null {
+export function heightSheet(m: Mesh, tris: number[], minTilt = STEEP): { surf: BSplineFace; err: number } | null {
   const vs = [...new Set(tris.flatMap((t) => triVerts(m, t)))];
   if (vs.length < 4) return null;
   const pts = vs.map((v) => vtx(m.pos, v));
@@ -89,13 +90,34 @@ export function heightSheet(m: Mesh, tris: number[]): { surf: BSplineFace; err: 
   const { vectors } = eigSym3(C);
   const spread = vectors.map((e) => pts.reduce((s, p) => s + dot([p[0] - c[0], p[1] - c[1], p[2] - c[2]], e) ** 2, 0));
   const order = [0, 1, 2].sort((a, b) => spread[b] - spread[a]);
-  const e1 = normalize(vectors[order[0]]), n = normalize(vectors[order[2]]), e2 = cross(n, e1);
-  // Every facet must face the same way along the plane's normal.
-  let sign = 0;
-  for (const t of tris) {
-    const d = m.normal[t * 3] * n[0] + m.normal[t * 3 + 1] * n[1] + m.normal[t * 3 + 2] * n[2];
-    if (Math.abs(d) < STEEP) return null;
-    if (!sign) sign = Math.sign(d); else if (Math.sign(d) !== sign) return null;
+  let e1 = normalize(vectors[order[0]]), n = normalize(vectors[order[2]]), e2 = cross(n, e1);
+  // Every facet must face the same way along the plane's normal; on a narrow curved ribbon whose
+  // point-cloud thickness equals its arc sag, fall back to the area-weighted mean facet normal.
+  const validNormal = ( candidate: V3): boolean => {
+    let sign = 0;
+    for (const t of tris) {
+      const d = m.normal[t * 3] * candidate[0] + m.normal[t * 3 + 1] * candidate[1] + m.normal[t * 3 + 2] * candidate[2];
+      if (Math.abs(d) < minTilt) return false;
+      if (!sign) sign = Math.sign(d); else if (Math.sign(d) !== sign) return false;
+    }
+    return true;
+  };
+  if (!validNormal(n)) {
+    const meanN: V3 = [0, 0, 0];
+    for (const t of tris) {
+      const w = m.area[t];
+      meanN[0] += w * m.normal[t * 3];
+      meanN[1] += w * m.normal[t * 3 + 1];
+      meanN[2] += w * m.normal[t * 3 + 2];
+    }
+    const nAlt = normalize(meanN);
+    if (!validNormal(nAlt)) return null;
+    n = nAlt;
+    const rawE1 = vectors[order[0]];
+    const proj: V3 = [rawE1[0] - dot(rawE1, n) * n[0], rawE1[1] - dot(rawE1, n) * n[1], rawE1[2] - dot(rawE1, n) * n[2]];
+    const fallback: V3 = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    e1 = Math.hypot(proj[0], proj[1], proj[2]) > 1e-6 ? normalize(proj) : normalize(cross(n, fallback));
+    e2 = cross(n, e1);
   }
   const loc = pts.map((p) => { const d: V3 = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return [dot(d, e1), dot(d, e2), dot(d, n)]; });
   let lo: [number, number] = [Infinity, Infinity], hi: [number, number] = [-Infinity, -Infinity];
@@ -142,7 +164,10 @@ export function heightSheet(m: Mesh, tris: number[]): { surf: BSplineFace; err: 
   // A net no finer than its vertices can pin (four control points for each, a 4 by 4 net at the
   // least; the sparsest that passes is taken): with more freedom than that it passes every vertex
   // and is free to swell in between, and the check over the facets refuses it.
-  const most = Math.min(MOST_CTRL, Math.max(16, 4 * vs.length));
+  const steiner = steinerChordVerts(m, tris, 2e-4);
+  const cleanUv = steiner.size ? uv.filter((_, k) => !steiner.has(vs[k])) : uv;
+  const pinUv = cleanUv.length >= 4 ? cleanUv : uv;
+  const most = Math.min(MOST_CTRL, Math.max(16, 4 * pinUv.length));
   let best: { surf: BSplineFace; err: number } | null = null;
   const tried = new Set<number>();
   nets: for (const base of [4, 6, 9, 13, 18, 24, 32, 44]) {
@@ -152,7 +177,7 @@ export function heightSheet(m: Mesh, tris: number[]): { surf: BSplineFace; err: 
     if (tried.has(nu * 1000 + nv)) break;
     tried.add(nu * 1000 + nv);
     const U = uniform(nu), V = uniform(nv), N = nu * nv;
-    const bases = uv.map(([u, v]) => [basisAt(nu, 3, U, u), basisAt(nv, 3, V, v)] as const);
+    const bases = pinUv.map(([u, v]) => [basisAt(nu, 3, U, u), basisAt(nv, 3, V, v)] as const);
     const softBases = soft.map(([u, v]) => [basisAt(nu, 3, U, u), basisAt(nv, 3, V, v)] as const);
     // The sparsest net first, and on each net the lightest bending term first: stiffer only if the
     // sheet swells between its points, for as long as it still passes them.
@@ -165,7 +190,7 @@ export function heightSheet(m: Mesh, tris: number[]): { surf: BSplineFace; err: 
           for (let i2 = 0; i2 < 4; i2++) for (let j2 = 0; j2 < 4; j2++) A[I * N + (bu.first + i2) * nv + bv.first + j2] += w * bu.w[i2] * bv.w[j2];
         }
       };
-      bases.forEach(([bu, bv], k) => addData(bu, bv, uv[k][2], 1));
+      bases.forEach(([bu, bv], k) => addData(bu, bv, pinUv[k][2], 1));
       softBases.forEach(([bu, bv], k) => addData(bu, bv, soft[k][2], SOFT));
       // A bending term: spans with no vertex under them stay calm.
       const lam = stiff * 1e-5 * (bases.length + SOFT * soft.length) / N;
@@ -178,7 +203,7 @@ export function heightSheet(m: Mesh, tris: number[]): { surf: BSplineFace; err: 
       bases.forEach(([bu, bv], k) => {
         let s = 0;
         for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) s += bu.w[i] * bv.w[j] * z[(bu.first + i) * nv + bv.first + j];
-        err = Math.max(err, Math.abs(s - uv[k][2]));
+        err = Math.max(err, Math.abs(s - pinUv[k][2]));
       });
       // Stiffer only bends it further from its points.
       if (err > vertexTol) continue nets;
@@ -210,9 +235,20 @@ export function heightSheet(m: Mesh, tris: number[]): { surf: BSplineFace; err: 
  * each part. Null when some part takes no sheet.
  */
 export function sheetsOver(m: Mesh, tris: number[], depth = 0): Region[] | null {
+  if (depth === 0 && tris.length > 0) {
+    const vs = [...new Set(tris.flatMap((t) => triVerts(m, t)))];
+    const pts = vs.map((v) => vtx(m.pos, v));
+    const plane = fitPlane(pts);
+    let planeErr = 0;
+    for (const p of pts) {
+      planeErr = Math.max(planeErr, Math.abs(distance(plane, p)));
+      if (planeErr > 1e-4) break;
+    }
+    if (planeErr <= 1e-4) return [{ tris, surf: plane, err: planeErr }];
+  }
   const one = heightSheet(m, tris);
   if (one) return [{ tris, surf: one.surf, err: one.err }];
-  if (depth >= 3 || tris.length < 8) return null;
+  if (depth >= 3 || tris.length < 6) return null;
   const cs = tris.map((t) => { const v = triVerts(m, t).map((i) => vtx(m.pos, i)); return [0, 1, 2].map((d) => (v[0][d] + v[1][d] + v[2][d]) / 3) as V3; });
   const c: V3 = [0, 0, 0];
   for (const p of cs) for (let d = 0; d < 3; d++) c[d] += p[d] / cs.length;
@@ -240,7 +276,7 @@ export function sheetsOver(m: Mesh, tris: number[], depth = 0): Region[] | null 
 export function someSheets(m: Mesh, tris: number[], depth = 0): { sheets: Region[]; left: number[] } {
   const one = tris.length >= 2 ? heightSheet(m, tris) : null;
   if (one) return { sheets: [{ tris, surf: one.surf, err: one.err }], left: [] };
-  if (depth >= 3 || tris.length < 8) return { sheets: [], left: tris };
+  if (depth >= 3 || tris.length < 4) return { sheets: [], left: tris };
   const out = { sheets: [] as Region[], left: [] as number[] };
   for (const half of halves(m, tris)) for (const part of pieces(m, half)) {
     const got = someSheets(m, part, depth + 1);
@@ -295,10 +331,23 @@ export function sheetAreas(m: Mesh, faces: Region[], _opt: SegmentOptions): Regi
   const made: Region[] = [];
   for (const tris of byArea.values()) {
     if (tris.length < 4) continue;
-    // A face decided before this reading keeps its triangles.
-    if (tris.some((t) => label[t] >= 0 && faces[label[t]].keep)) continue;
-    // Free-form here means a free-form face or a piece of three triangles or fewer: a twisted
-    // fin meshed as flat quads is free-form, however exactly flat each quad is.
+    // A face decided before this reading or already proven as a curved analytic/swept surface keeps its triangles.
+    if (tris.some((t) => {
+      const reg = label[t] >= 0 ? faces[label[t]] : null;
+      if (!reg) return false;
+      if (reg.keep) return true;
+      const k = reg.surf?.kind;
+      return k !== undefined && k !== 'plane' && k !== 'bspline';
+    })) continue;
+    // Must contain actual free-form triangles: an area made wholly of proven analytic planes
+    // (e.g. a straight slot wall meeting a 22.5° octagon tip facet) is flat CAD faces, not a spline.
+    const actualFree = tris.filter((t) => isFree(label[t])).length;
+    if (!actualFree) continue;
+    // Never swallow a proven flat wall/chamfer whose triangles are cut larger than the curved facets beside it.
+    const areas = tris.map((t) => m.area[t]).sort((x, y) => x - y);
+    const refTriArea = areas[areas.length >> 2] || areas[0] || 1e-9;
+    if (tris.some((t) => label[t] >= 0 && faces[label[t]].surf?.kind === 'plane' && m.area[t] > 2.2 * refTriArea)) continue;
+    // Free-form here means a free-form face or an equal-sized strip piece beside actual free-form facets.
     const free = tris.filter((t) => isFree(label[t]) || faces[label[t]].tris.length <= 3).length;
     if (free < FREE_SHARE * tris.length) continue;
     // Round pieces made into one sheet already belong to their chain.
@@ -329,6 +378,9 @@ export function sheetAreas(m: Mesh, faces: Region[], _opt: SegmentOptions): Regi
     for (let x = 0; x < group.length; x++) for (const t of rest[group[x]].tris) for (let k = 0; k < 3; k++) {
       const w = m.adj[t * 3 + k];
       if (w < 0) continue;
+      // Never merge two free-form patches across a sharp crease (e.g. a 45° chamfer meeting a wall).
+      const d = m.normal[t * 3] * m.normal[w * 3] + m.normal[t * 3 + 1] * m.normal[w * 3 + 1] + m.normal[t * 3 + 2] * m.normal[w * 3 + 2];
+      if (d < SHARP) continue;
       const j = lab2[w];
       if (j >= 0 && free2[j] && !seen[j]) { seen[j] = 1; group.push(j); }
     }
@@ -346,4 +398,64 @@ export function sheetAreas(m: Mesh, faces: Region[], _opt: SegmentOptions): Regi
     for (const part of pieces(m, unsheeted)) out.push({ tris: part, surf: null, err: 0 });
   });
   return [...out, ...made];
+}
+
+/**
+ * MDL consolidation: iteratively merges pairs of adjacent B-spline sheets that meet smoothly (`G1`)
+ * whenever a single sparser height-field B-spline holds their combined triangles within allowance.
+ */
+export function mergeSmoothSheets(m: Mesh, regions: Region[], clean = true): Region[] {
+  if (!clean || regions.length < 2) return regions;
+  const G1_COS = Math.cos((22 * Math.PI) / 180);
+  const MAX_COMBINED_TRIS = 2500;
+  let cur = regions.map((r) => ({ ...r }));
+
+  for (let pass = 0; pass < 3; pass++) {
+    const nT = m.tri.length / 3;
+    const label = new Int32Array(nT).fill(-1);
+    cur.forEach((r, i) => r.tris.forEach((t) => (label[t] = i)));
+    const isSheet = (i: number) =>
+      cur[i].surf?.kind === 'bspline' && !(cur[i].surf as BSplineFace).pipe && !cur[i].keep;
+
+    const pairs = new Map<string, { a: number; b: number; shared: number; sharp: boolean }>();
+    for (let t = 0; t < nT; t++) {
+      const la = label[t];
+      if (la < 0 || !isSheet(la)) continue;
+      for (let k = 0; k < 3; k++) {
+        const w = m.adj[t * 3 + k];
+        if (w < t || w < 0) continue;
+        const lb = label[w];
+        if (lb < 0 || lb === la || !isSheet(lb)) continue;
+        if (cur[la].tris.length + cur[lb].tris.length > MAX_COMBINED_TRIS) continue;
+        const i = Math.min(la, lb), j = Math.max(la, lb);
+        const key = `${i},${j}`;
+        let p = pairs.get(key);
+        if (!p) { p = { a: i, b: j, shared: 0, sharp: false }; pairs.set(key, p); }
+        p.shared++;
+        const d = m.normal[t * 3] * m.normal[w * 3] + m.normal[t * 3 + 1] * m.normal[w * 3 + 1] + m.normal[t * 3 + 2] * m.normal[w * 3 + 2];
+        if (d < G1_COS) p.sharp = true;
+      }
+    }
+
+    const candidates = [...pairs.values()].filter((p) => !p.sharp && p.shared >= 1).sort((x, y) => y.shared - x.shared);
+    if (!candidates.length) break;
+
+    const used = new Uint8Array(cur.length);
+    const gone = new Uint8Array(cur.length);
+    let mergedAny = false;
+    for (const c of candidates) {
+      if (used[c.a] || used[c.b]) continue;
+      const both = [...cur[c.a].tris, ...cur[c.b].tris];
+      const fit = heightSheet(m, both);
+      if (!fit) continue;
+      cur[c.a] = { tris: both, surf: fit.surf, err: fit.err };
+      used[c.a] = 1;
+      used[c.b] = 1;
+      gone[c.b] = 1;
+      mergedAny = true;
+    }
+    if (!mergedAny) break;
+    cur = cur.filter((_, i) => !gone[i]);
+  }
+  return cur;
 }

@@ -29,7 +29,7 @@ const JOIN_MOST = 3000;
  * needles and specks may join). Returns the faces with the joins made and the new faces added, and
  * how many of those are facets left flat because nothing would hold them.
  */
-export function coverScraps(m: Mesh, faces: Region[], left: number[], eps: number): { faces: Region[]; facets: number } {
+export function coverScraps(m: Mesh, faces: Region[], left: number[], eps: number, clean = true): { faces: Region[]; facets: number } {
   if (!left.length) return { faces, facets: 0 };
   const made: Region[] = [];
   let rest: number[] = [];
@@ -115,20 +115,39 @@ export function coverScraps(m: Mesh, faces: Region[], left: number[], eps: numbe
     }
     const needle = outline / 2 >= NEEDLE_LONG && (2 * area) / outline < NEEDLE_WIDE;
     const speck = unit.length <= SPECK_TRIS && area < SPECK_AREA;
-    if (needle || speck) {
-      const by = [...border].sort((a, b) => b[1] - a[1])[0];
-      if (by && all[by[0]].surf) {
-        const s = all[by[0]].surf as Surface;
+    const cleanScrap = clean && unit.length <= 12;
+    if (needle || speck || cleanScrap) {
+      const sorted = [...border].sort((a, b) => b[1] - a[1]);
+      let absorbed = false;
+      for (const [nbrId] of sorted) {
+        const nbr = all[nbrId];
+        if (!nbr?.surf) continue;
+        // Require smooth continuation when absorbing larger clean-mode scraps so sharp step faces stay distinct.
+        if (!needle && !speck) {
+          let smoothTouch = false;
+          for (const t of unit) for (let k = 0; k < 3; k++) {
+            const w = m.adj[t * 3 + k];
+            if (w >= 0 && label[w] === nbrId && dot(triNormal(m, t), triNormal(m, w)) >= 0.82) smoothTouch = true;
+          }
+          if (!smoothTouch) continue;
+        }
+        const s = nbr.surf as Surface;
+        const limit = (needle || speck)
+          ? JOIN_FIT
+          : s.kind === 'bspline'
+            ? 1.2e-2
+            : Math.max(3e-3, 2.5 * nbr.err);
         let off = 0;
-        for (const v of vs) { off = Math.max(off, Math.abs(distance(s, P(v)))); if (off > JOIN_FIT) break; }
-        if (off <= JOIN_FIT) {
-          const f = all[by[0]];
-          f.tris = [...f.tris, ...unit];
-          f.err = Math.max(f.err, off);
-          for (const t of unit) label[t] = by[0];
-          continue;
+        for (const v of vs) { off = Math.max(off, Math.abs(distance(s, P(v)))); if (off > limit) break; }
+        if (off <= limit) {
+          nbr.tris = [...nbr.tris, ...unit];
+          nbr.err = Math.max(nbr.err, off);
+          for (const t of unit) label[t] = nbrId;
+          absorbed = true;
+          break;
         }
       }
+      if (absorbed) continue;
     }
     const plane = fitPlane(vs.map(P));
     let err = 0;

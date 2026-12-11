@@ -17,8 +17,11 @@ export type Reading = {
   mesh: Mesh;
   opt: SegmentOptions;
   diag: number;
-  health: { triangles: number; open: number };
+  health: { triangles: number; open: number; nonManifold: number };
   holes: number;
+  droppedSheets: number;
+  droppedTriangles: number;
+  cavities: number;
   /** The faces found before the border map, which a face that takes no sheet goes back to. */
   found: Region[];
   /** For each triangle, the face of `found` it is in. */

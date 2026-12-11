@@ -10,7 +10,7 @@
 
 import { type Mesh } from './mesh';
 import { distance } from './surfaces';
-import { type Region, type SegmentOptions, segment } from './segment';
+import { type Region, type SegmentOptions, segment, steinerChordVerts } from './segment';
 import { sweptFaces } from './profile';
 import { listSurfaces } from './listed';
 import { joinSimple } from './simple';
@@ -173,13 +173,16 @@ export function joinOntoFrozen(mesh: Mesh, frozen: Region[], read: Region[], tol
     if (!s || s.kind === 'bspline' || 'profile' in s) { rest.push(f); continue; }
     const near = new Set<number>();
     for (const t of f.tris) for (let k = 0; k < 3; k++) { const w = mesh.adj[t * 3 + k]; if (w >= 0 && owner[w] >= 0) near.add(owner[w]); }
-    const vs = [...new Set(f.tris.flatMap((t) => [mesh.tri[t * 3], mesh.tri[t * 3 + 1], mesh.tri[t * 3 + 2]]))];
+    const allVs = [...new Set(f.tris.flatMap((t) => [mesh.tri[t * 3], mesh.tri[t * 3 + 1], mesh.tri[t * 3 + 2]]))];
+    const steiner = steinerChordVerts(mesh, f.tris, tolPoint);
+    const curvedVs = steiner.size && allVs.length - steiner.size >= 3 ? allVs.filter((v) => !steiner.has(v)) : allVs;
     let to = -1;
     for (const i of near) {
       const g = out[i].surf;
       if (!g || g.kind !== s.kind || out[i].round) continue;
       const tol = g.kind === 'plane' ? tolPoint : tolEdge;
-      if (vs.every((v) => Math.abs(distance(g, [mesh.pos[v * 3], mesh.pos[v * 3 + 1], mesh.pos[v * 3 + 2]])) <= tol)) { to = i; break; }
+      const checkVs = g.kind === 'plane' ? allVs : curvedVs;
+      if (checkVs.every((v) => Math.abs(distance(g, [mesh.pos[v * 3], mesh.pos[v * 3 + 1], mesh.pos[v * 3 + 2]])) <= tol)) { to = i; break; }
     }
     if (to < 0) { rest.push(f); continue; }
     for (const t of f.tris) out[to].tris.push(t);

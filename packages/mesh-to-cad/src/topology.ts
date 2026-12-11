@@ -48,11 +48,11 @@ export function buildBrep(m: Mesh, given: Int32Array, regions: Region[], tol: nu
   const T = m.tri;
   const isBoundary = (h: number) => {
     const w = m.adj[h];
-    return w >= 0 && label[w] !== label[(h / 3) | 0];
+    return w < 0 || label[w] !== label[(h / 3) | 0];
   };
   const from = (h: number) => T[h];
   const to = (h: number) => T[((h / 3) | 0) * 3 + ((h % 3) + 1) % 3];
-  const other = (h: number) => label[m.adj[h]];
+  const other = (h: number) => (m.adj[h] >= 0 ? label[m.adj[h]] : -1);
 
   // Boundary degree per vertex: corners are where it is not 2.
   let degree = new Map<number, number>();
@@ -108,7 +108,7 @@ export function buildBrep(m: Mesh, given: Int32Array, regions: Region[], tol: nu
     const round = new Set(loops[0].map(other));
     if (round.size !== 1) return;
     const g = [...round][0];
-    if (within.has(g) || !regions[g].surf || !loops[0].some((h) => isCorner(from(h))) || area(f) >= area(g)) return;
+    if (g < 0 || within.has(g) || !regions[g]?.surf || !loops[0].some((h) => isCorner(from(h))) || area(f) >= area(g)) return;
     within.set(f, g);
   });
   if (within.size) {
@@ -142,7 +142,7 @@ export function buildBrep(m: Mesh, given: Int32Array, regions: Region[], tol: nu
   const cornerPoint = (v: number): number => {
     let id = vertexOf.get(v);
     if (id !== undefined) return id;
-    const surfs = facesAt(v).map((f) => regions[f].surf!).filter(Boolean).map(asWritten);
+    const surfs = facesAt(v).filter((f) => f >= 0 && regions[f]?.surf).map((f) => asWritten(regions[f].surf!));
     id = vertices.length;
     vertices.push(onAll(surfs, vtx(m.pos, v), reachFor(spacing(v))));
     vertexOf.set(v, id);
@@ -198,10 +198,11 @@ export function buildBrep(m: Mesh, given: Int32Array, regions: Region[], tol: nu
         const v0 = cornerPoint(vs[0]);
         const v1 = closed ? v0 : cornerPoint(vs[vs.length - 1]);
         const chainPts = vs.map((v) => vtx(m.pos, v));
-        const made = edgeBetween(asWritten(regions[f].surf!), asWritten(regions[g].surf!), chainPts, vertices[v0], vertices[v1], closed, tol);
+        const gSurf = g >= 0 && regions[g]?.surf ? asWritten(regions[g].surf!) : fitPlane(chainPts);
+        const made = edgeBetween(asWritten(regions[f].surf!), gSurf, chainPts, vertices[v0], vertices[v1], closed, tol);
         const id = edges.length;
         borders.push(chainPts);
-        edges.push({ v0, v1, curve: made.curve, faces: [f, g], points: made.points, gap: made.gap });
+        edges.push({ v0, v1, curve: made.curve, faces: [f, g >= 0 ? g : f], points: made.points, gap: made.gap });
         for (const h of chain) edgeOfMeshEdge.set(ukey(from(h), to(h)), id);
         oriented.push({ edge: id, fwd: true });
       }

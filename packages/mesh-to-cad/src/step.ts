@@ -65,7 +65,14 @@ function offAxis(q: number[], o: V3, a: V3): boolean {
   return Math.hypot(d[0] - h * a[0], d[1] - h * a[1], d[2] - h * a[2]) > RUN_ON;
 }
 
+/** Escape a string for ISO 10303-21 STEP single-quoted literals. */
+function stepStr(s: string): string {
+  // Keep printable ASCII (0x20–0x7E) and double any single quote per ISO 10303-21 §7.3.3.3.
+  return s.replace(/[^\x20-\x7e]/g, ' ').replace(/'/g, "''").trim() || 'Part';
+}
+
 export function writeStep(b: Brep, name = 'Part', tolerance = 1e-3): string {
+  const safeName = stepStr(name);
   const w = new Writer();
   const P = (p: V3) => w.add(`CARTESIAN_POINT('',(${real(p[0])},${real(p[1])},${real(p[2])}))`);
   const D = (d: V3) => { const u = normalize(d); return w.add(`DIRECTION('',(${real(u[0])},${real(u[1])},${real(u[2])}))`); };
@@ -78,7 +85,7 @@ export function writeStep(b: Brep, name = 'Part', tolerance = 1e-3): string {
   const app = w.add(`APPLICATION_CONTEXT('core data for automotive mechanical design processes')`);
   w.add(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,${app})`);
   const pc = w.add(`PRODUCT_CONTEXT('',${app},'mechanical')`);
-  const prod = w.add(`PRODUCT('${name}','${name}','',(${pc}))`);
+  const prod = w.add(`PRODUCT('${safeName}','${safeName}','',(${pc}))`);
   w.add(`PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(${prod}))`);
   const pdf = w.add(`PRODUCT_DEFINITION_FORMATION('','',${prod})`);
   const pdc = w.add(`PRODUCT_DEFINITION_CONTEXT('part definition',${app},'design')`);
@@ -150,18 +157,91 @@ export function writeStep(b: Brep, name = 'Part', tolerance = 1e-3): string {
     });
     return w.add(`ADVANCED_FACE('',(${bounds.join(',')}),${surface(f.surf)},${f.sameSense ? '.T.' : '.F.'})`);
   });
-  // One solid per body: faces joined through their edges. Separate bodies in one shell are not
-  // a manifold solid, and a CAD package is right to refuse them.
+  // One solid per outer body; inward-oriented shells nested inside an outer shell become voids
+  // (BREP_WITH_VOIDS) rather than separate overlapping solids.
   const body = faces.map((_, i) => i);
   const root = (i: number): number => (body[i] === i ? i : (body[i] = root(body[i])));
   for (const e of b.edges) body[root(e.faces[0])] = root(e.faces[1]);
-  const bodies = new Map<number, string[]>();
-  faces.forEach((f, i) => { if (f === null) return; const r = root(i); if (!bodies.has(r)) bodies.set(r, []); bodies.get(r)!.push(f); });
-  let count = 0;
-  const solids = [...bodies.values()].map((group) => {
-    count++;
-    return w.add(`MANIFOLD_SOLID_BREP('${bodies.size > 1 ? `${name} ${count}` : name}',${w.add(`CLOSED_SHELL('',(${group.join(',')}))`)})`);
+  const bodies = new Map<number, { ids: string[]; faceIndices: number[] }>();
+  faces.forEach((f, i) => {
+    if (f === null) return;
+    const r = root(i);
+    if (!bodies.has(r)) bodies.set(r, { ids: [], faceIndices: [] });
+    const entry = bodies.get(r)!;
+    entry.ids.push(f);
+    entry.faceIndices.push(i);
   });
+
+  type ShellMeta = { ids: string[]; vol: number; min: V3; max: V3; sample: V3 | null };
+  const shells: ShellMeta[] = [...bodies.values()].map(({ ids, faceIndices }) => {
+    let vol = 0;
+    const min: V3 = [Infinity, Infinity, Infinity];
+    const max: V3 = [-Infinity, -Infinity, -Infinity];
+    let sample: V3 | null = null;
+    if (b.facets) {
+      const m = b.facets.mesh;
+      for (const fi of faceIndices) {
+        for (const t of b.facets.tris[fi] ?? []) {
+          const i0 = m.tri[t * 3] * 3, i1 = m.tri[t * 3 + 1] * 3, i2 = m.tri[t * 3 + 2] * 3;
+          const ax = m.pos[i0], ay = m.pos[i0 + 1], az = m.pos[i0 + 2];
+          const bx = m.pos[i1], by = m.pos[i1 + 1], bz = m.pos[i1 + 2];
+          const cx = m.pos[i2], cy = m.pos[i2 + 1], cz = m.pos[i2 + 2];
+          if (!sample) sample = [ax, ay, az];
+          for (const [px, py, pz] of [[ax, ay, az], [bx, by, bz], [cx, cy, cz]]) {
+            if (px < min[0]) min[0] = px; if (py < min[1]) min[1] = py; if (pz < min[2]) min[2] = pz;
+            if (px > max[0]) max[0] = px; if (py > max[1]) max[1] = py; if (pz > max[2]) max[2] = pz;
+          }
+          vol += (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6;
+        }
+      }
+    }
+    return { ids, vol, min, max, sample };
+  });
+
+  // Pair each negative-volume cavity shell with the smallest positive-volume shell whose AABB
+  // encloses its sample point.
+  const voidsOf = new Map<number, number[]>();
+  const isVoid = new Set<number>();
+  if (shells.length > 1 && b.facets) {
+    for (let i = 0; i < shells.length; i++) {
+      const inner = shells[i];
+      if (!(inner.vol < 0) || !inner.sample) continue;
+      let host = -1;
+      let bestVol = Infinity;
+      for (let j = 0; j < shells.length; j++) {
+        if (i === j || !(shells[j].vol > 0)) continue;
+        const o = shells[j];
+        const p = inner.sample;
+        if (p[0] >= o.min[0] && p[0] <= o.max[0] && p[1] >= o.min[1] && p[1] <= o.max[1] && p[2] >= o.min[2] && p[2] <= o.max[2]) {
+          if (o.vol < bestVol) { bestVol = o.vol; host = j; }
+        }
+      }
+      if (host >= 0) {
+        isVoid.add(i);
+        if (!voidsOf.has(host)) voidsOf.set(host, []);
+        voidsOf.get(host)!.push(i);
+      }
+    }
+  }
+
+  const outerCount = shells.length - isVoid.size;
+  let count = 0;
+  const solids: string[] = [];
+  for (let i = 0; i < shells.length; i++) {
+    if (isVoid.has(i)) continue;
+    count++;
+    const label = outerCount > 1 ? `${safeName} ${count}` : safeName;
+    const outer = w.add(`CLOSED_SHELL('',(${shells[i].ids.join(',')}))`);
+    const voids = voidsOf.get(i);
+    if (voids?.length) {
+      const oriented = voids.map((vi) =>
+        w.add(`ORIENTED_CLOSED_SHELL('',*,${w.add(`CLOSED_SHELL('',(${shells[vi].ids.join(',')}))`)},.F.)`),
+      );
+      solids.push(w.add(`BREP_WITH_VOIDS('${label}',${outer},(${oriented.join(',')}))`));
+    } else {
+      solids.push(w.add(`MANIFOLD_SOLID_BREP('${label}',${outer})`));
+    }
+  }
   const origin = AX([0, 0, 0], [0, 0, 1], [1, 0, 0]);
   const rep = w.add(`ADVANCED_BREP_SHAPE_REPRESENTATION('',(${origin},${solids.join(',')}),${ctx})`);
   w.add(`SHAPE_DEFINITION_REPRESENTATION(${pds},${rep})`);
@@ -170,8 +250,8 @@ export function writeStep(b: Brep, name = 'Part', tolerance = 1e-3): string {
   return [
     'ISO-10303-21;',
     'HEADER;',
-    `FILE_DESCRIPTION(('${name}'),'2;1');`,
-    `FILE_NAME('${name}.step','${stamp}',(''),(''),'Vostok Labs mesh to CAD','Vostok Labs mesh to CAD','');`,
+    `FILE_DESCRIPTION(('${safeName}'),'2;1');`,
+    `FILE_NAME('${safeName}.step','${stamp}',(''),(''),'Vostok Labs mesh to CAD','Vostok Labs mesh to CAD','');`,
     `FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));`,
     'ENDSEC;',
     'DATA;',

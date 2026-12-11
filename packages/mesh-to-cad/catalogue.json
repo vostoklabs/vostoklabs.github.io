@@ -11,16 +11,25 @@
         "readPart",
         "makeStep"
       ],
-      "for": "An STL exported from a CAD package back into one solid with real faces and edges (planes, cylinders, cones, spheres, tori, revolved and extruded faces, free-form sheets), written as a STEP file with a check of what a CAD program will make of it. In one step (stlToStep), or read first (readPart) and made later (makeStep), so the STL can be shown while the STEP is made."
+      "for": "An STL exported from a CAD package back into one solid with real faces and edges (planes, cylinders, cones, spheres, tori, revolved and extruded faces, free-form sheets), written as a STEP file with a check of what a CAD program will make of it. In one step (stlToStep), or read first (readPart) and made later (makeStep) with a person's corrections between."
+    },
+    {
+      "name": "Face review",
+      "category": "engine",
+      "use": [
+        "reviewFaces"
+      ],
+      "with": [
+        "setKind",
+        "joinFaces"
+      ],
+      "for": "The faces a part was read into, ready to draw and check, and the corrections a person can make before the STEP is made: say what a face is (flat, cylinder, cone, sphere, torus, free-form), or join several into one."
     }
   ],
   "internal": {
-    "why": "The engine's own: a debugging view of the faces found, for the package's probe scripts; the faces as read and corrections to them, for those scripts too; and the build's name, to trace a result to its source.",
+    "why": "A debugging view of the faces found, a surface's one-line description, and the engine build stamp, for the package's own probe scripts.",
     "names": [
       "analyse",
-      "reviewFaces",
-      "setKind",
-      "joinFaces",
       "describe",
       "ENGINE"
     ]

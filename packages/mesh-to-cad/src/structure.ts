@@ -158,17 +158,49 @@ export function readStructure(given: Mesh, options: Partial<StructureOptions> = 
 // Precision
 
 /**
- * How far a point the CAD program placed exactly on a face can sit off it once written to the
- * STL: each coordinate is rounded to a float32, half a step at most, so a point moves up to
- * √3/2 steps; doubled, for a surface fitted through such points carries the same rounding. The
- * step is the float32 spacing at the part's largest coordinate.
+ * How far a point the CAD program placed exactly on a face can sit off it once written to a file:
+ * IEEE-754 float32 rounding (`2 * step`), widened only when nearly-coplanar adjacent triangles
+ * reveal coarser text/decimal quantization (e.g. 3–4 decimal places in 3MF, OBJ or ASCII STL).
  */
-function floatPrecision(m: Mesh): number {
+export function floatPrecision(m: Mesh): number {
   let big = 0;
   for (let i = 0; i < m.pos.length; i++) big = Math.max(big, Math.abs(m.pos[i]));
   if (!(big > 0)) return 0;
   const step = 2 ** (Math.floor(Math.log2(big)) - 23);
-  return 2 * step;
+  const base = 2 * step;
+  const nT = m.tri.length / 3;
+  const cap = Math.min(5e-4, 5e-5 * Math.max(1, big));
+  if (base >= cap) return base;
+  // Sample nearly-coplanar pairs (< ~0.25 deg normal tilt, far flatter than curved facets) to
+  // measure out-of-plane coordinate quantization without loosening binary float32 CAD meshes.
+  const samples: number[] = [];
+  const stride = Math.max(1, Math.floor(nT / 1500));
+  for (let t = 0; t < nT; t += stride) {
+    const nx = m.normal[t * 3], ny = m.normal[t * 3 + 1], nz = m.normal[t * 3 + 2];
+    if (nx * nx + ny * ny + nz * nz < 0.5) continue;
+    const a0 = m.tri[t * 3] * 3;
+    const d0 = nx * m.pos[a0] + ny * m.pos[a0 + 1] + nz * m.pos[a0 + 2];
+    for (let k = 0; k < 3; k++) {
+      const w = m.adj[t * 3 + k];
+      if (w < 0) continue;
+      const dotN = nx * m.normal[w * 3] + ny * m.normal[w * 3 + 1] + nz * m.normal[w * 3 + 2];
+      if (dotN < 1 - 1e-5) continue;
+      const va = m.tri[t * 3 + k], vb = m.tri[t * 3 + ((k + 1) % 3)];
+      let opp = -1;
+      for (let j = 0; j < 3; j++) {
+        const vj = m.tri[w * 3 + j];
+        if (vj !== va && vj !== vb) { opp = vj * 3; break; }
+      }
+      if (opp < 0) continue;
+      const off = Math.abs(nx * m.pos[opp] + ny * m.pos[opp + 1] + nz * m.pos[opp + 2] - d0);
+      if (off > base && off <= cap) samples.push(off);
+      else if (off <= base) samples.push(off);
+    }
+  }
+  if (samples.length < 16) return base;
+  samples.sort((x, y) => x - y);
+  const p90 = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.9))];
+  return p90 > 2 * base ? Math.min(cap, 1.5 * p90) : base;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -457,10 +489,12 @@ function growRegions(
     for (const [c, e] of bd[small]) {
       const mine = bd[big].get(c);
       if (mine) { for (const h of e.he) mine.he.push(h); mine.s += e.s; mine.w += e.w; } else bd[big].set(c, e);
-      const th = bd[c].get(small)!;
-      bd[c].delete(small);
-      const tb = bd[c].get(big);
-      if (tb) { for (const h of th.he) tb.he.push(h); tb.s += th.s; tb.w += th.w; } else bd[c].set(big, th);
+      const th = bd[c].get(small);
+      if (th) {
+        bd[c].delete(small);
+        const tb = bd[c].get(big);
+        if (tb) { for (const h of th.he) tb.he.push(h); tb.s += th.s; tb.w += th.w; } else bd[c].set(big, th);
+      }
     }
     bd[small] = new Map();
   };
@@ -486,7 +520,7 @@ function growRegions(
     const [big, small] = members[a].length >= members[b].length ? [a, b] : [b, a];
     const touched = [...bd[small].keys()].filter((c) => c !== big);
     join(big, small);
-    for (const c of touched) { const e = bd[big].get(c)!; heap.push(e.s / e.w, Math.min(big, c), Math.max(big, c)); }
+    for (const c of touched) { const e = bd[big].get(c); if (e) heap.push(e.s / e.w, Math.min(big, c), Math.max(big, c)); }
     // Pairs refused before may be judged differently now that this region is larger.
     for (const [c, e] of bd[big]) if (refused.has(sizeKey(Math.min(big, c), Math.max(big, c)))) heap.push(e.s / e.w, Math.min(big, c), Math.max(big, c));
   }

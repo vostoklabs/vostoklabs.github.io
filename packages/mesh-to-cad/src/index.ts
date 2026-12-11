@@ -5,11 +5,15 @@
 // `makeStep` gives every free-form face a sheet, builds the solid and writes the file.
 // `stlToStep` is both, unchecked.
 
-import { type Mesh, buildMesh, flattenSlivers, meshHealth, parseStl, triVerts, vtx } from './mesh';
-import { type Region, type SegmentOptions, fitTris } from './segment';
+import { type Mesh, type MeshInput, buildIndexedMesh, buildMesh, flattenSlivers, indexedToSoup, meshHealth, parseStl, triVerts, vtx } from './mesh';
+import { type Region, type SegmentOptions } from './segment';
 import { seedFaces, mainFirst } from './reading';
 import { absorbSpecks, joinSameSurface } from './frames';
 import { coverScraps, flatUnits, smoothParts } from './scraps';
+import { mergeSmoothSheets, sheetsOver } from './regions';
+import { floatPrecision } from './structure';
+import { gaussExtrusions } from './extrude';
+import { pullBsplineSeams } from './seam';
 import { growOnSurfaces, readLeftovers, unprovenFree } from './features';
 import { joinSwept } from './merge';
 import { chainRounds } from './chains';
@@ -19,13 +23,13 @@ import { type V3, madd, maxOf } from './linalg';
 import { freeformFaces } from './freeform';
 import { writeStep } from './step';
 import { buildBrep } from './topology';
-import { closeMesh } from './repair';
+import { closeMesh, orientClosedBodies } from './repair';
 import { snapSurfaces } from './snap';
-import { type FileCheck, checkFile, unclosedFaces } from './check';
+import { type FileCheck, checkFile } from './check';
 import { type PreviewFace, previewSolid } from './preview';
 import { type Reading } from './review';
 
-export type { PreviewFace, FileCheck };
+export type { PreviewFace, FileCheck, MeshInput };
 export { type Reading, type ReviewFace, type FaceKind, type EditResult, reviewFaces, setKind, joinFaces, describe } from './review';
 
 export type ConvertOptions = Partial<SegmentOptions>;
@@ -33,8 +37,16 @@ export type ConvertOptions = Partial<SegmentOptions>;
 export type ConvertReport = {
   triangles: number;
   openEdges: number;
-  /** Holes in the STL that were covered to make a solid. */
+  /** Edges shared by more than two triangles in the input mesh. */
+  nonManifoldEdges: number;
+  /** Holes in the mesh that were covered to make a solid. */
   holes: number;
+  /** Small stray open sheets dropped when closed solids already existed. */
+  droppedSheets: number;
+  /** Triangles removed as part of dropped stray open sheets. */
+  droppedTriangles: number;
+  /** Enclosed internal cavities preserved with inward orientation. */
+  cavities: number;
   faces: Record<string, number>;
   freeForm: number;
   edges: Record<string, number>;
@@ -60,10 +72,26 @@ export type ConvertProgress = { done: number; text: string };
  * free-form areas simply jumps across the share for the sheets. Every stage that can take more
  * than a few seconds reports as it goes (faces, sheets, the solid, the drawing).
  */
-/** How many times a solid that does not close is built again with its open faces left as facets. */
-const CLOSE_ROUNDS = 4;
+/** Surfaces a CAD importer cannot trim as written (self-crossing torus or radius 50x wider than the face). */
+function degenerateFaces(b: ReturnType<typeof buildBrep>): Set<number> {
+  const across = b.faces.map(() => 0);
+  const firstPoint: (V3 | null)[] = b.faces.map(() => null);
+  for (const e of b.edges) for (const f of e.faces) for (const p of e.points) {
+    const q = firstPoint[f];
+    if (!q) firstPoint[f] = p;
+    else across[f] = Math.max(across[f], Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+  }
+  const bad = new Set<number>();
+  b.faces.forEach((f, i) => {
+    const s = f.surf;
+    if (s.kind === 'torus' && s.R < s.r) { bad.add(i); return; }
+    const radius = s.kind === 'cylinder' || s.kind === 'sphere' || s.kind === 'torus' ? s.r : 0;
+    if (radius > 50 * Math.max(across[i] * 2, 1e-3) && radius > 10) bad.add(i);
+  });
+  return bad;
+}
 
-const BAR = { read: 0, faces: 0.01, swept: 0.27, sheets: 0.29, solid: 0.86, write: 0.94, view: 0.95 };
+const BAR = { read: 0, faces: 0.02, swept: 0.16, struct: 0.19, grow: 0.25, sheets: 0.29, solid: 0.86, write: 0.94, view: 0.95 };
 
 type Tell = (done: number, text: string) => void;
 
@@ -92,36 +120,56 @@ function defaults(mesh: Mesh, options: ConvertOptions): SegmentOptions & { diag:
     hi = hi.map((x, i) => Math.max(x, p[i]));
   }
   const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  const measured = floatPrecision(mesh);
   return {
-    // CAD exporters put vertices on the surface to float precision (~1e-7 of the coordinates).
-    eps: Math.max(1e-4, 1e-6 * diag),
+    // CAD exporters put vertices on the surface to float precision (~1e-7 of the coordinates);
+    // 3MF/OBJ/ASCII meshes quantized to 3–4 decimals get their measured planar precision.
+    eps: Math.max(1e-4, 1e-6 * diag, measured),
     // Only a sanity bound on how far a facet may bow off its surface; evenFacets does the real work.
     chord: Math.max(0.5, 1e-2 * diag),
     smoothAngle: (40 * Math.PI) / 180,
+    clean: true,
     ...options,
     diag,
   };
 }
 
-/** The STL as a closed mesh, which is what every stage after this relies on. */
-function readMesh(bytes: Uint8Array) {
-  const read = buildMesh(parseStl(bytes));
+/** The input mesh as a closed, consistently oriented mesh, which is what every stage after this relies on. */
+function readMesh(input: MeshInput) {
+  let read: Mesh;
+  if (input instanceof Uint8Array) {
+    read = buildMesh(parseStl(input));
+  } else {
+    const indexed = buildIndexedMesh(input.positions, input.indices);
+    const idxHealth = meshHealth(indexed);
+    if (idxHealth.open === 0 && idxHealth.nonManifold === 0) {
+      read = indexed;
+    } else {
+      const welded = buildMesh(indexedToSoup(input.positions, input.indices));
+      const weldHealth = meshHealth(welded);
+      // Prefer per-component indexed topology when global welding would fuse touching shells into massive non-manifold edges.
+      read = idxHealth.open === 0 && idxHealth.nonManifold < weldHealth.nonManifold ? indexed : welded;
+    }
+  }
   if (!read.tri.length) throw new Error('there are no triangles in it');
   const health = meshHealth(read);
-  if (!health.open) return { mesh: read, health, holes: 0 };
-  const { mesh, holes } = closeMesh(read);
-  if (meshHealth(mesh).open) throw new Error('its surface could not be closed');
-  return { mesh, health, holes };
+  if (!health.open) {
+    const oriented = orientClosedBodies(read);
+    return { mesh: oriented.mesh, health, holes: 0, droppedSheets: 0, droppedTriangles: 0, cavities: oriented.cavities };
+  }
+  const repaired = closeMesh(read);
+  if (meshHealth(repaired.mesh).open) throw new Error('its surface could not be closed');
+  return { ...repaired, health };
 }
 
-/** The STL read into faces, each with what it is: what a person checks before the STEP is made. */
-export function readPart(bytes: Uint8Array, options: ConvertOptions = {}, onProgress: (p: ConvertProgress) => void = () => {}): Reading {
+/** The mesh read into faces, each with what it is: what a person checks before the STEP is made. */
+export function readPart(input: MeshInput, options: ConvertOptions = {}, onProgress: (p: ConvertProgress) => void = () => {}): Reading {
   const tell = reporter(onProgress, BAR.read, BAR.sheets);
   tell(BAR.read, 'Reading the mesh');
-  const { mesh, health, holes } = readMesh(bytes);
+  const { mesh, health, holes, droppedSheets, droppedTriangles, cavities } = readMesh(input);
   const { diag, ...opt } = defaults(mesh, options);
   const { whole, ...read } = recogniseFaces(mesh, opt, tell, holes);
-  return { mesh, opt, diag, health, holes, ...read, joined: new Set(whole), version: 0 };
+  return { mesh, opt, diag, health, holes, droppedSheets, droppedTriangles, cavities, ...read, joined: new Set(whole), version: 0 };
 }
 
 /** The STEP from a reading, as it stands after any corrections. */
@@ -141,33 +189,44 @@ export function makeStep(
   tell(BAR.solid, 'Building the solid');
   // On a part of thousands of faces these two take a minute between them, so they report too.
   let brep = buildBrep(mesh, label, regions, tol, (share) => tell(BAR.solid + (BAR.write - BAR.solid) * share, 'Building the solid'));
-  // A clean solid before a perfect one: a face that does not close with its neighbours goes back
-  // to the STL's own flat facets, which always meet, and the solid is built again until it closes.
+  // Only replace surfaces that are geometrically degenerate for STEP importers (e.g. self-crossing
+  // tori or huge-radius fits) — and refit each as a single smooth B-spline sheet first, never
+  // domino-shattering valid smooth faces into thousands of raw STL triangles over a seam gap.
   let flattened = 0;
-  for (let round = 0; round < CLOSE_ROUNDS; round++) {
-    const bad = unclosedFaces(brep, tol);
-    if (!bad.size) break;
+  const bad = degenerateFaces(brep);
+  if (bad.size) {
     const out = new Set<number>();
     for (const f of bad) for (const t of brep.facets?.tris[f] ?? []) if (label[t] >= 0 && regions[label[t]].surf?.kind !== 'plane') out.add(label[t]);
-    // Only flat faces are left on the bad edges: their facets are flat already, nothing more to give.
-    if (!out.size) break;
-    const keep = regions.filter((_, i) => !out.has(i));
-    const flats: Region[] = [];
-    for (const i of out) for (const unit of flatUnits(mesh, regions[i].tris, opt.eps)) {
-      const vs = [...new Set(unit.flatMap((t) => triVerts(mesh, t)))].map((v) => vtx(mesh.pos, v));
-      const plane = fitPlane(vs);
-      flats.push({ tris: unit, surf: plane, err: maxOf(vs.map((p) => Math.abs(distance(plane, p)))) });
+    if (out.size) {
+      const keep = regions.filter((_, i) => !out.has(i));
+      const replaced: Region[] = [];
+      for (const i of out) {
+        const sheets = sheetsOver(mesh, regions[i].tris);
+        if (sheets) {
+          replaced.push(...sheets);
+        } else {
+          for (const unit of flatUnits(mesh, regions[i].tris, opt.eps)) {
+            const vs = [...new Set(unit.flatMap((t) => triVerts(mesh, t)))].map((v) => vtx(mesh.pos, v));
+            const plane = fitPlane(vs);
+            replaced.push({ tris: unit, surf: plane, err: maxOf(vs.map((p) => Math.abs(distance(plane, p)))) });
+          }
+          flattened++;
+        }
+      }
+      regions = [...keep, ...replaced];
+      label = new Int32Array(mesh.tri.length / 3).fill(-1);
+      regions.forEach((g, i) => g.tris.forEach((t) => (label[t] = i)));
+      tell(BAR.solid, 'Refining degenerate surfaces');
+      brep = buildBrep(mesh, label, regions, tol, (share) => tell(BAR.solid + (BAR.write - BAR.solid) * share, 'Refining degenerate surfaces'));
     }
-    flattened += out.size;
-    regions = [...keep, ...flats];
-    label = new Int32Array(mesh.tri.length / 3).fill(-1);
-    regions.forEach((g, i) => g.tris.forEach((t) => (label[t] = i)));
-    tell(BAR.solid, 'Closing the solid');
-    brep = buildBrep(mesh, label, regions, tol, (share) => tell(BAR.solid + (BAR.write - BAR.solid) * share, 'Closing the solid'));
   }
+  if (opt.clean !== false) brep = pullBsplineSeams(mesh, regions, brep, tol).brep;
   tell(BAR.write, 'Writing the STEP file');
   const step = writeStep(brep, name, tol);
   const check = checkFile(brep, tol, regions.map((g) => g.tris.reduce((a, t) => a + mesh.area[t], 0)));
+  if (r.droppedSheets) check.notes.unshift(`${r.droppedSheets} small stray open ${r.droppedSheets === 1 ? 'sheet was' : 'sheets were'} removed (${r.droppedTriangles} triangles).`);
+  if (r.holes) check.notes.unshift(`${r.holes} open ${r.holes === 1 ? 'hole was' : 'holes were'} covered to close the solid.`);
+  if (r.cavities) check.notes.unshift(`${r.cavities} enclosed internal ${r.cavities === 1 ? 'cavity was' : 'cavities were'} preserved as ${r.cavities === 1 ? 'a void' : 'voids'}.`);
   if (flattened) check.notes.unshift(`${flattened} ${flattened === 1 ? 'face did' : 'faces did'} not close with ${flattened === 1 ? 'its' : 'their'} neighbours and ${flattened === 1 ? 'is' : 'are'} left as the STL's own flat facets, so the solid closes.`);
   if (facets) check.notes.unshift(`${facets} ${facets === 1 ? 'face is' : 'faces are'} left as the STL's own flat facets: no smooth surface holds ${facets === 1 ? 'it' : 'them'}.`);
   if (brokenJoins) check.notes.unshift(`${brokenJoins} joined ${brokenJoins === 1 ? 'face' : 'faces'} could not be one smooth face, and ${brokenJoins === 1 ? 'was' : 'were'} left as found.`);
@@ -183,20 +242,27 @@ export function makeStep(
     stl: { positions: new Float32Array(mesh.pos), indices: new Uint32Array(mesh.tri) },
     regions, label,
     report: {
-      triangles: r.health.triangles, openEdges: r.health.open, holes: r.holes, faces, freeForm: free, edges,
+      triangles: r.health.triangles,
+      openEdges: r.health.open,
+      nonManifoldEdges: r.health.nonManifold,
+      holes: r.holes,
+      droppedSheets: r.droppedSheets,
+      droppedTriangles: r.droppedTriangles,
+      cavities: r.cavities,
+      faces, freeForm: free, edges,
       maxError: Math.max(0, maxOf(regions.map((g) => g.err))), offMesh: view.off, snapped, check, options: opt, ms: Math.round(performance.now() - t0),
     },
   };
 }
 
 export function stlToStep(
-  bytes: Uint8Array,
+  input: MeshInput,
   name = 'Part',
   options: ConvertOptions = {},
   onProgress: (p: ConvertProgress) => void = () => {},
 ): { step: string; report: ConvertReport; faces: PreviewFace[]; stl: PreviewMesh } {
   // One bar for both steps: reading takes its share of it, making the rest.
-  const r = readPart(bytes, options, (p) => onProgress({ done: p.done * BAR.sheets, text: p.text }));
+  const r = readPart(input, options, (p) => onProgress({ done: p.done * BAR.sheets, text: p.text }));
   return makeStep(r, name, (p) => onProgress({ done: BAR.sheets + p.done * (1 - BAR.sheets), text: p.text }));
 }
 
@@ -228,14 +294,16 @@ function recogniseFaces(mesh: Mesh, opt: SegmentOptions, tell: Tell, holes = 0):
   // Region.keep): with none, it is the reading the engine has always done.
   // A mesh with holes the reading had to cover is not a CAD export as written, and the covers are
   // no faces of the part: the engine's reading takes it whole.
+  tell(BAR.struct, 'Analysing CAD structure');
   const first = (globalThis as { __oldOrder?: boolean }).__oldOrder || holes > 0 ? null : mainFirst(mesh, found, opt.eps);
   const stage = (globalThis as { __stage?: (name: string, faces: Region[]) => void }).__stage;
+  tell(BAR.grow, 'Growing analytic surfaces');
   let faces: Region[];
-  if (!first?.main) faces = todaysReading(mesh, found, opt, stage ? (name, f) => stage(name, f) : undefined);
+  if (!first?.main) faces = todaysReading(mesh, found, opt, stage ? (name, f) => stage(name, f) : undefined, tell);
   else {
     stage?.('main faces', first.main);
     stage?.('rounds', first.frozen);
-    faces = todaysReading(mesh, [...first.frozen, ...first.start], opt, stage);
+    faces = todaysReading(mesh, [...first.frozen, ...first.start], opt, stage, tell);
   }
   // A rolled round with a free centre-line stays one face for one sheet.
   return { found, source, faces, whole: faces.filter((f) => f.keep === 'round' && !f.surf) };
@@ -248,9 +316,10 @@ function recogniseFaces(mesh: Mesh, opt: SegmentOptions, tell: Tell, holes = 0):
  * between the pieces lie on); then faces that never showed a surface are free-form, each round
  * from start to end is one face, and free-form areas and scraps take one sheet each.
  */
-function todaysReading(mesh: Mesh, start: Region[], opt: SegmentOptions, stage?: (name: string, faces: Region[]) => void): Region[] {
+function todaysReading(mesh: Mesh, start: Region[], opt: SegmentOptions, stage?: (name: string, faces: Region[]) => void, tell?: Tell): Region[] {
   let faces = start;
   for (let round = 0; round < 4; round++) {
+    tell?.(BAR.grow + (BAR.sheets - BAR.grow) * (0.5 * (round / 4)), 'Growing analytic surfaces');
     const grown = growOnSurfaces(mesh, faces, opt);
     const next = joinSwept(mesh, joinSameSurface(mesh, [...grown.faces, ...readLeftovers(mesh, grown.pool, opt)], opt), opt);
     const same = next.length === faces.length;
@@ -264,12 +333,42 @@ function todaysReading(mesh: Mesh, start: Region[], opt: SegmentOptions, stage?:
     const fixed = faces.filter((f) => f.keep);
     faces = fixed.length ? [...chainRounds(mesh, faces.filter((f) => !f.keep), opt), ...fixed] : chainRounds(mesh, faces, opt);
   }
-  // A face under a hundredth of a square millimetre is no face: free-form, so it goes in with the
-  // free-form faces it touches; one that touches none joins the neighbour it lies on.
-  const speck = (f: Region) => f.tris.reduce((a, t) => a + mesh.area[t], 0) < SPECK;
-  faces = faces.map((f) => (!f.keep && speck(f) && !(f.surf?.kind === 'bspline') ? { ...f, surf: null, err: 0 } : f));
+  // First let tiny specks join any neighbouring analytic surface that already holds their vertices.
+  faces = absorbSpecks(mesh, faces);
+  // A curved speck (< 0.01 mm², e.g. a tiny fake torus at a 3-round corner) or a flat speck smoothly
+  // touching free-form facets becomes free-form so `sheetAreas` can merge it into one corner sheet;
+  // an isolated exact-flat facet bounded by sharp creases (e.g. micro-text or fine knurling) keeps its plane.
+  const speckLabel = new Int32Array(mesh.tri.length / 3).fill(-1);
+  faces.forEach((f, i) => f.tris.forEach((t) => (speckLabel[t] = i)));
+  const isSpeck = faces.map((f) => !f.keep && f.tris.reduce((a, t) => a + mesh.area[t], 0) < SPECK);
+  const SHARP_COS = Math.cos((30 * Math.PI) / 180);
+  faces = faces.map((f, i) => {
+    if (!isSpeck[i] || f.surf?.kind === 'bspline') return f;
+    if (f.surf?.kind === 'plane' && f.err <= opt.eps) {
+      let touchesFreeOrCurvedSpeck = false;
+      for (const t of f.tris) {
+        for (let k = 0; k < 3; k++) {
+          const w = mesh.adj[t * 3 + k];
+          if (w < 0 || speckLabel[w] === i || speckLabel[w] < 0) continue;
+          const d = mesh.normal[t * 3] * mesh.normal[w * 3] + mesh.normal[t * 3 + 1] * mesh.normal[w * 3 + 1] + mesh.normal[t * 3 + 2] * mesh.normal[w * 3 + 2];
+          if (d < SHARP_COS) continue;
+          const nb = faces[speckLabel[w]];
+          if (!nb.surf || nb.surf.kind === 'bspline' || (isSpeck[speckLabel[w]] && nb.surf.kind !== 'plane')) {
+            touchesFreeOrCurvedSpeck = true;
+            break;
+          }
+        }
+        if (touchesFreeOrCurvedSpeck) break;
+      }
+      if (!touchesFreeOrCurvedSpeck) return f;
+    }
+    return { ...f, surf: null, err: 0 };
+  });
+  tell?.(BAR.grow + (BAR.sheets - BAR.grow) * 0.7, 'Fitting swept and free-form areas');
+  faces = gaussExtrusions(mesh, faces, opt);
   if (!(globalThis as { __noSheets?: boolean }).__noSheets) faces = sheetAreas(mesh, faces, opt);
   faces = absorbSpecks(mesh, faces);
+  if (opt.clean !== false) faces = joinSameSurface(mesh, faces, opt);
   stage?.('chains and sheets', faces);
   return faces;
 }
@@ -301,7 +400,9 @@ function fillFaces(mesh: Mesh, opt: SegmentOptions, r: Reading, tell: Tell): { l
   }
   const left: number[] = [];
   for (const g of sheets) if (!g.surf) for (const t of g.tris) left.push(t);
-  const { faces: regions, facets } = coverScraps(mesh, sheets.filter((g) => g.surf), left, opt.eps);
+  const covered = coverScraps(mesh, sheets.filter((g) => g.surf), left, opt.eps, opt.clean !== false);
+  const regions = mergeSmoothSheets(mesh, covered.faces, opt.clean !== false);
+  const { facets } = covered;
   const label = new Int32Array(mesh.tri.length / 3).fill(-1);
   regions.forEach((g, i) => g.tris.forEach((t) => (label[t] = i)));
   // A joined free-form face that took no single sheet.
@@ -315,28 +416,9 @@ const SPECK = 0.01;
 /** The fewest triangles a piece the sheets left is offered to the fitter again with. */
 const REFIT_LEAST = 4;
 
-/**
- * The surface a patch already has: the one all its triangles were found on, the plane it lies
- * in, or a cylinder, cone, sphere or torus that holds every vertex within the point tolerance.
- */
-function ownSurface(mesh: Mesh, found: Region[], source: Int32Array, tris: number[], opt: SegmentOptions): { surf: Surface; err: number } | null {
-  const first = found[source[tris[0]]].surf;
-  if (first && first.kind !== 'bspline' && tris.every((t) => found[source[t]].surf === first)) {
-    return { surf: first, err: Math.max(...new Set(tris.map((t) => found[source[t]].err))) };
-  }
-  const pts = [...new Set(tris.flatMap((t) => triVerts(mesh, t)))].map((v) => vtx(mesh.pos, v));
-  const plane = fitPlane(pts);
-  let err = 0;
-  for (const p of pts) { err = Math.max(err, Math.abs(distance(plane, p))); if (err > opt.eps) break; }
-  if (err <= opt.eps) return { surf: plane, err };
-  // Simple surfaces before any sheet: a patch the border map drew round one whole round face.
-  const fit = fitTris(mesh, tris, opt, ['cylinder', 'cone', 'sphere', 'torus']);
-  return fit ? { surf: fit.surf, err: fit.err } : null;
-}
-
 /** Debugging: the faces found, without building a solid. */
-export function analyse(bytes: Uint8Array, options: ConvertOptions = {}) {
-  const r = readPart(bytes, options);
+export function analyse(input: MeshInput, options: ConvertOptions = {}) {
+  const r = readPart(input, options);
   const { label, regions } = fillFaces(r.mesh, r.opt, r, () => {});
   return { mesh: r.mesh, opt: { ...r.opt, diag: r.diag }, label, regions };
 }

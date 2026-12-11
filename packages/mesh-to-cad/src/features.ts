@@ -3,7 +3,7 @@
 // triangle is ever a face of its own because nothing else would take it.
 
 import { type Mesh, triCentroid, triNormal, triVerts, vtx } from './mesh';
-import { type Region, type SegmentOptions, fitTris } from './segment';
+import { type Region, type SegmentOptions, fitTris, steinerChordVerts } from './segment';
 import { type Surface, distance, fitPlane, normalAt } from './surfaces';
 import { cross, dot, norm, sub } from './linalg';
 
@@ -29,7 +29,10 @@ export function proves(m: Mesh, f: Region): boolean {
   if (!f.surf || f.surf.kind === 'bspline') return false;
   if (f.surf.kind !== 'plane' && f.tris.length < PROVEN_TRIS) return false;
   const vs = vertsOf(m, f.tris);
-  if (f.surf.kind === 'plane' && (f.tris.length <= PROVEN_TRIS || vs.size < PROVEN_VERTS.plane)) return smoothFlat(m, f.tris);
+  if (f.surf.kind === 'plane') {
+    const steiner = f.tris.length > PROVEN_TRIS ? steinerChordVerts(m, f.tris, 2e-4).size : 0;
+    if (f.tris.length - steiner <= PROVEN_TRIS || vs.size - steiner < PROVEN_VERTS.plane) return smoothFlat(m, f.tris);
+  }
   if (vs.size < (f.surf.kind === 'plane' ? PROVEN_VERTS.plane : PROVEN_VERTS.curved)) return false;
   return shows(m, f.surf, vs) && holdsFacets(m, f.surf, f.tris);
 }
@@ -78,15 +81,19 @@ export function smoothFlat(m: Mesh, tris: number[]): boolean {
   // smoothly too. Two or more in one plane, and big enough to be drawn, can be a face.
   if (tris.length < 2 || area < 0.05) return false;
   const sharp = Math.cos(STEP_MOST);
+  const mySteiner = tris.length > 2 ? steinerChordVerts(m, tris, 2e-4).size : 0;
+  const myEff = Math.max(1, tris.length - mySteiner);
   for (const t of tris) for (let k = 0; k < 3; k++) {
     const w = m.adj[t * 3 + k];
     if (w < 0 || own.has(w)) continue;
     const turn = dot(triNormal(m, t), triNormal(m, w));
     if (turn >= EXACT_FLAT || turn <= sharp) continue;
     // The flat piece across the step (one triangle, if it lies in no plane with others), by the
-    // size of its triangles against this one's.
+    // size of its unsplit facets against this one's.
     const other = flatPiece(m, w, own);
-    const mine = area / tris.length, each = other.reduce((a, x) => a + m.area[x], 0) / other.length;
+    const otherSteiner = other.length > 2 ? steinerChordVerts(m, other, 2e-4).size : 0;
+    const otherEff = Math.max(1, other.length - otherSteiner);
+    const mine = area / myEff, each = other.reduce((a, x) => a + m.area[x], 0) / otherEff;
     if (Math.max(mine, each) < STRIP_RATIO * Math.min(mine, each)) return false;
   }
   return true;
@@ -100,8 +107,8 @@ function flatPiece(m: Mesh, t: number, not: Set<number>): number[] {
     const w = m.adj[piece[i] * 3 + k];
     if (w < 0 || seen.has(w) || not.has(w)) continue;
     seen.add(w);
-    if (dot(triNormal(m, w), n0) < 1 - 1e-8) continue;
-    if (triVerts(m, w).every((v) => { const p = vtx(m.pos, v); return Math.abs((p[0] - o[0]) * n0[0] + (p[1] - o[1]) * n0[1] + (p[2] - o[2]) * n0[2]) <= 1e-6 * (1 + Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2])); })) piece.push(w);
+    if (dot(triNormal(m, w), n0) < 1 - 1e-4) continue;
+    if (triVerts(m, w).every((v) => { const p = vtx(m.pos, v); return Math.abs((p[0] - o[0]) * n0[0] + (p[1] - o[1]) * n0[1] + (p[2] - o[2]) * n0[2]) <= Math.max(5e-4, 1e-6 * (1 + Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]))); })) piece.push(w);
   }
   return piece;
 }
@@ -155,19 +162,63 @@ export function growOnSurfaces(m: Mesh, faces: Region[], opt: SegmentOptions): {
   const senses = kept.map((f) => (f.surf ? sense(m, f) : 1));
   const tolOf = kept.map((f) => Math.max(opt.eps, 1.5 * f.err));
   const P = (v: number) => vtx(m.pos, v);
+  // Measured chord sag per curved analytic face: lets CSG chord-split triangles (two corners on the
+  // surface and one boolean Steiner corner lying on the facet chord inside the curve) join cleanly.
+  const chordSagOf = kept.map((f) => {
+    const s = f.surf;
+    if (!s || s.kind === 'plane' || s.kind === 'bspline' || s.kind === 'extrusion' || s.kind === 'revolution') return 0;
+    let sag = 0;
+    for (const t of f.tris) {
+      sag = Math.max(sag, Math.abs(distance(s, triCentroid(m, t))));
+      const [a, b, c] = triVerts(m, t).map(P);
+      for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+        sag = Math.max(sag, Math.abs(distance(s, [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2, (u[2] + v[2]) / 2])));
+      }
+    }
+    return 1.35 * sag;
+  });
+  const bowSignOf = kept.map((f) => {
+    const s = f.surf;
+    if (!s || s.kind === 'plane' || s.kind === 'bspline' || s.kind === 'extrusion' || s.kind === 'revolution') return 0;
+    let sum = 0;
+    for (const t of f.tris) sum += distance(s, triCentroid(m, t));
+    return sum <= 0 ? -1 : 1;
+  });
   /** How far the triangle's corners sit off face i's surface, or Infinity if it does not lie on it. */
   const off = (t: number, i: number): number => {
-    // A round takes nothing more; a face with no surface has nothing to take with.
-    if (kept[i].keep === 'round' || !kept[i].surf) return Infinity;
+    if (!kept[i].surf) return Infinity;
     const s = kept[i].surf as Surface;
+    // Free-form / canal rounds take nothing more; analytic rounds (cylinder/torus/sphere) may claim
+    // exact or CSG chord-split triangles lying on their own analytic surface.
+    if (kept[i].keep === 'round' && s.kind === 'bspline') return Infinity;
     // A main face decided before this reading takes a triangle only as part of itself: its facet too.
     if (kept[i].keep === 'main' && !holdsFacets(m, s, [t])) return Infinity;
     let worst = 0;
+    let overCount = 0;
+    let allInward = true;
     for (const v of triVerts(m, t)) {
-      worst = Math.max(worst, Math.abs(distance(s, P(v))));
-      if (worst > tolOf[i]) return Infinity;
+      const sd = distance(s, P(v));
+      const ad = Math.abs(sd);
+      if (ad > tolOf[i]) {
+        overCount++;
+        if (bowSignOf[i] * sd < -tolOf[i]) allInward = false;
+      }
+      worst = Math.max(worst, ad);
     }
-    if (!(kept[i].keep && onAxis(m, s, t, opt.eps)) && senses[i] * dot(triNormal(m, t), normalAt(s, triCentroid(m, t))) < 0.5) return Infinity;
+    const nDot = senses[i] * dot(triNormal(m, t), normalAt(s, triCentroid(m, t)));
+    if (overCount > 0) {
+      // Allow CSG Steiner vertices lying on the inward chord of a curved analytic facet when at
+      // least one corner sits on the surface and the facet normal matches the surface tightly.
+      const allowChord = opt.clean !== false
+        && overCount <= 2
+        && allInward
+        && chordSagOf[i] > tolOf[i]
+        && worst <= chordSagOf[i]
+        && nDot >= 0.96
+        && holdsFacets(m, s, [t]);
+      if (!allowChord) return Infinity;
+    }
+    if (!(kept[i].keep && onAxis(m, s, t, opt.eps)) && nDot < 0.5) return Infinity;
     return worst;
   };
   let frontier: number[] = [];
@@ -228,7 +279,7 @@ export function readLeftovers(m: Mesh, pool: number[], opt: SegmentOptions): Reg
     let err = 0;
     for (const p of pts) err = Math.max(err, Math.abs(distance(plane, p)));
     if (err <= opt.eps) { out.push({ tris: part, surf: plane, err }); continue; }
-    const fit = pts.length >= 7 ? fitTris(m, part, opt, ['cylinder', 'cone', 'sphere', 'torus']) : null;
+    const fit = pts.length >= 7 ? fitTris(m, part, opt, ['cylinder', 'cone', 'sphere', 'torus'], opt.clean !== false) : null;
     if (fit && shows(m, fit.surf, vertsOf(m, part)) && holdsFacets(m, fit.surf, part)) { out.push({ tris: part, surf: fit.surf, err: fit.err }); continue; }
     // No one surface: its flat units, for the joins to read (strips of one round, run along one
     // direction, are one cylinder). What no join takes ends free-form.

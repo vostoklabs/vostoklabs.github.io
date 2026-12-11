@@ -16,7 +16,7 @@
 
 import { type V3, dot, norm, sub } from './linalg';
 import { type Mesh, connected, triCentroid, triVerts, vtx } from './mesh';
-import { type Region, type SegmentOptions } from './segment';
+import { type Region, type SegmentOptions, steinerChordVerts } from './segment';
 import { type Analytic, type Surface, distance } from './surfaces';
 import { liesOnFace, senseOfFace } from './features';
 
@@ -468,9 +468,26 @@ export function joinSameSurface(m: Mesh, faces: Region[], opt: SegmentOptions): 
   const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
   const size = (i: number) => faces[i].tris.length;
   const P = (v: number) => vtx(m.pos, v);
-  const lies = (s: Surface, i: number) => {
-    for (const t of faces[i].tris) for (const v of triVerts(m, t)) if (Math.abs(distance(s, P(v))) > opt.eps) return false;
+  const lies = (s: Surface, i: number, tol = opt.eps) => {
+    const steiner = s.kind === 'plane' ? null : steinerChordVerts(m, faces[i].tris, opt.eps);
+    for (const t of faces[i].tris) for (const v of triVerts(m, t)) {
+      if (steiner?.has(v)) continue;
+      if (Math.abs(distance(s, P(v))) > tol) return false;
+    }
     return true;
+  };
+  const sameAnalyticTwin = (a: Surface | null, b: Surface | null, tol: number): boolean => {
+    if (!a || !b || a.kind !== b.kind) return false;
+    if (a.kind === 'cylinder' && b.kind === 'cylinder') {
+      return 1 - Math.abs(dot(a.a, b.a)) < 1e-4 && Math.abs(a.r - b.r) <= Math.max(tol * 2, 1e-3 * a.r) && offLine(b.o, a) <= Math.max(tol * 4, 2e-3);
+    }
+    if (a.kind === 'cone' && b.kind === 'cone') {
+      return 1 - Math.abs(dot(a.a, b.a)) < 1e-4 && Math.abs(a.ang - b.ang) <= 1e-3 && norm(sub(a.apex, b.apex)) <= Math.max(tol * 10, 5e-3);
+    }
+    if (a.kind === 'sphere' && b.kind === 'sphere') {
+      return Math.abs(a.r - b.r) <= Math.max(tol * 2, 1e-3 * a.r) && norm(sub(a.c, b.c)) <= Math.max(tol * 4, 2e-3);
+    }
+    return false;
   };
   // A main face decided before this reading joins nothing that does not lie on it as a face: each
   // joining face is tested against the main face's own surface, corners, facets and facing.
@@ -496,11 +513,17 @@ export function joinSameSurface(m: Mesh, faces: Region[], opt: SegmentOptions): 
   for (let t = 0; t < nT; t++) for (let k = 0; k < 3; k++) {
     const w = m.adj[t * 3 + k], i = label[t], j = label[w];
     if (w < 0 || i < 0 || j < 0 || root(i) === root(j)) continue;
-    if (faces[i].keep === 'round' || faces[j].keep === 'round') continue;
     const a = faces[i].surf, b = faces[j].surf;
-    if (a && a === b) { unite(i, j); continue; }
-    // The smaller face onto the larger one's surface, once per pair.
+    if (a && a === b && !(faces[i].keep === 'round' && a.kind === 'bspline')) { unite(i, j); continue; }
+    // Two split pieces of the exact same analytic cylinder/cone/sphere (including analytic rounds
+    // healed across a CSG chord-split wedge) unite into one clean face.
     const [big, small] = size(i) >= size(j) ? [i, j] : [j, i];
+    if (opt.clean !== false && (sameAnalyticTwin(a, b, opt.eps) || (a && b && a.kind === b.kind && a.kind !== 'plane' && a.kind !== 'bspline' && lies(faces[big].surf!, small, Math.max(opt.eps * 2, 1.5 * faces[big].err))))) {
+      unite(i, j);
+      continue;
+    }
+    if (faces[i].keep === 'round' || faces[j].keep === 'round') continue;
+    // The smaller face onto the larger one's surface, once per pair.
     const s = faces[big].surf;
     const key = `${big}:${small}`;
     if (!s || s.kind === 'bspline' || asked.has(key)) continue;
@@ -521,7 +544,9 @@ export function joinSameSurface(m: Mesh, faces: Region[], opt: SegmentOptions): 
   return out;
 }
 
-/** A face joined from faces one of which was a main face is a main face. */
-export function keptOf(members: Region[]): { keep?: 'main' } {
-  return members.some((f) => f.keep === 'main') ? { keep: 'main' } : {};
+/** A face joined from faces one of which was a main face is a main face; joined analytic rounds stay round. */
+export function keptOf(members: Region[]): { keep?: 'main' | 'round' } {
+  if (members.some((f) => f.keep === 'main')) return { keep: 'main' };
+  if (members.every((f) => f.keep === 'round')) return { keep: 'round' };
+  return {};
 }

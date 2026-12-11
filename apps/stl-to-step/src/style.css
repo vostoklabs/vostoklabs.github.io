@@ -1,32 +1,19 @@
-/* App-specific styles only.
+/* App-specific styles only. Structural chrome, buttons, tokens and forms come from @vostok/ui-kit. */
 
-   Everything structural already comes from @vostok/ui-kit/styles.css:
-     tokens.css       colours, spacing, radii, fonts   (var(--accent), …)
-     base.css         .vl-section .vl-label .vl-hint .vl-btn .vl-row
-     components.css   sliders, toggles, colour rows, dialogs, toasts, footer, topbar
-     font-picker.css  the font cards and the font library
-     patterns.css     stage overlays, status line, preview bar
-     editor-shell.css the settings rail
-     app-shell.css    the three-column layout and its panels
-   plus @vostok/plates/plates.css for the build-plate picker, and @vostok/fonts/fonts.css
-   for the font cards' previews.
-
-   If you find yourself restyling one of those, fix it in the ui-kit instead —
-   that is what keeps every generator looking like the same product. */
-
-/* The page frame — background, text colour, fonts, margin — comes from the kit's
-   root.css. A generator only adds this: it fills the viewport, so the page itself
-   never scrolls (the panels do). */
 body {
   overflow: hidden;
 }
 
-/* The two views fill the stage behind the overlays, side by side: the STL and the STEP. */
+/* Stage viewport: single full-bleed pane by default (Concept B), or 50/50 Split (Concept A). */
 .sts-stage-canvas {
   position: absolute;
   inset: 0;
   z-index: 0;
   display: grid;
+  grid-template-columns: 1fr;
+}
+
+.sts-stage-canvas--split {
   grid-template-columns: 1fr 1fr;
 }
 
@@ -35,11 +22,14 @@ body {
   min-width: 0;
 }
 
-.sts-pane + .sts-pane {
+.sts-stage-canvas--split .sts-pane + .sts-pane {
   border-left: 1px solid var(--line);
 }
 
-/* A viewer mounts its canvas here. */
+.sts-pane[hidden] {
+  display: none;
+}
+
 .sts-view {
   position: absolute;
   inset: 0;
@@ -49,19 +39,115 @@ body {
   display: block;
 }
 
-/* Which view is which, at the top of each: the foot of the stage holds the status and the hint. */
+/* Pane label (shown in Split mode so Source and STEP are unmistakable). */
 .sts-pane__name {
   position: absolute;
-  left: 50%;
-  top: var(--space-4);
-  transform: translateX(-50%);
-  font-size: var(--fs-body);
+  left: var(--space-4);
+  bottom: var(--space-6);
+  font-size: var(--fs-small);
   font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--muted);
   pointer-events: none;
 }
 
-/* The face list: each kind of surface found and how many; a dot for its colour in the colour view. */
+/* Compact active-file card (replaces the tall drop zone once a file is open). */
+.sts-file-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-2);
+}
+
+.sts-file-card--drag {
+  border-color: var(--accent);
+}
+
+.sts-file-card__meta {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.sts-file-card__name {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sts-file-card__sub {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Health & Accuracy badges + 3-column KPI strip. */
+.sts-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.sts-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-s);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.sts-badge--ok {
+  color: var(--accent-2);
+  border-color: color-mix(in srgb, var(--accent-2) 35%, transparent);
+  background: color-mix(in srgb, var(--accent-2) 12%, transparent);
+}
+
+.sts-badge--warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.sts-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.sts-kpi {
+  display: grid;
+  gap: 2px;
+}
+
+.sts-kpi__label {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.sts-kpi__value {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Key-value rows & surface legend. */
 .sts-kinds {
   display: grid;
   gap: var(--space-2);
@@ -74,14 +160,47 @@ body {
   font-size: var(--fs-body);
 }
 
+.sts-kind--pickable {
+  cursor: pointer;
+  padding: 2px var(--space-1);
+  margin: 0 calc(var(--space-1) * -1);
+  border-radius: var(--radius-s);
+}
+
+.sts-kind--pickable:hover,
+.sts-kind--active {
+  background: var(--panel-2);
+}
+
 .sts-kind__dot {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border-radius: var(--radius-pill);
+  flex-shrink: 0;
 }
 
 .sts-kind__count {
   margin-left: auto;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* Selected face card. */
+.sts-face-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.sts-face-sub {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sts-footer-stack {
+  display: grid;
+  gap: var(--space-2);
 }
