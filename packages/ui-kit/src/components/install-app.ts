@@ -1,5 +1,4 @@
-import { el } from '../dom';
-import { ICONS, svgEl } from '../icons';
+import { ICONS } from '../icons';
 import { button, type ButtonEmphasis, type ButtonHandle } from './button';
 
 /** Chrome's and Edge's offer to install the page's app: what `beforeinstallprompt` carries. */
@@ -50,7 +49,7 @@ function track<T extends HTMLElement>(node: T): T {
 }
 
 export interface InstallAppButtonOptions {
-  /** Default 'Install app'. */
+  /** Default 'Download app'. */
   label?: string;
   /** Default `plain`. */
   emphasis?: ButtonEmphasis;
@@ -58,33 +57,17 @@ export interface InstallAppButtonOptions {
   block?: boolean;
 }
 
-/** "Install app": opens the browser's install dialog for the page's app (its own window and
+/** "Download app": opens the browser's install dialog for the page's app (its own window and
  *  icon, working offline). Shown only while the browser offers that, so it is hidden in Safari
- *  and Firefox, in an installed app and everywhere the page has no manifest. */
+ *  and Firefox, in an installed app and everywhere the page has no manifest. The generator
+ *  header carries one beside the name. */
 export function installAppButton(opts: InstallAppButtonOptions = {}): ButtonHandle {
   return track(button({
-    label: opts.label ?? 'Install app',
+    label: opts.label ?? 'Download app',
     icon: ICONS.download,
     emphasis: opts.emphasis,
     block: opts.block,
     title: 'Its own window and icon, and it works offline',
     onClick: install,
   }));
-}
-
-/** The same, in the top bar's look (topbarLinks puts it there). Where the bar is too narrow for
- *  the label on one line it shows the icon alone, so the label is its own span and the tooltip
- *  names the button. */
-export function topbarInstallButton(): HTMLButtonElement {
-  const b = el('button', {
-    className: 'vl-topbar-btn vl-topbar-btn--install',
-    attrs: {
-      type: 'button',
-      'aria-label': 'Install app',
-      title: 'Install app: its own window and icon, and it works offline',
-    },
-  }) as HTMLButtonElement;
-  b.append(svgEl(ICONS.download), el('span', { className: 'vl-topbar-btn__label', text: 'Install app' }));
-  b.addEventListener('click', install);
-  return track(b);
 }

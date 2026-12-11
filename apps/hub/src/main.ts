@@ -1,7 +1,7 @@
 // Vostok Labs Hub: the browser half. Every page arrives prerendered (src/site/), with its
 // stylesheet linked from index.html; this only adds what needs a script: the catalogue's search
 // and filters, the gallery strip, the membership term switch, the licence finder and an
-// installable app's Install app button.
+// installable app's Download app button.
 
 import { BRAND } from '@vostok/brand';
 import { el, installAppButton, linkButton, resolveTheme, searchField, segmentedControl } from '@vostok/ui-kit';
@@ -209,7 +209,7 @@ function homeFilter(): void {
   apply();
 }
 
-// An installable app's page: its Install app button (the page links the app's manifest).
+// An installable app's page: its Download app button (the page links the app's manifest).
 document.querySelector('[data-install-app]')?.replaceWith(installAppButton({ block: true }));
 
 gallery();

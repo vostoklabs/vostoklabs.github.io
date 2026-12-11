@@ -6,6 +6,7 @@ import { button } from './button';
 import { openChangelog, type ChangelogOptions } from './changelog';
 import { isDesktop } from '../host-env';
 import { projectAccept } from './project-file';
+import { installAppButton } from './install-app';
 
 /* Shared chrome for every Vostok generator so they all look the same: a header
    (name + description + "Made by Vostok Labs"), an optional dismissable quality
@@ -51,8 +52,15 @@ export interface GeneratorHeaderOptions {
 
 /** Title + description + "Made by Vostok Labs" — the top of every generator sidebar. */
 export function generatorHeader(opts: GeneratorHeaderOptions): HTMLElement {
-  const children: HTMLElement[] = [
+  // Beside the name, "Download app" for the site's installable apps: hidden unless the browser
+  // offers to install the page's app, so MakerLab, offline copies, dev servers and every app
+  // not marked installable never show it. It wraps under a name too long to share the line.
+  const titleRow = el('div', { className: 'vl-app-title-row' }, [
     el('h1', { className: 'vl-app-title', text: opts.title }),
+    ...(isDesktop() ? [] : [installAppButton({ emphasis: 'tonal' })]),
+  ]);
+  const children: HTMLElement[] = [
+    titleRow,
     ...(opts.description ? [el('p', { className: 'vl-app-subtitle', text: opts.description })] : []),
   ];
 

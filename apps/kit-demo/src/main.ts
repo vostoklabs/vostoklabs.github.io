@@ -238,7 +238,7 @@ app.append(
   group('Chrome'),
   fullWidth(entry('topbarLinks()', 'Topbar', 'The standard generator header: all generators and commercial license on the left, donate actions on the right.', topbarLinks())),
   fullWidth(entry('topbarLinks({ lifetimeLicence })', 'Topbar with lifetime licence', 'The same header with a lifetime commercial licence offer in the middle. Opens the offer; buying happens on the store.', topbarLinks({ lifetimeLicence: { product: 'Demo Generator', href: BRAND.urls.buyMeACoffee, terms: ['Sell physical prints', 'Pay once, get a lifetime license', 'No subscription'] } }))),
-  entry('installAppButton({ block: true })', 'Install app', 'Opens the browser\'s install dialog. Hidden here: it shows only on a page the browser offers to install (an installable app on the site, or its hub page).', installAppButton({ block: true })),
+  entry('installAppButton({ block: true })', 'Download app', 'Opens the browser\'s install dialog. Hidden here: it shows only on a page the browser offers to install (an installable app on the site, or its hub page).', installAppButton({ block: true })),
   entry(
     'lifetimeLicenceButton()',
     'Lifetime licence button',
