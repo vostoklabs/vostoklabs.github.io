@@ -14,6 +14,42 @@ export interface ProjectShape {
    * older file carrying them all opens, whichever app saved it.
    */
   keys: readonly string[];
+  /**
+   * The app's own file type, without the dot ('vlbox'): Save writes it (`projectFileName`), Load
+   * takes it as well as .json (`projectAccept`), and the installed app opens it on a double-click
+   * (`openLaunchedProject`). Omit and projects are .json, as before. The file is JSON either way.
+   */
+  fileType?: string;
+}
+
+/** The name to save a project under: `<base>.<fileType>`, or `<base>.json` without one. */
+export function projectFileName(shape: ProjectShape, base: string): string {
+  return `${base}.${shape.fileType ?? 'json'}`;
+}
+
+/** What Load's file picker accepts: JSON, and the app's own file type when it has one. A file
+ *  saved before the app had its own type is a .json, so that stays accepted. */
+export function projectAccept(fileType?: string): string {
+  return fileType ? `application/json,.json,.${fileType}` : 'application/json';
+}
+
+/** Chrome's and Edge's hand-over of the files an installed app was opened with. */
+interface LaunchQueue {
+  setConsumer(consumer: (params: { files?: readonly FileSystemHandle[] }) => void): void;
+}
+
+/**
+ * Opens the project an installed app was launched with: double-clicked in Explorer or Finder, or
+ * "Open with". Call it once the app is ready to load, with the function Load uses, so a
+ * double-clicked file takes the same path as a picked one. Anywhere else (a browser tab, Safari,
+ * Firefox, an app opened without a file) it does nothing.
+ */
+export function openLaunchedProject(open: (file: File) => unknown): void {
+  const queue = (globalThis as { launchQueue?: LaunchQueue }).launchQueue;
+  queue?.setConsumer(async ({ files }) => {
+    const handle = files?.[0];
+    if (handle?.kind === 'file') open(await (handle as FileSystemFileHandle).getFile());
+  });
 }
 
 /**

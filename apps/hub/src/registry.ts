@@ -39,6 +39,9 @@ export interface Generator {
    *  copy (scripts/site-install.mjs), and its page here an Install app button. Needs icons at
    *  public/app-icons/<route>-192.png and -512.png. */
   installable?: boolean;
+  /** An installable app's own project file type, without the dot ('vlbox'): the installed app
+   *  opens it on a double-click. The same as the app's ProjectShape.fileType. */
+  projectFile?: string;
 }
 
 export interface Media {

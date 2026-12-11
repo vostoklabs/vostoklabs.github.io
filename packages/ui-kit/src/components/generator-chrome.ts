@@ -5,6 +5,7 @@ import { themeToggleButton } from './theme';
 import { button } from './button';
 import { openChangelog, type ChangelogOptions } from './changelog';
 import { isDesktop } from '../host-env';
+import { projectAccept } from './project-file';
 
 /* Shared chrome for every Vostok generator so they all look the same: a header
    (name + description + "Made by Vostok Labs"), an optional dismissable quality
@@ -235,6 +236,8 @@ export interface ProjectActionsOptions {
    * save at all. Explicit, so every combination is correct rather than assumed.
    */
   hostOwnsProjects?: boolean;
+  /** The app's own project file type (`ProjectShape.fileType`), which Load takes beside .json. */
+  fileType?: string;
 }
 
 /**
@@ -247,7 +250,7 @@ export interface ProjectActionsOptions {
  */
 export function projectActions(opts: ProjectActionsOptions): HTMLElement {
   const fileInput = el('input', {
-    attrs: { type: 'file', accept: 'application/json', hidden: '' },
+    attrs: { type: 'file', accept: projectAccept(opts.fileType), hidden: '' },
   }) as HTMLInputElement;
   fileInput.addEventListener('change', () => {
     const f = fileInput.files?.[0];

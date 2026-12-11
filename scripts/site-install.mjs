@@ -5,8 +5,8 @@
 // Run by the Pages deploy after "Share the fonts", once every app is in place under <site>/<route>/.
 // The apps are the live entries of generators.json marked "installable" (the hub gives their pages
 // an Install app button from the same mark). For each it writes <route>/manifest.webmanifest (name
-// and description from generators.json, icons from <site>/app-icons/<route>-192.png and -512.png)
-// and <route>/sw.js (site-install.sw.js with the list of files it keeps), and links both from
+// and description from generators.json, icons from <site>/app-icons/<route>-192.png and -512.png,
+// and its "projectFile" type as a file the installed app opens) and <route>/sw.js (site-install.sw.js with the list of files it keeps), and links both from
 // <route>/index.html. The worker keeps every file in <route>/ and every font in the shared font
 // folder that the app's code or stylesheets name.
 //
@@ -81,6 +81,15 @@ for (const route of routes) {
   const missing = [...fonts].filter((f) => !existsSync(join(site, f)));
   if (missing.length) problems.push(`${route}: uses ${missing[0]}${missing.length > 1 ? ` and ${missing.length - 1} more` : ''}, not in the site`);
 
+  // Its own project file type ("projectFile"), which the installed app opens on a double-click.
+  // The app saves it under the same name (ProjectShape.fileType), so its code must name it.
+  const type = app.projectFile;
+  if (type !== undefined && !/^[a-z0-9]+$/.test(type)) problems.push(`${route}: projectFile "${type}" must be letters and digits, no dot`);
+  else if (type && !files.some((f) => f.endsWith('.js') && readFileSync(join(root, f), 'utf8').includes(`"${type}"`))) {
+    problems.push(`${route}: generators.json says it saves .${type} files, but its code never names "${type}"`);
+  }
+
+  const iconList = icons.map(({ size, file }) => ({ src: `../${file}`, sizes: `${size}x${size}`, type: 'image/png' }));
   const manifest = {
     id: `/${route}/`,
     name: app.name,
@@ -88,7 +97,8 @@ for (const route of routes) {
     start_url: './',
     scope: './',
     display: 'standalone',
-    icons: icons.map(({ size, file }) => ({ src: `../${file}`, sizes: `${size}x${size}`, type: 'image/png' })),
+    icons: iconList,
+    ...(type ? { file_handlers: [{ action: './', accept: { [`application/vnd.vostoklabs.${type}+json`]: [`.${type}`] }, icons: iconList }] } : {}),
   };
   const head =
     '<link rel="manifest" href="manifest.webmanifest">' +

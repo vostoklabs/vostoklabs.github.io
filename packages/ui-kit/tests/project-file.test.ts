@@ -3,7 +3,9 @@
 
     pnpm --filter @vostok/ui-kit test
 */
-import { readProjectFile, markProject, type ProjectShape } from '../src/components/project-file';
+import {
+  readProjectFile, markProject, projectFileName, projectAccept, openLaunchedProject, type ProjectShape,
+} from '../src/components/project-file';
 
 const toasts: string[] = [];
 const fakeNode = () => ({
@@ -98,6 +100,27 @@ check('JSON that is not an object is refused (an array, null, a number)',
   (await opened('m.json', '[1]')) === null && (await opened('n.json', 'null')) === null && (await opened('o.json', '7')) === null && applied.length === 0);
 check('without a shape nothing is checked, as before',
   same(await readProjectFile(fileOf('p.json', utf8(json)))) && JSON.stringify(await readProjectFile(fileOf('q.json', utf8('{}')))) === '{}');
+
+// The app's own file type: saved under it, picked beside .json, opened when the installed app is.
+const ownType: ProjectShape = { app: 'box-generator', keys: ['style'], fileType: 'vlbox' };
+check("a project is saved as the app's own type, or .json without one",
+  projectFileName(ownType, 'box-generator-project') === 'box-generator-project.vlbox' &&
+    projectFileName({ app: 'x', keys: [] }, 'p') === 'p.json');
+check('Load takes the own type beside .json, and only JSON without one',
+  projectAccept('vlbox') === 'application/json,.json,.vlbox' && projectAccept() === 'application/json');
+type Consumer = (params: { files?: unknown[] }) => Promise<void> | void;
+let consumer: Consumer | null = null;
+const launched: string[] = [];
+openLaunchedProject((f) => launched.push(f.name));
+check('without launchQueue (a browser tab, Safari, Firefox) nothing is asked for', consumer === null && launched.length === 0);
+(globalThis as Record<string, unknown>).launchQueue = { setConsumer: (c: Consumer) => { consumer = c; } };
+openLaunchedProject((f) => launched.push(f.name));
+await consumer!({ files: [{ kind: 'file', getFile: async () => ({ name: 'my box.vlbox' }) }] });
+await consumer!({});
+await consumer!({ files: [] });
+await consumer!({ files: [{ kind: 'directory' }] });
+check('a launched file goes to the load function; no file, or a folder, does nothing',
+  launched.length === 1 && launched[0] === 'my box.vlbox');
 
 console.log(`\nproject file: ${pass} passed, ${fails.length} failed`);
 if (fails.length) process.exit(1);

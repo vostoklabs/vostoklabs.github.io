@@ -27,6 +27,8 @@ export interface SidebarFooterOptions {
   themeStorageKey?: string;
   /** The host draws Save and Open itself. See the note on `ProjectActionsOptions`. */
   hostOwnsProjects?: boolean;
+  /** The app's own project file type (`ProjectShape.fileType`), which Load takes beside .json. */
+  projectFileType?: string;
 
   /** Extra elements to append after the project actions (e.g. a share button). */
   extra?: HTMLElement[];
@@ -51,6 +53,7 @@ export function sidebarFooter(opts: SidebarFooterOptions): HTMLElement {
     theme: opts.theme,
     themeStorageKey: opts.themeStorageKey,
     hostOwnsProjects: opts.hostOwnsProjects,
+    fileType: opts.projectFileType,
   });
 
   const children: (HTMLElement | Node)[] = [ep, pa];

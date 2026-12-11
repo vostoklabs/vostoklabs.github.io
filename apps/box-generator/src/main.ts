@@ -27,10 +27,12 @@ import {
   markProject,
   nudgePad,
   openImageEditor,
+  openLaunchedProject,
   openSvgImport,
   paletteRow,
   panelCredit,
   previewBar,
+  projectFileName,
   readProjectFile,
   section,
   segmentedControl,
@@ -210,6 +212,9 @@ const LID_COMMIT = 0.15;
 const PROJECT_FILE: ProjectShape = {
   app: 'box-generator',
   keys: ['style', 'length', 'width'] satisfies (keyof BoxSettings)[],
+  // Its own file type, which the installed app opens on a double-click. The same as
+  // "projectFile" in generators.json, which the site's manifest declares it from.
+  fileType: 'vlbox',
 };
 
 const SIZES_KEY = 'box-generator-sizes';
@@ -2573,32 +2578,36 @@ const footer = sidebarFooter({
   onSave: () =>
     downloadFile(
       JSON.stringify(markProject(PROJECT_FILE, serializeSettings(settings)), null, 2),
-      'box-generator-project.json',
+      projectFileName(PROJECT_FILE, 'box-generator-project'),
       'application/json',
     ),
-  onLoad: (file?: File) =>
-    file &&
-    readProjectFile(
-      file,
-      (data) => {
-        settings = coerceSettings((data && typeof data === 'object' ? data : {}) as Record<string, unknown>);
-        loadedPictures.clear();
-        finishesBeforeLayers = null;
-        selectLast();
-        userEditedSize = false;
-        // The file says how the box looks: that is a choice made.
-        userEditedLook = true;
-        currentT = settings.pose === 'open' ? 1 : 0;
-        targetT = currentT;
-        showSettings();
-        triggerRebuild(true);
-        history.reset();
-        toast('Project loaded', { kind: 'ok' });
-      },
-      PROJECT_FILE,
-    ),
+  onLoad: (file?: File) => file && openProjectFile(file),
+  projectFileType: PROJECT_FILE.fileType,
   themeStorageKey: 'box-generator-theme',
 });
+
+/** Load's one path: a picked file and a file the installed app was opened with both come here. */
+function openProjectFile(file: File) {
+  return readProjectFile(
+    file,
+    (data) => {
+      settings = coerceSettings((data && typeof data === 'object' ? data : {}) as Record<string, unknown>);
+      loadedPictures.clear();
+      finishesBeforeLayers = null;
+      selectLast();
+      userEditedSize = false;
+      // The file says how the box looks: that is a choice made.
+      userEditedLook = true;
+      currentT = settings.pose === 'open' ? 1 : 0;
+      targetT = currentT;
+      showSettings();
+      triggerRebuild(true);
+      history.reset();
+      toast('Project loaded', { kind: 'ok' });
+    },
+    PROJECT_FILE,
+  );
+}
 
 const status = stageStatus('Building…');
 
@@ -3570,6 +3579,8 @@ railReady = true;
 showSettings();
 history.reset();
 triggerRebuild(true);
+// Opened by double-clicking a saved project: load it, now that everything above is ready.
+openLaunchedProject(openProjectFile);
 if (!isOnboardingDismissed()) {
   openOnboarding(onboardingHost);
 }
