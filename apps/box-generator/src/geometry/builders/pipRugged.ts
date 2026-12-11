@@ -61,9 +61,18 @@ export function buildPipRugged(wasm: any, keep: Keep, spec: ResolvedSpec): Build
   const pivotPinR = 1.10;
   const pivotBoreR = pivotPinR + Math.max(0.32, 0.40 + fitOffset);
   const catchPinR = 1.50;
+  // The jaw is a little wider than the catch pin, so with the lid pressed shut the pin is free to
+  // leave it.
+  const jawR = catchPinR + Math.max(0.1, 0.15 + fitOffset * 0.5);
   const headR = 2.90;
   const beamZ = Math.max(zPivot + 0.8, 5.80);
   const noseR = 0.50;
+  const revR = catchPinR;
+  // How far the hook reaches into the catch pin's way out of the jaw. The latch is too stiff to bend,
+  // so this is all the snap there is. Pulled up by the lid, the pin
+  // must also cross the jaw's and the pivot's play, so the latch holds; pressed shut, it flips open.
+  // (0.55 mm here locked the latch shut for good.)
+  const noseBite = Math.min(0.15, Math.max(0.03, 0.08 - fitOffset * 0.5));
 
   // Derived coordinates (1-to-1 from build_05a.js)
   const outerL = innerL + 2 * wall;
@@ -355,15 +364,26 @@ export function buildPipRugged(wasm: any, keep: Keep, spec: ResolvedSpec): Build
   // BODY 3: WORKING S-CURVE C-HOOK SNAP LATCH (1 or 2)
   // =========================================================================
   const hd45 = (headR * SQRT2) / 2;
-  const jw45 = (catchPinR * SQRT2) / 2;
-  const jawAng = (36 * Math.PI) / 180;
-  const revCx = yJaw + 2 * catchPinR * Math.cos(jawAng);
-  const revCz = zPivot + 2 * catchPinR * Math.sin(jawAng);
+  const jw45 = (jawR * SQRT2) / 2;
+  // The jaw arc ends at jawAng, where the reverse arc of the hook's neck takes over. Its innermost
+  // point stands noseBite into the way the pin leaves: straight out of the jaw, bending toward the
+  // pivot (radius L_latch) as it rises.
+  const revD = jawR + revR;
+  let jawAng = Math.acos(Math.min(1, (catchPinR - noseBite + revR) / revD));
+  for (let i = 0; i < 3; i++) {
+    const rise = revD * Math.sin(jawAng);
+    jawAng = Math.acos(Math.min(1, (catchPinR - noseBite + revR - (rise * rise) / (2 * L_latch)) / revD));
+  }
+  const jawAngDeg = (jawAng * 180) / Math.PI;
+  const revCx = yJaw + revD * Math.cos(jawAng);
+  const revCz = zPivot + revD * Math.sin(jawAng);
   const noseAng = (168 * Math.PI) / 180;
-  const noseCx = revCx + (catchPinR - noseR) * Math.cos(noseAng);
-  const noseCz = revCz + (catchPinR - noseR) * Math.sin(noseAng);
+  const noseCx = revCx + (revR - noseR) * Math.cos(noseAng);
+  const noseCz = revCz + (revR - noseR) * Math.sin(noseAng);
   const nose45 = (noseR * SQRT2) / 2;
-  const yLatchEnd = yJaw + 3.5;
+  // The tab past the jaw is what a fingernail pulls: 3 mm past the pin, ending 0.4 mm over the table
+  // when the box is shut.
+  const yLatchEnd = yJaw + Math.min(catchPinR + 3.0, zCatch - 0.4);
   const zCamEnd = Math.max(2.6, noseCz + nose45 - (yLatchEnd - (noseCx + nose45)));
 
   const stepY = yPiv + 1.0 + Math.max(0, zPivot + headR - beamZ);
@@ -377,10 +397,10 @@ export function buildPipRugged(wasm: any, keep: Keep, spec: ResolvedSpec): Build
     [yPiv + 1.0, zPivot + headR],
     [stepY, beamZ],
     [jawRampY, beamZ],
-    // C-jaw circular catch pocket CCW from 225° through bottom (270°) to +36° (= 396°)
-    ...arcPoints(yJaw, zPivot, catchPinR, 225, 396, 14, true, true),
-    // Reverse S-curve snap neck CW from 216° to 168°
-    ...arcPoints(revCx, revCz, catchPinR, 216, 168, 8, false, true),
+    // C-jaw circular catch pocket CCW from 225° through bottom (270°) to jawAng (past 360°)
+    ...arcPoints(yJaw, zPivot, jawR, 225, 360 + jawAngDeg, 14, true, true),
+    // Reverse S-curve snap neck CW from 180° + jawAng to 168°
+    ...arcPoints(revCx, revCz, revR, 180 + jawAngDeg, 168, 8, false, true),
     // Rounded snap-nose tip CW from 168° over top to 45°
     ...arcPoints(noseCx, noseCz, noseR, 168, 45, 8, false, true),
     // 45° outer cam slope -> front vertical tip -> 45° lift bevel -> flat bed -> 45° pivot-head slope

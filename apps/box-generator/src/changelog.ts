@@ -2,6 +2,24 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-11',
+    title: 'Easier to open',
+    changes: [
+      {
+        kind: 'fixed',
+        text: 'Pocket Sleeve: the sleeve no longer rubs the tray along its bottom edges, and it clicks shut like the Slide Sleeve, so the tray pulls out by its cap.',
+      },
+      {
+        kind: 'fixed',
+        text: 'Rugged: the latch flips open when you press the lid down and lift the tab, which is now longer, and it still holds the lid shut.',
+      },
+      {
+        kind: 'changed',
+        text: 'Loose and Snug now change the fit by 0.1 mm instead of 0.05 mm, enough to free a box that prints tight.',
+      },
+    ],
+  },
+  {
     date: '2026-12-09',
     title: 'Custom sections, undo/redo & guided setup',
     changes: [

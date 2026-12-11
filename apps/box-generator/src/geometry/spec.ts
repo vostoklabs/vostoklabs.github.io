@@ -233,10 +233,11 @@ export function styleMeta(id: BoxStyleId): BoxStyleMeta {
   return STYLE_MAP[id] ?? BOX_STYLES[0]!;
 }
 
-/** Clearance offset (mm) driven by the single human-friendly Fit selector. */
+/** Clearance offset (mm) driven by the single human-friendly Fit selector. A step is 0.1 mm, two
+ *  layers' worth of play: at 0.05 Loose was too small a change to free a box that printed tight. */
 export function fitDelta(fit: FitMode): number {
-  if (fit === 'loose') return 0.05;
-  if (fit === 'snug') return -0.05;
+  if (fit === 'loose') return 0.1;
+  if (fit === 'snug') return -0.1;
   return 0;
 }
 

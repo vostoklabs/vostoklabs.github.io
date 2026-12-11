@@ -115,12 +115,14 @@ export function buildSlideBodyRound(wasm: any, keep: Keep, spec: ResolvedSpec): 
     extrudeZ(wasm, keep, rCavWall, trayFloor + floorCh, trayH + 2),
   ]);
 
-  // Side click detent bumps on ±Y tray walls
+  // Side click detent bumps on ±Y tray walls: the Slide Sleeve's click, which prints well. At the
+  // Normal fit the bump stands 0.45 mm past the sliding gap, on a 33° ramp from the same 2.4 mm base.
+  // (0.5 mm on a 43° ramp, with the flanges below rubbing the tray, would not let go of the tray.)
   const detX = capX1 + 6.0;
   const detZ = outerH / 2;
-  const detProtr = 0.75;
-  const detBaseHalf = 2.0;
-  const detTipHalf = 1.0;
+  const detProtr = 0.7;
+  const detBaseHalf = 2.408;
+  const detTipHalf = detBaseHalf - (detProtr + 0.2) / Math.tan((33 * Math.PI) / 180);
   const sqXZ = (xC: number, zC: number, h: number): [number, number][] => [
     [xC - h, zC - h],
     [xC + h, zC - h],
@@ -164,21 +166,26 @@ export function buildSlideBodyRound(wasm: any, keep: Keep, spec: ResolvedSpec): 
     box(wasm, keep, slvX0 - outerR - 2, slvX0, sleeveY - outerW / 2 - 2, sleeveY + outerW / 2 + 2, -1, outerH + 1),
   ];
 
-  // Internal sliding channel + open bottom retaining flanges (support-free 45° inward bevel at Z = outerH)
+  // Internal sliding channel + open bottom retaining flanges (support-free 45° inward bevel at Z = outerH).
+  // The flanges run parallel to the tray's 45° bottom chamfer, `clear` away from it measured square to
+  // the slope (clear·√2 across), so they hold the tray in without touching it. They used to be steeper
+  // than the chamfer and stood up to 0.55 mm inside the tray along its whole length.
   const chanW = trayW + 2 * clear;
   const chanR = Math.max(0.8, outerR - sleeveWall);
-  const railZStart = outerH - ch - sleeveWall * 0.5;
-  const railInset = ch + 0.4;
+  const railInset = railCh + clear - clear * Math.SQRT2;
+  const railZStart = outerH - railInset;
   const rChanMain = roundedBoxRing(slvX0 - chanR - 1, slvX1 - sleeveWall, sleeveY - chanW / 2, sleeveY + chanW / 2, chanR, seg);
   const rChanOpen = roundedBoxRing(
     slvX0 - chanR - 1,
-    slvX1 - sleeveWall - railInset * 0.6,
+    slvX1 - sleeveWall - railInset,
     sleeveY - (chanW / 2 - railInset),
     sleeveY + (chanW / 2 - railInset),
     Math.max(0.5, chanR - railInset),
     seg,
   );
-  sleeveCuts.push(extrudeZ(wasm, keep, rChanMain, sleeveWall, railZStart));
+  // The straight channel runs 0.01 mm into the flanges' loft. Cut to the same height, the two can
+  // land a rounding error apart and leave a sheet of no thickness over the whole hollow.
+  sleeveCuts.push(extrudeZ(wasm, keep, rChanMain, sleeveWall, railZStart + 0.01));
   sleeveCuts.push(loftZ(wasm, keep, rChanMain, railZStart, rChanOpen, outerH));
   sleeveCuts.push(extrudeZ(wasm, keep, rChanOpen, outerH - 0.1, outerH + 1.5));
 

@@ -1505,4 +1505,157 @@ test('custom divider layout: builds valid watertight dividers and round-trips th
   assert.ok(tiny.diagnostics.some((d) => d.severity === 'error'), 'reports error when custom sections cannot fit');
 });
 
+test('slide sleeves: the sliding gap and the click bump stay as the printed boxes had them', () => {
+  // A tester's Slide Sleeve printed at these numbers slides and clicks well, so the Pocket Sleeve's
+  // bump has the same bite (its own sliding gap is 0.25). Measured from the meshes.
+  const want: Record<string, Record<string, { gap: number; bite: number }>> = {
+    standard: { 'slide-body-squared': { gap: 0.2, bite: 0.45 }, 'slide-body-round': { gap: 0.25, bite: 0.45 } },
+    loose: { 'slide-body-squared': { gap: 0.3, bite: 0.35 }, 'slide-body-round': { gap: 0.35, bite: 0.35 } },
+    snug: { 'slide-body-squared': { gap: 0.14, bite: 0.51 }, 'slide-body-round': { gap: 0.18, bite: 0.52 } },
+  };
+  for (const id of ['slide-body-squared', 'slide-body-round'] as BoxStyleId[]) {
+    for (const fit of ['standard', 'loose', 'snug'] as const) {
+      const res = buildBox(wasm, baseInput(id, { fit, pose: 'closed' }));
+      const tray = res.parts.find((p) => p.id === 'body')!;
+      const sleeve = res.parts.find((p) => p.id === 'lid')!;
+      const sleeveMinX = meshBounds(sleeve.vertProperties).minX;
+      // Past the sleeve's mouth the tray's widest point is the tip of a click bump.
+      const V = tray.vertProperties;
+      let tip = [0, 0, 0];
+      for (let i = 0; i < V.length; i += 3) {
+        if (V[i]! > sleeveMinX + 0.5 && V[i + 1]! > tip[1]!) tip = [V[i]!, V[i + 1]!, V[i + 2]!];
+      }
+      // 5 mm further in, past the bump and its pocket: the tray's wall, then the sleeve's.
+      const firstY = (part: typeof tray, from: number) => {
+        for (let y = from; y < from + 2; y += 0.005) if (insideMesh(part, [tip[0]! + 5, y, tip[2]!])) return y;
+        return NaN;
+      };
+      let trayWall = tip[1]!;
+      for (let y = tip[1]!; y > 0; y -= 0.005) {
+        if (insideMesh(tray, [tip[0]! + 5, y, tip[2]!])) { trayWall = y; break; }
+      }
+      const sleeveWall = firstY(sleeve, trayWall);
+      const gap = sleeveWall - trayWall;
+      const bite = tip[1]! - sleeveWall;
+      const w = want[fit]![id]!;
+      assert.ok(Math.abs(gap - w.gap) < 0.02, `${id} ${fit}: the tray slides ${gap.toFixed(3)} mm from the sleeve wall, wanted ${w.gap}`);
+      assert.ok(Math.abs(bite - w.bite) < 0.02, `${id} ${fit}: the click bump bites ${bite.toFixed(3)} mm into the sleeve wall, wanted ${w.bite}`);
+    }
+  }
+});
+
+/** How many faces of a part a vertical line at (x, y) passes through. Unlike a ray's parity, this
+ *  sees a sheet of no thickness: its two faces count two, where parity cancels them out. */
+function facesCrossed(part: { vertProperties: Float32Array; triVerts: Uint32Array }, x: number, y: number): number {
+  const V = part.vertProperties;
+  const T = part.triVerts;
+  let n = 0;
+  for (let t = 0; t < T.length; t += 3) {
+    const a = T[t]! * 3, b = T[t + 1]! * 3, c = T[t + 2]! * 3;
+    const d = (V[b]! - V[a]!) * (V[c + 1]! - V[a + 1]!) - (V[c]! - V[a]!) * (V[b + 1]! - V[a + 1]!);
+    if (Math.abs(d) < 1e-12) continue;
+    const s = ((x - V[a]!) * (V[c + 1]! - V[a + 1]!) - (V[c]! - V[a]!) * (y - V[a + 1]!)) / d;
+    const u = ((V[b]! - V[a]!) * (y - V[a + 1]!) - (x - V[a]!) * (V[b + 1]! - V[a + 1]!)) / d;
+    if (s >= 0 && u >= 0 && s + u <= 1) n++;
+  }
+  return n;
+}
+
+test('slide sleeves: shut, the tray stands clear of the sleeve, and the Pocket Sleeve lips still hold it in', () => {
+  // The Pocket Sleeve's lips under the tray were steeper than the tray's 45° bottom edge and stood
+  // up to 0.55 mm inside it along the whole box: a printed one could not be opened. Its hollow is
+  // cut in two pieces; cut to the same height they once landed a rounding error apart and left a
+  // sheet of no thickness across the hollow, which a slicer drew as a slanted lid.
+  for (const id of ['slide-body-round', 'slide-body-squared'] as BoxStyleId[]) {
+    for (const fit of ['standard', 'loose', 'snug'] as const) {
+      for (const size of [{}, { length: 110, width: 70, height: 28, wall: 1.6 }, { length: 40, width: 25, height: 8, wall: 2.8 }]) {
+        const label = `${id} ${fit} ${JSON.stringify(size)}`;
+        const res = buildBox(wasm, baseInput(id, { fit, pose: 'closed', ...size }));
+        const tray = solidOfParts([res.parts.find((p) => p.id === 'body')!]);
+        const sleeve = solidOfParts([res.parts.find((p) => p.id === 'lid')!]);
+        const both = tray.intersect(sleeve);
+        const overlap = both.volume() as number;
+        both.delete();
+        assert.ok(overlap < 0.05, `${label}: the tray stands ${overlap.toFixed(2)} mm³ inside the sleeve`);
+        if (id === 'slide-body-round') {
+          // The tray's full width, above its bottom edge and below the click bumps, then the lip:
+          // solid 0.7–0.8 mm inside that width, 0.2–0.4 mm off the table, along the middle.
+          const tb = tray.boundingBox();
+          const sb = sleeve.boundingBox();
+          const z0 = tb.min[2];
+          const band = tray.intersect(cubeOf([sb.min[0] + 2, tb.min[1] - 1, z0 + 2.5], [sb.max[0] - 4, tb.max[1] + 1, z0 + 3]));
+          const half = band.boundingBox().max[1] as number;
+          band.delete();
+          const xm = (sb.min[0] + sb.max[0]) / 2;
+          // Down through the middle of the hollow: the roof's two faces, and nothing else.
+          const crossed = facesCrossed(res.parts.find((p) => p.id === 'lid')!, xm + 0.137, (sb.min[1] + sb.max[1]) / 2 + 0.291);
+          assert.equal(crossed, 2, `${label}: a line down the middle of the sleeve crosses ${crossed} faces, not just the roof`);
+          const lip = volumeIn(sleeve, [xm - 8, half - 0.8, z0 + 0.2], [xm + 8, half - 0.7, z0 + 0.4]);
+          assert.ok(lip > 0.95 * 16 * 0.1 * 0.2, `${label}: the lip under the tray does not reach 0.8 mm under it (${lip.toFixed(3)} mm³)`);
+        }
+        tray.delete();
+        sleeve.delete();
+      }
+    }
+  }
+});
+
+test('rugged latch: pressed shut it flips open, pulled open by the lid it holds, and it has a tab to pull', () => {
+  for (const fit of ['standard', 'loose', 'snug'] as const) {
+    for (const over of [{}, { baseHeight: 11, lidHeight: 11 }, { baseHeight: 36, lidHeight: 14, length: 120 }] as Partial<BoxBuildInput>[]) {
+      const label = `${fit} ${JSON.stringify(over)}`;
+      const res = buildBox(wasm, baseInput('pip-rugged', { ...over, fit, latchCount: '1', pose: 'closed' }));
+      const body = solidOfParts(res.parts.filter((p) => p.id === 'body'));
+      const latchPart = res.parts.find((p) => p.id === 'latch')!;
+      const latch = solidOfParts([latchPart]);
+      const pivot = res.articulation!.joints.find((j) => j.groupId === 'latch')!.pivot;
+      // The catch pin: all the base has between the lugs, straight under the latch's pivot.
+      const pinBox = body.intersect(cubeOf([-1, pivot[1] - 3, 0], [1, pivot[1] + 3, pivot[2] - 3])).boundingBox();
+      const pinR = (pinBox.max[2] - pinBox.min[2]) / 2;
+      const pinZ = (pinBox.max[2] + pinBox.min[2]) / 2;
+      assert.ok(Math.abs(pinR - 1.5) < 0.01 && Math.abs((pinBox.max[1] + pinBox.min[1]) / 2 - pivot[1]) < 0.01, `${label}: the catch pin is found under the pivot`);
+      // Does the latch, swung out about its pivot by up to maxDeg, ever reach `d` deep into the pin,
+      // the pin standing `drop` lower in the jaw than where the box was drawn shut?
+      const touches = (d: number, drop: number, maxDeg: number) => {
+        const pin = wasm.Manifold.cylinder(10, pinR - d, pinR - d, 48, true).rotate([0, 90, 0]).translate([0, pivot[1], pinZ - drop]);
+        let hit = false;
+        for (let deg = 0; deg <= maxDeg && !hit; deg += 0.5) {
+          const swung = latch.translate([-pivot[0], -pivot[1], -pivot[2]]).rotate([-deg, 0, 0]).translate([pivot[0], pivot[1], pivot[2]]);
+          const common = swung.intersect(pin);
+          hit = common.volume() > 1e-6;
+          common.delete();
+          swung.delete();
+        }
+        pin.delete();
+        return hit;
+      };
+      const deepest = (yes: (v: number) => boolean) => {
+        let lo = 0, hi = 1.2;
+        for (let i = 0; i < 9; i++) {
+          const mid = (lo + hi) / 2;
+          if (yes(mid)) lo = mid;
+          else hi = mid;
+        }
+        return lo;
+      };
+      // The jaw is wider than the pin: shut, the pin drops this far before it rests on the jaw's floor.
+      const jawPlay = deepest((v) => !touches(0, v, 0));
+      assert.ok(jawPlay >= 0.08, `${label}: the jaw leaves the pin ${jawPlay.toFixed(3)} mm of play`);
+      // Pressed shut, the pin sits in the middle of the jaw. The hook may stand in its way only by
+      // less than the pivot's play (0.32 mm and up), so the latch lifts over it and flips open.
+      const seated = touches(0, 0, 25) ? deepest((d) => touches(d, 0, 25)) : 0;
+      assert.ok(seated <= 0.15, `${label}: pressed shut, the hook stands ${seated.toFixed(3)} mm in the pin's way`);
+      // Pulled up by the lid, the pin rests on the jaw's floor and the pivot's play is taken up: the
+      // hook stands well in its way, so the box stays shut until the lid is pressed down.
+      const pulled = deepest((d) => touches(d, jawPlay - 0.01, 25));
+      assert.ok(pulled >= 0.15, `${label}: pulled up by the lid, the hook stands only ${pulled.toFixed(3)} mm in the pin's way`);
+      latch.delete();
+      body.delete();
+      const tipZ = meshBounds(latchPart.vertProperties).minZ;
+      assert.ok(tipZ >= 0.3, `${label}: the tab clears the table (${tipZ.toFixed(2)} mm)`);
+      assert.ok(pinZ - pinR - tipZ >= 2.9, `${label}: the tab reaches ${(pinZ - pinR - tipZ).toFixed(2)} mm past the catch pin`);
+    }
+  }
+});
+
 console.log(`\nAll ${passed} box geometry tests passed!`);
