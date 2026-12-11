@@ -1510,7 +1510,7 @@ test('slide sleeves: the sliding gap and the click bump stay as the printed boxe
   // bump has the same bite (its own sliding gap is 0.25). Measured from the meshes.
   const want: Record<string, Record<string, { gap: number; bite: number }>> = {
     standard: { 'slide-body-squared': { gap: 0.2, bite: 0.45 }, 'slide-body-round': { gap: 0.25, bite: 0.45 } },
-    loose: { 'slide-body-squared': { gap: 0.3, bite: 0.35 }, 'slide-body-round': { gap: 0.35, bite: 0.35 } },
+    loose: { 'slide-body-squared': { gap: 0.4, bite: 0.25 }, 'slide-body-round': { gap: 0.45, bite: 0.25 } },
     snug: { 'slide-body-squared': { gap: 0.14, bite: 0.51 }, 'slide-body-round': { gap: 0.18, bite: 0.52 } },
   };
   for (const id of ['slide-body-squared', 'slide-body-round'] as BoxStyleId[]) {

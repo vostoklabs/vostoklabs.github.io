@@ -15,7 +15,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       },
       {
         kind: 'changed',
-        text: 'Loose and Snug now change the fit by 0.1 mm instead of 0.05 mm, enough to free a box that prints tight.',
+        text: 'Loose and Snug now change the fit by 0.2 mm instead of 0.05 mm, enough to free a box that prints tight.',
       },
     ],
   },

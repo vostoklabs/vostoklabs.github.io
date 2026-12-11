@@ -63,7 +63,7 @@ export function buildPipRugged(wasm: any, keep: Keep, spec: ResolvedSpec): Build
   const catchPinR = 1.50;
   // The jaw is a little wider than the catch pin, so with the lid pressed shut the pin is free to
   // leave it.
-  const jawR = catchPinR + Math.max(0.1, 0.15 + fitOffset * 0.5);
+  const jawR = catchPinR + Math.max(0.1, 0.15 + fitOffset * 0.25);
   const headR = 2.90;
   const beamZ = Math.max(zPivot + 0.8, 5.80);
   const noseR = 0.50;
@@ -71,8 +71,9 @@ export function buildPipRugged(wasm: any, keep: Keep, spec: ResolvedSpec): Build
   // How far the hook reaches into the catch pin's way out of the jaw. The latch is too stiff to bend,
   // so this is all the snap there is. Pulled up by the lid, the pin
   // must also cross the jaw's and the pivot's play, so the latch holds; pressed shut, it flips open.
-  // (0.55 mm here locked the latch shut for good.)
-  const noseBite = Math.min(0.15, Math.max(0.03, 0.08 - fitOffset * 0.5));
+  // (0.55 mm here locked the latch shut for good.) Loose and Snug move the jaw and the hook 0.05 mm,
+  // a quarter of their step: a whole step would take Snug's hook back toward a reach that locks.
+  const noseBite = Math.min(0.15, Math.max(0.03, 0.08 - fitOffset * 0.25));
 
   // Derived coordinates (1-to-1 from build_05a.js)
   const outerL = innerL + 2 * wall;
