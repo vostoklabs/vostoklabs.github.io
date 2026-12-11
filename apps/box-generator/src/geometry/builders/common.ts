@@ -32,6 +32,9 @@ export interface BuilderResult {
    * `innerL × innerW × innerH` describes: nothing of the box stands in it.
    */
   measure: { outer: MeasureBox; inner: MeasureBox };
+  /** A pattern on the body's bottom starts past this X (the builder's frame): the end before it,
+   *  a pull-cap with grip grooves, stays plain. Unset: the whole bottom takes it. */
+  bottomPatternFromX?: number;
 }
 
 /** A box by two opposite corners, mm. */

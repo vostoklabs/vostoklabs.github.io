@@ -108,8 +108,11 @@ export function extrudeZ(
   z1: number,
   rule: 'Positive' | 'EvenOdd' = 'Positive',
 ): any {
-  const lo = Math.min(z0, z1);
-  const hi = Math.max(z0, z1);
+  // Heights on the float32 grid the lofts are built on (a mesh holds float32): otherwise a band
+  // stacked on a loft at a height such as 0.35 sits a few nanometres off it, the union keeps the
+  // two as touching shells, and a slicer draws the face between them across the part.
+  const lo = Math.fround(Math.min(z0, z1));
+  const hi = Math.fround(Math.max(z0, z1));
   const h = hi - lo;
   if (h <= 1e-6) return keep(wasm.Manifold.union([]));
   const isMulti = Array.isArray(rings[0]?.[0]);

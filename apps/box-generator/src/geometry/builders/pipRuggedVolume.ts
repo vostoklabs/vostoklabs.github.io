@@ -25,7 +25,7 @@ import type { BuilderResult } from './common';
  * Features:
  * - Compact integrated front snap ridge/pocket + thumb-lift tab (saves ~10 mm depth vs external latch)
  * - Recessed beveled front label/badge frame
- * - Beveled rugged side reinforcement ribs + optional diagonal chevron underside tread
+ * - Beveled rugged side reinforcement ribs; a flat bottom (a pattern may go on it)
  * - Bidirectional 45° stepped back wall at hinge_z = (baseH + lidH) / 2 + bed-anchored solid-core cylindrical hinges
  */
 export function buildPipRuggedVolume(wasm: any, keep: Keep, spec: ResolvedSpec): BuilderResult {
@@ -38,7 +38,6 @@ export function buildPipRuggedVolume(wasm: any, keep: Keep, spec: ResolvedSpec):
 
   const ribD = 1.5;
   const ribW = 1.5;
-  const treadDepth = 0.5;
 
   // Bridged solid-core cylindrical pin hinge
   const pinR = 1.4;
@@ -91,24 +90,6 @@ export function buildPipRuggedVolume(wasm: any, keep: Keep, spec: ResolvedSpec):
       box(wasm, keep, -outerL / 2, -outerL / 2 + 0.4, yCenter - halfBase, yCenter + halfBase, 0, topZ),
       loftX(wasm, keep, wallRect, -outerL / 2, tipRect, -(outerL / 2 + ribD)),
     ]);
-  };
-
-  // Helper: underside 45° diagonal rugged tread cutter inside octagonal recess
-  const makeDiagonalTreadCut = (yMin: number, yMax: number, dirSign: 1 | -1): any => {
-    const inset = baseCh + 1.5;
-    const rRecess = chamferedRectRing(-outerL / 2 + inset, outerL / 2 - inset, yMin + inset, yMax - inset, cornerCh);
-    const clip = extrudeZ(wasm, keep, rRecess, -0.1, treadDepth);
-    // Build diagonal bars at ±45° spaced by 5.4 mm, groove width 2.2 mm
-    const bars: any[] = [];
-    const span = outerL + outerW;
-    const cy = (yMin + yMax) / 2;
-    for (let u = -span; u <= span; u += 5.4) {
-      const strip = box(wasm, keep, u - 1.1, u + 1.1, -span, span, -0.2, treadDepth + 0.1);
-      const rot = keep(strip.rotate([0, 0, dirSign > 0 ? 45 : -45]));
-      bars.push(keep(rot.translate([0, cy, 0])));
-    }
-    const grooves = unionAll(wasm, keep, bars);
-    return keep(grooves.intersect(clip));
   };
 
   // =========================================================================
@@ -180,7 +161,7 @@ export function buildPipRuggedVolume(wasm: any, keep: Keep, spec: ResolvedSpec):
 
   let base = unionAll(wasm, keep, baseAdds);
 
-  // Base cuts: cavity + floor chamfer, back step trim, optional front badge recess, optional underside tread
+  // Base cuts: cavity + floor chamfer, back step trim, optional front badge recess
   const botInWall = chamferedRectRing(-innerL / 2, innerL / 2, yBotFront + wall, yBotBack - wall, cornerCh);
   const botInFloor = chamferedRectRing(-innerL / 2 + floorCh, innerL / 2 - floorCh, yBotFront + wall + floorCh, yBotBack - wall - floorCh, cornerCh);
   const baseStepCutXZ: Ring = [
@@ -202,9 +183,6 @@ export function buildPipRuggedVolume(wasm: any, keep: Keep, spec: ResolvedSpec):
     const lblOut = rectBoxRing(-(outerL / 2 - 3.0), outerL / 2 - 3.0, baseCh + 1.5, baseH - 1.5);
     const lblIn = rectBoxRing(-(outerL / 2 - 3.5), outerL / 2 - 3.5, baseCh + 2.0, baseH - 2.0);
     baseCuts.push(loftY(wasm, keep, lblOut, yBotFront - 0.1, lblIn, yBotFront + 0.4));
-  }
-  if (spec.tread && outerL > 18 && outerW > 18) {
-    baseCuts.push(makeDiagonalTreadCut(yBotFront, yBotBack, 1));
   }
   base = subtractAll(wasm, keep, base, baseCuts);
 
@@ -286,7 +264,7 @@ export function buildPipRuggedVolume(wasm: any, keep: Keep, spec: ResolvedSpec):
 
   let lid = unionAll(wasm, keep, lidAdds);
 
-  // Lid cuts: inner cavity + floor chamfer, female rim groove, back step trim, snap pocket + lead-in, optional tread
+  // Lid cuts: inner cavity + floor chamfer, female rim groove, back step trim, snap pocket + lead-in
   const lidInWall = chamferedRectRing(-innerL / 2, innerL / 2, yTopBack + wall, yTopFront - wall, cornerCh);
   const lidInFloor = chamferedRectRing(-innerL / 2 + floorCh, innerL / 2 - floorCh, yTopBack + wall + floorCh, yTopFront - wall - floorCh, cornerCh);
   const lidFemaleRim = chamferedRectRing(-outerL / 2 + wall / 2, outerL / 2 - wall / 2, yTopBack + wall / 2, yTopFront - wall / 2, cornerCh);

@@ -259,6 +259,72 @@ test('lid customization (inlay + carved + pattern/artwork halo) works across dec
   assert.equal(carved.parts.filter((p) => p.role === 'pattern' || p.role === 'artwork').length, 0);
 });
 
+test('pattern on the bottom: every box with a top takes it on the face it stands on, as deep as the lid', () => {
+  // Stripes 2 mm wide every 6 mm over the whole square the main thread draws on.
+  const stripes = Array.from({ length: 41 }, (_, i) => [rectBoxRing(-120 + i * 6, -118 + i * 6, -120, 120)]);
+  for (const style of BOX_STYLES.filter((m) => m.decoratable)) {
+    const deco = (finish: 'inlay' | 'carved') => ({
+      finish,
+      depth: 0.6,
+      haloMm: 0,
+      pattern: null,
+      items: [],
+      bottom: { shapes: stripes, colour: '#222222', finish },
+    });
+    const plain = buildBox(wasm, baseInput(style.id));
+    const res = buildBox(wasm, baseInput(style.id, { decoration: deco('inlay') }));
+    const depth = carveDepthOf(res.decorFace!.maxDepth, 0.6);
+    const under = res.parts.filter((p) => p.name === 'Bottom Pattern');
+    assert.equal(under.length, 1, `${style.id}: one bottom pattern part`);
+    assert.equal(under[0]!.groupId, 'body', `${style.id}: the bottom pattern goes with the body`);
+    const ub = meshBounds(under[0]!.vertProperties);
+    assert.ok(ub.minZ > -1e-3 && ub.maxZ < depth + 1e-3, `${style.id}: laid in from the plate up to ${depth} mm (${ub.minZ.toFixed(3)}..${ub.maxZ.toFixed(3)})`);
+    // Kept 1.5 mm in from the edge of what the body stands on.
+    const body = res.parts.find((p) => p.id === 'body')!;
+    const bed = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+    const V = plain.parts.find((p) => p.id === 'body')!.vertProperties;
+    for (let i = 0; i < V.length; i += 3) {
+      if (Math.abs(V[i + 2]!) > 1e-4) continue;
+      bed.minX = Math.min(bed.minX, V[i]!); bed.maxX = Math.max(bed.maxX, V[i]!);
+      bed.minY = Math.min(bed.minY, V[i + 1]!); bed.maxY = Math.max(bed.maxY, V[i + 1]!);
+    }
+    for (const [lo, hi, a, b] of [[bed.minX, bed.maxX, ub.minX, ub.maxX], [bed.minY, bed.maxY, ub.minY, ub.maxY]] as const) {
+      assert.ok(a >= lo + 1.4 && b <= hi - 1.4, `${style.id}: the pattern (${a.toFixed(1)}..${b.toFixed(1)}) stays 1.5 mm inside the bottom (${lo.toFixed(1)}..${hi.toFixed(1)})`);
+    }
+    // The lid is not touched, the body is pocketed where the pattern lies in.
+    for (const p of plain.parts) {
+      if (p.id === 'body') continue;
+      assert.equal(res.parts.find((q) => q.id === p.id)!.triVerts.length, p.triVerts.length, `${style.id} ${p.id}: unchanged`);
+    }
+    assert.ok(body.triVerts.length > plain.parts.find((p) => p.id === 'body')!.triVerts.length, `${style.id}: the body has the pockets`);
+    // Carved, it is cut into the body and adds no part.
+    const carved = buildBox(wasm, baseInput(style.id, { decoration: deco('carved') }));
+    assert.equal(carved.parts.filter((p) => p.role === 'pattern').length, 0, `${style.id}: carved adds no part`);
+    const vol = (r: typeof plain) => { const b = r.parts.find((p) => p.id === 'body')!; return meshVolume(b.vertProperties, b.triVerts); };
+    assert.ok(vol(carved) < vol(plain) - 1, `${style.id}: carved takes plastic off the bottom`);
+  }
+});
+
+test('pattern on the bottom: a sleeve box keeps it off the pull-cap and its grip grooves', () => {
+  const stripes = Array.from({ length: 41 }, (_, i) => [rectBoxRing(-120 + i * 6, -118 + i * 6, -120, 120)]);
+  for (const style of ['slide-body-round', 'slide-body-squared'] as const) {
+    const decoration = { finish: 'inlay' as const, depth: 0.6, haloMm: 0, pattern: null, items: [], bottom: { shapes: stripes, colour: '#222222', finish: 'inlay' as const } };
+    const res = buildBox(wasm, baseInput(style, { decoration }));
+    const tray = meshBounds(res.parts.find((p) => p.id === 'body')!.vertProperties);
+    const under = meshBounds(res.parts.find((p) => p.name === 'Bottom Pattern')!.vertProperties);
+    // The deepest groove's far edge, from the builders: 13 mm cap (squared), 20 mm (round).
+    const capEnd = tray.minX + (style === 'slide-body-round' ? 20 : 13);
+    assert.ok(under.minX >= capEnd + 1.4, `${style}: the pattern starts at ${under.minX.toFixed(1)}, past the cap ending at ${capEnd.toFixed(1)}`);
+    assert.ok(under.maxX > tray.maxX - 5, `${style}: and still runs to the far end`);
+  }
+});
+
+test('Deep Rugged stands on a flat bottom: the non-slip tread is gone from it', () => {
+  const body = (tread: boolean) => buildBox(wasm, baseInput('pip-rugged-volume', { tread })).parts.find((p) => p.id === 'body')!;
+  assert.equal(body(true).triVerts.length, body(false).triVerts.length, 'the tread switch changes nothing');
+  assert.equal(styleMeta('pip-rugged-volume').hasTread, false, 'and is not offered');
+});
+
 // 5. Watermark embeds cleanly without breaking manifold
 test('production watermark embeds cleanly in solid body floor', () => {
   const res = buildBox(wasm, baseInput('pip-clean', { watermark: true }));
@@ -643,6 +709,8 @@ test('slide lids: the click detent seats free when closed and stands in the path
     const rimX = eb.cx + s * eSpec.innerL / 2;
     const hanging = [rimX - s * 2, eb.cy, eb.maxZ - 0.5];
     assert.ok(insideMesh(cap, hanging) && !insideMesh(eBody, hanging), `edc ${JSON.stringify(overrides)}: closed, the dome hangs in the cavity`);
+    // 0.6 mm and no deeper: at 1.05 the cap would not come off a 1.4 mm wall.
+    assert.ok(!insideMesh(cap, [hanging[0]!, hanging[1]!, eb.maxZ - 0.65]), `edc ${JSON.stringify(overrides)}: the dome hangs 0.6 mm`);
     const onRim = [rimX + s * 0.2, eb.cy, eb.maxZ - 0.3];
     assert.ok(insideMesh(eBody, onRim), `edc ${JSON.stringify(overrides)}: the rim stands full height just outside the cavity wall`);
     assert.ok(insideMesh(cap, onRim, eAlong(2.2)), `edc ${JSON.stringify(overrides)}: slid 2.2 mm, the dome climbs the rim`);
@@ -945,13 +1013,15 @@ test('size arrows: the inside is free, nothing of the box stands in it', () => {
     for (const c of sizeCases(meta.id)) {
       const { min: lo, max: hi } = c.res.sizeBoxes!.inner;
       const band = edgeBand(c.input);
-      const solid = solidOfParts(c.res.parts);
+      // Each piece on its own: fused, two pieces that touch along a sliver (a closed cap resting on
+      // its lip) can make manifold fill a sheet that is in neither of them.
+      const pieces = c.res.parts.map((p) => solidOfParts([p]));
       // Three slabs, each running the full inside in one direction and kept off the edges in the
       // other two by the corner band: every face of the inside is covered but its rounded edges.
       for (let a = 0; a < 3; a++) {
         const l = [0, 1, 2].map((i) => (i === a ? lo[i]! + e : lo[i]! + band[i]!));
         const h = [0, 1, 2].map((i) => (i === a ? hi[i]! - e : hi[i]! - band[i]!));
-        const v = volumeIn(solid, l, h);
+        const v = pieces.reduce((sum, s) => sum + volumeIn(s, l, h), 0);
         assert.ok(v < 0.5, `${meta.id} ${c.label}: ${v.toFixed(2)} mm³ of the box stands in the inside (along ${'xyz'[a]})`);
       }
     }
@@ -1506,12 +1576,13 @@ test('custom divider layout: builds valid watertight dividers and round-trips th
 });
 
 test('slide sleeves: the sliding gap and the click bump stay as the printed boxes had them', () => {
-  // A tester's Slide Sleeve printed at these numbers slides and clicks well, so the Pocket Sleeve's
-  // bump has the same bite (its own sliding gap is 0.25). Measured from the meshes.
+  // A tester's Slide Sleeve printed at these numbers slides and clicks well. The Pocket Sleeve with
+  // the same 0.45 mm bite in its shorter, stiffer walls printed too hard to open: it slides at 0.3
+  // and bites 0.25, and the fit moves its bump by half a step. Measured from the meshes.
   const want: Record<string, Record<string, { gap: number; bite: number }>> = {
-    standard: { 'slide-body-squared': { gap: 0.2, bite: 0.45 }, 'slide-body-round': { gap: 0.25, bite: 0.45 } },
-    loose: { 'slide-body-squared': { gap: 0.4, bite: 0.25 }, 'slide-body-round': { gap: 0.45, bite: 0.25 } },
-    snug: { 'slide-body-squared': { gap: 0.14, bite: 0.51 }, 'slide-body-round': { gap: 0.18, bite: 0.52 } },
+    standard: { 'slide-body-squared': { gap: 0.2, bite: 0.45 }, 'slide-body-round': { gap: 0.3, bite: 0.25 } },
+    loose: { 'slide-body-squared': { gap: 0.4, bite: 0.25 }, 'slide-body-round': { gap: 0.5, bite: 0.15 } },
+    snug: { 'slide-body-squared': { gap: 0.14, bite: 0.51 }, 'slide-body-round': { gap: 0.18, bite: 0.27 } },
   };
   for (const id of ['slide-body-squared', 'slide-body-round'] as BoxStyleId[]) {
     for (const fit of ['standard', 'loose', 'snug'] as const) {
@@ -1546,6 +1617,22 @@ test('slide sleeves: the sliding gap and the click bump stay as the printed boxe
 
 /** How many faces of a part a vertical line at (x, y) passes through. Unlike a ray's parity, this
  *  sees a sheet of no thickness: its two faces count two, where parity cancels them out. */
+/** Heights where a vertical line at (x, y) crosses the part's faces, low to high. */
+function crossingHeights(part: { vertProperties: Float32Array; triVerts: Uint32Array }, x: number, y: number): number[] {
+  const V = part.vertProperties;
+  const T = part.triVerts;
+  const zs: number[] = [];
+  for (let t = 0; t < T.length; t += 3) {
+    const a = T[t]! * 3, b = T[t + 1]! * 3, c = T[t + 2]! * 3;
+    const d = (V[b]! - V[a]!) * (V[c + 1]! - V[a + 1]!) - (V[c]! - V[a]!) * (V[b + 1]! - V[a + 1]!);
+    if (Math.abs(d) < 1e-12) continue;
+    const s = ((x - V[a]!) * (V[c + 1]! - V[a + 1]!) - (V[c]! - V[a]!) * (y - V[a + 1]!)) / d;
+    const u = ((V[b]! - V[a]!) * (y - V[a + 1]!) - (x - V[a]!) * (V[b + 1]! - V[a + 1]!)) / d;
+    if (s >= 0 && u >= 0 && s + u <= 1) zs.push(V[a + 2]! + s * (V[b + 2]! - V[a + 2]!) + u * (V[c + 2]! - V[a + 2]!));
+  }
+  return zs.sort((p, q) => p - q);
+}
+
 function facesCrossed(part: { vertProperties: Float32Array; triVerts: Uint32Array }, x: number, y: number): number {
   const V = part.vertProperties;
   const T = part.triVerts;
@@ -1560,6 +1647,28 @@ function facesCrossed(part: { vertProperties: Float32Array; triVerts: Uint32Arra
   }
   return n;
 }
+
+test('every piece is one solid: no face left between two stacked bands of it', () => {
+  // A band extruded at a height such as 0.35 on a loft (whose mesh holds float32) sat nanometres
+  // off it; the union kept both as touching shells and the slicer drew the face between them
+  // across the Slim Slide's cap. Two crossings at one height on a vertical line is that face.
+  for (const meta of BOX_STYLES) {
+    const res = buildBox(wasm, baseInput(meta.id));
+    for (const p of res.parts) {
+      const b = meshBounds(p.vertProperties);
+      let hit = '';
+      for (let i = 1; i < 30 && !hit; i++) {
+        for (let j = 1; j < 15 && !hit; j++) {
+          const x = b.minX + ((b.maxX - b.minX) * i) / 30 + 0.0137;
+          const y = b.minY + ((b.maxY - b.minY) * j) / 15 + 0.0291;
+          const z = crossingHeights(p, x, y);
+          for (let k = 1; k < z.length; k++) if (z[k]! - z[k - 1]! < 1e-4) hit = `${x.toFixed(1)}, ${y.toFixed(1)} at z ${z[k]!.toFixed(2)}`;
+        }
+      }
+      assert.equal(hit, '', `${meta.id} ${p.id}: a face inside the piece`);
+    }
+  }
+});
 
 test('slide sleeves: shut, the tray stands clear of the sleeve, and the Pocket Sleeve lips still hold it in', () => {
   // The Pocket Sleeve's lips under the tray were steeper than the tray's 45° bottom edge and stood

@@ -12,7 +12,29 @@ const PLAQUE_MARGIN = 2;
 
 const textShapeCache = new Map<string, Shapes>();
 const symbolShapeCache = new Map<string, Shapes>();
-let patternCache: { key: string; shapes: Shapes } | null = null;
+/** The last pattern drawn for the lid and for the bottom, each with what it was drawn from. */
+const patternCache: Record<'lid' | 'bottom', { key: string; shapes: Shapes } | null> = { lid: null, bottom: null };
+
+/** The pattern's shapes over a face, drawn again only when the pattern or the face changed. */
+async function patternOver(s: BoxSettings, face: DecoratableFace, which: 'lid' | 'bottom'): Promise<Shapes> {
+  const key = JSON.stringify([
+    s.patternId,
+    s.patternScale,
+    s.patternAngle,
+    s.patternLine,
+    s.patternOffsetX,
+    s.patternOffsetY,
+    face.width,
+    face.height,
+    face.cornerStyle,
+    face.cornerSize,
+  ]);
+  const hit = patternCache[which];
+  if (hit && hit.key === key) return hit.shapes;
+  const shapes = fillLidPattern(await patternDefFor(s.patternId), s, face);
+  patternCache[which] = { key, shapes };
+  return shapes;
+}
 
 /** The colour layers of one element, in its own units, before it is put on the lid. */
 async function rawLayers(item: LidItem): Promise<{ colour: string; shapes: Shapes }[]> {
@@ -97,6 +119,7 @@ export async function buildLidItem(item: LidItem, safeW: number, safeH: number, 
 export async function buildLidDecoration(
   s: BoxSettings,
   face: DecoratableFace | null,
+  bottomArea: DecoratableFace | null = null,
 ): Promise<LidDecorationInput | null> {
   if (!face) return null;
   const hasPattern = s.patternEnabled && !!s.patternId;
@@ -113,26 +136,9 @@ export async function buildLidDecoration(
   }
 
   let pattern: LidDecorationInput['pattern'] = null;
+  let bottom: LidDecorationInput['bottom'] = null;
   if (hasPattern) {
-    const pKey = JSON.stringify([
-      s.patternId,
-      s.patternScale,
-      s.patternAngle,
-      s.patternLine,
-      s.patternOffsetX,
-      s.patternOffsetY,
-      face.width,
-      face.height,
-      face.cornerStyle,
-      face.cornerSize,
-    ]);
-    let shapes: Shapes;
-    if (patternCache && patternCache.key === pKey) {
-      shapes = patternCache.shapes;
-    } else {
-      shapes = fillLidPattern(await patternDefFor(s.patternId), s, face);
-      patternCache = { key: pKey, shapes };
-    }
+    const shapes = await patternOver(s, face, 'lid');
     if (shapes.length) {
       pattern = {
         shapes,
@@ -140,9 +146,13 @@ export async function buildLidDecoration(
         finish: s.patternFinish,
       };
     }
+    if (bottomArea && s.patternOn === 'both') {
+      const under = await patternOver(s, bottomArea, 'bottom');
+      if (under.length) bottom = { shapes: under, colour: s.patternColor, finish: s.patternFinish };
+    }
   }
 
-  if (!pattern && items.length === 0) return null;
+  if (!pattern && !bottom && items.length === 0) return null;
 
   return {
     finish: carvedOnly ? 'carved' : 'inlay',
@@ -150,5 +160,6 @@ export async function buildLidDecoration(
     pattern,
     items,
     haloMm: s.patternHalo,
+    bottom,
   };
 }

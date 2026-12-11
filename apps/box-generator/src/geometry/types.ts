@@ -92,6 +92,14 @@ export interface LidDecorationInput {
   items: DecorItemInput[];
   /** Knockout halo around artwork when a pattern is also active (mm). */
   haloMm: number;
+  /** The pattern again on the bottom of the box, drawn over a square that covers the whole box
+   *  (centred, mm). The worker lays it on the middle of the face the body stands on and trims it
+   *  to that face. */
+  bottom?: {
+    shapes: Shapes;
+    colour: string;
+    finish: DecorFinish;
+  } | null;
 }
 
 export type Vec3 = readonly [number, number, number];

@@ -314,6 +314,8 @@ export function buildSlideBodySquared(wasm: any, keep: Keep, spec: ResolvedSpec)
   const artPadX = 2.5;
   const artPadY = chamfer + 1.2;
   return {
+    // The pull-cap's bottom has the grip grooves: a pattern there starts past its shoulder.
+    bottomPatternFromX: x0 + capL + 1.5,
     parts: [
       { id: 'body', name: 'Inner Tray', role: 'body', solid: tray, toClosed: id, toOpen: id },
       { id: 'lid', name: 'Outer Sleeve', role: 'lid', solid: sleeve, toClosed: sleeveToClosed, toOpen: sleeveToOpen },

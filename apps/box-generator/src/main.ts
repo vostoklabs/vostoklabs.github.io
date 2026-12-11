@@ -74,7 +74,7 @@ import { applyEditorEdits, openingColours, pictureLongSideMm, pictureMarkAt, pic
 import { bboxOf, islandsFromContours, mapShapes } from '@vostok/shapes';
 
 import { applyTransformToPoint, evaluateArticulation, evaluateLidHint, undoTransformOnPoint } from './geometry/kinematics';
-import { BOX_STYLES, decorFaceSize, DROP_LID, resolveSpec, styleMeta } from './geometry/spec';
+import { BOX_STYLES, bottomPatternArea, decorFaceSize, DROP_LID, pocketSleeveClear, resolveSpec, styleMeta } from './geometry/spec';
 import type {
   ArticulationGroupId,
   BoxArticulation,
@@ -106,6 +106,7 @@ import {
   type ColorMode,
   type LidItem,
   type LidItemKind,
+  type PatternPlace,
   type PlaqueMode,
   type SavedArtLayer,
 } from './state';
@@ -346,9 +347,10 @@ function sizeBoundsFor(style: BoxStyleId, dimMode: DimMode) {
       addW = 2 * (w + 2.0);
       addH = edcBottom + 1.2;
     } else if (style === 'slide-body-round') {
-      addL = 23 + w + 0.25;
-      addW = 3 + 2 * (w + 0.25);
-      addH = 2 + w + 0.25;
+      const clear = pocketSleeveClear(0);
+      addL = 23 + w + clear;
+      addW = 3 + 2 * (w + clear);
+      addH = 2 + w + clear;
     } else if (style === 'slide-body-squared') {
       const sleeveWall = Math.max(1.5, Math.min(w, 2.4));
       addL = 17.2;
@@ -530,7 +532,7 @@ const loop = buildLoop<BuiltState>({
     const s: BoxSettings = { ...settings, lidItems: settings.lidItems.map(cloneLidItem) };
     const input = buildInputOf(s, s.pose === 'print' ? 'print' : 'closed', false, false);
     const face = decorFaceSize(input);
-    input.decoration = await buildLidDecoration(s, face);
+    input.decoration = await buildLidDecoration(s, face, bottomPatternArea(input));
     const output = await worker.call(input);
     return {
       seq,
@@ -919,6 +921,18 @@ const controls = {
   }),
 
   // Pattern
+  patternOn: segmentedControl<PatternPlace>({
+    label: 'Pattern on',
+    value: settings.patternOn,
+    options: [
+      { value: 'top', label: 'Top' },
+      { value: 'both', label: 'Top and bottom' },
+    ],
+    onChange: (v) => {
+      settings.patternOn = v;
+      triggerRebuild();
+    },
+  }),
   patternFinish: segmentedControl<DecorFinish>({
     label: 'Finish',
     value: settings.patternFinish,
@@ -1542,9 +1556,9 @@ const rail = settingsRail({
     {
       id: 'pattern',
       label: 'Pattern',
-      title: 'Lid pattern',
+      title: 'Pattern',
       icon: ICONS.pattern,
-      body: [patternNote, controls.patternFinish, patternLineRow, controls.patternScale, controls.patternAngle, patternNudge, controls.patternHalo],
+      body: [patternNote, controls.patternOn, controls.patternFinish, patternLineRow, controls.patternScale, controls.patternAngle, patternNudge, controls.patternHalo],
     },
     {
       id: 'artwork',
@@ -2357,6 +2371,7 @@ function applyVisibility() {
 
   // Pattern (the picker is on the right; with "None" picked one quiet line keeps the tab)
   patternNote.hidden = !(m.decoratable && !hasPat);
+  controls.patternOn.hidden = !hasPat;
   controls.patternFinish.hidden = !hasPat;
   // With no room between the thinnest line that prints and the widest the pattern takes,
   // there is nothing to choose.
@@ -3500,7 +3515,7 @@ const onboardingHost: OnboardingHost = {
   getTourSteps: () => [
     {
       title: 'Settings tabs',
-      body: 'Use these icon tabs on the far left to switch between Style, Size, Dividers, Lid pattern, and Colors.',
+      body: 'Use these icon tabs on the far left to switch between Style, Size, Dividers, Pattern, and Colors.',
       target: () => (rail.querySelector('.vl-settings-rail__rail') as HTMLElement | null) ?? rail,
       onEnter: () => {
         if (sectionsShown) setSectionsView(false);

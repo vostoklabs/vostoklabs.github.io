@@ -74,7 +74,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasCornerRadius: false,
     hasFloorScoop: false,
     hasGrips: false,
-    hasTread: true,
+    hasTread: false,
     hasBadgeRecess: true,
     hasLatchCount: false,
     decoratable: true,
@@ -242,6 +242,13 @@ export function fitDelta(fit: FitMode): number {
   return 0;
 }
 
+/** The Pocket Sleeve's sliding gap between tray and sleeve (mm), for the builder and every size
+ *  worked out from it. */
+export function pocketSleeveClear(fitOffset: number): number {
+  return Math.max(0.18, 0.3 + fitOffset);
+}
+
+
 export interface ResolvedSpec {
   style: BoxStyleId;
   meta: BoxStyleMeta;
@@ -335,7 +342,7 @@ export function resolveSpec(input: BoxBuildInput): ResolvedSpec {
     const trayWall = 1.5;
     const trayFloor = 2.0;
     const sleeveWall = Math.max(1.6, Math.min(wall, 2.8)); // as the builder clamps it
-    const clear = Math.max(0.18, 0.25 + fitOffset);
+    const clear = pocketSleeveClear(fitOffset);
     const capL = 20;
     if (isOutside) {
       innerL = input.length - capL - 2 * trayWall - sleeveWall - clear;
@@ -402,7 +409,7 @@ export function resolveSpec(input: BoxBuildInput): ResolvedSpec {
   } else if (input.style === 'slide-lid-rail') {
     outerH = innerH + floorT + 2.5;
   } else if (input.style === 'slide-body-round') {
-    const clear = Math.max(0.18, 0.25 + fitOffset);
+    const clear = pocketSleeveClear(fitOffset);
     const sleeveWall = Math.max(1.6, Math.min(wall, 2.8)); // as the builder clamps it
     outerL = 20 + (innerL + 3.0) + sleeveWall + clear;
     outerW = innerW + 3.0 + 2 * (sleeveWall + clear);
@@ -494,6 +501,30 @@ export function resolveSpec(input: BoxBuildInput): ResolvedSpec {
 }
 
 /**
+ * The square the bottom's pattern is drawn over on the main thread: the whole box and 2 mm more
+ * each way, so it covers whatever the body stands on. The worker centres it on that face and trims
+ * it there (`build.ts`), so no box type needs its bottom worked out here.
+ */
+export function bottomPatternArea(input: BoxBuildInput): DecoratableFace | null {
+  const s = resolveSpec(input);
+  if (!s.meta.decoratable) return null;
+  const side = Math.max(s.outerL, s.outerW) + 4;
+  return {
+    targetPart: 'body',
+    width: side,
+    height: side,
+    centerX: 0,
+    centerY: 0,
+    z: 0,
+    bedFacing: true,
+    cornerStyle: 'round',
+    cornerSize: 1,
+    maxDepth: 0.6,
+    mirrorYForPrint: true,
+  };
+}
+
+/**
  * Pure synchronous safe lid-face dimensions for main-thread artwork & pattern layout
  * (avoids an extra worker round-trip before running CSG).
  */
@@ -544,7 +575,7 @@ export function decorFaceSize(input: BoxBuildInput): DecoratableFace | null {
       return { ...base, width: w, height: h, cornerStyle: 'round', cornerSize: 1.5, maxDepth: 0.8 };
     }
     case 'slide-body-round': {
-      const clear = Math.max(0.18, 0.25 + s.fitOffset);
+      const clear = pocketSleeveClear(s.fitOffset);
       const sleeveWall = Math.max(1.6, Math.min(s.wall, 2.8));
       const sleeveL = s.innerL + 3.0 + sleeveWall + clear;
       const outerR = Math.min(s.cornerRadius, s.outerW * 0.42, 17);

@@ -11,13 +11,14 @@ import {
   roundedBoxRing,
   subtractAll,
   unionAll,
+  windRing,
 } from '../primitives';
 import type { BuilderResult } from './common';
 
 /**
  * 03a — Compact EDC Slide-Lid Box (ported 1-to-1 from `03a-slide-lid-edc.sc`).
  * Outward 45° flared snap-bead lip + dual ±X rim detent notches; sliding cap with
- * internal 45° hook ramp, underside dome detent, 7-per-side 45° grip ribs & flat bed-facing art zone.
+ * internal 45° hook ramp, underside dome detent, ribbed side grips & flat bed-facing art zone.
  */
 export function buildSlideLidEdc(wasm: any, keep: Keep, spec: ResolvedSpec): BuilderResult {
   const { innerL, innerW, innerH, wall, cornerRadius, fitOffset } = spec;
@@ -28,7 +29,11 @@ export function buildSlideLidEdc(wasm: any, keep: Keep, spec: ResolvedSpec): Bui
   const notchDepth = 0.70;
   const detentL = 4.2;
   const detentW = 3.4;
-  const detentH = 1.05;
+  // The reference cap's dome is 1.05 mm tall, on a body with a 1.0 mm wall. The closed-end wall it
+  // climbs here is 1.4 mm by default, nearly three times as stiff, and at 1.05 the cap would not
+  // come off. 0.6 leaves 0.32 mm to snap over past the cap's own vertical play (0.08 + clear),
+  // on a 32° flank where 1.05 met the wall at 53°.
+  const detentH = 0.6;
   const detentInset = 2.0;
   const clear = Math.max(0.14, 0.20 + fitOffset);
   const wallClear = Math.max(0.10, 0.15 + fitOffset * 0.7);
@@ -200,32 +205,47 @@ export function buildSlideLidEdc(wasm: any, keep: Keep, spec: ResolvedSpec): Bui
 
   const capAdditions: any[] = [cap, detentBump];
 
-  // 7-per-side 45° support-free grip ribs along ±Y outer walls
+  // A ribbed grip patch on each ±Y outer wall at the end away from the click, where the thumb
+  // pushes the cap off: eight low ribs with flat tops and 45° flanks, so it finds texture and no edge
+  // (1 mm square fins cut like a blade). They run the side's whole height, up the wall from a 45°
+  // foot (no supports) and on over the top bevel.
   if (spec.grips) {
-    const ribW = 1.0;
-    const ribPitch = 2.0;
-    const maxCount = Math.max(3, Math.min(7, Math.floor((capL - 2 * capR - 4) / ribPitch)));
-    const startX = capL / 2 - capR - 1.3 - maxCount * ribPitch;
-    const ribH = Math.max(1.2, zOuterBevel - 0.4);
-    for (let i = 0; i < maxCount; i++) {
-      const rx0 = startX + i * ribPitch;
-      const rx1 = rx0 + ribW;
-      // +Y rib (45° sloped bottom & top so support-free!)
-      const ribPos: [number, number][] = [
-        [capY + capW / 2 - 0.3, 0.35],
-        [capY + capW / 2 + ribDepth, 0.35 + ribDepth],
-        [capY + capW / 2 + ribDepth, Math.max(0.35 + ribDepth + 0.2, ribH - ribDepth * 0.4)],
-        [capY + capW / 2 - 0.3, ribH],
+    const ribProtr = 0.35;
+    const ribTop = 0.5;
+    const ribPitch = 1.6;
+    const ribBase = ribTop + 2 * ribProtr;
+    const count = Math.max(4, Math.min(8, Math.floor((capL - 2 * capR - 4) / ribPitch)));
+    const x0 = -capL / 2 + capR + 1.3;
+    const back = -(outerBevelH + 0.4);
+    for (const side of [1, -1]) {
+      const yW = capY + side * capW / 2;
+      const across = (d: number) => yW + side * d;
+      // Seen from above: each rib a trapezoid ribProtr proud, its back deep in the wall.
+      const ribs: [number, number][][] = [];
+      for (let i = 0; i < count; i++) {
+        const a = x0 + i * ribPitch;
+        const ring: [number, number][] = [
+          [a, back],
+          [a + ribBase, back],
+          [a + ribBase, 0],
+          [a + ribProtr + ribTop, ribProtr],
+          [a + ribProtr, ribProtr],
+          [a, 0],
+        ];
+        ribs.push(windRing(ring.map(([x, d]): [number, number] => [x, across(d)]), true));
+      }
+      // Seen from the end: the cap's side ribProtr further out, from a 45° foot to the top. Its inner
+      // edge follows the side 0.3 mm in, so no rib reaches the channel the body's lip slides in.
+      const yz: [number, number][] = [
+        [across(-0.3), capTopCh],
+        [across(ribProtr), capTopCh + ribProtr + 0.3],
+        [across(ribProtr), zOuterBevel],
+        [across(ribProtr - outerBevelH), capH],
+        [across(-0.3 - outerBevelH), capH],
+        [across(-0.3), zOuterBevel],
       ];
-      // -Y rib
-      const ribNeg: [number, number][] = [
-        [capY - capW / 2 + 0.3, 0.35],
-        [capY - capW / 2 + 0.3, ribH],
-        [capY - capW / 2 - ribDepth, Math.max(0.35 + ribDepth + 0.2, ribH - ribDepth * 0.4)],
-        [capY - capW / 2 - ribDepth, 0.35 + ribDepth],
-      ];
-      capAdditions.push(extrudeX(wasm, keep, ribPos, rx0, rx1));
-      capAdditions.push(extrudeX(wasm, keep, ribNeg, rx0, rx1));
+      const band = extrudeZ(wasm, keep, ribs, capTopCh, capH);
+      capAdditions.push(keep(band.intersect(extrudeX(wasm, keep, yz, -capL / 2, capL / 2))));
     }
   }
   cap = unionAll(wasm, keep, capAdditions);

@@ -1,4 +1,4 @@
-import { withScope, type Keep } from '@vostok/manifold';
+import { csOf, withScope, type Keep } from '@vostok/manifold';
 import { resolveSpec } from './spec';
 import type {
   ArticulationGroupId,
@@ -7,6 +7,7 @@ import type {
   BoxBuildOutput,
   BoxDiagnostic,
   BoxPartMesh,
+  DecoratableFace,
 } from './types';
 import { applyWatermarkVoids, carveDepthOf, extrudeZ, manifoldToBuffers, rectBoxRing } from './primitives';
 import { decorateLid } from './decorate';
@@ -247,6 +248,51 @@ export function buildBox(wasm: any, input: BoxBuildInput): BoxBuildOutput {
           plate: 0,
           groupId: part.id,
         });
+      }
+    }
+
+    // 1b. The pattern on the bottom too: laid on the middle of the face the body stands on, kept
+    //     1.5 mm in from its edge, and off anything narrower than 2 mm (a band outside a tread
+    //     ring). As deep as the lid's, so one Layers plane shows both.
+    const under = input.decoration?.bottom;
+    const bodyItem = items.find((i) => i.id === 'body' && i.role === 'body');
+    if (under && under.shapes.length && built.decorFace && bodyItem) {
+      const bed = keep(bodyItem.solid.slice(0.02));
+      let mask = keep(keep(bed.offset(-2.5, 'Round', 2, 12)).offset(1.0, 'Round', 2, 12));
+      const fromX = built.bottomPatternFromX;
+      if (fromX !== undefined && !mask.isEmpty()) {
+        const lo = mask.bounds();
+        const plain = keep(csOf(wasm, [rectBoxRing(lo.min[0] - 1, fromX, lo.min[1] - 1, lo.max[1] + 1)], 'Positive'));
+        mask = keep(mask.subtract(plain));
+      }
+      if (!mask.isEmpty()) {
+        const b = mask.bounds();
+        const face: DecoratableFace = {
+          targetPart: 'body',
+          width: b.max[0] - b.min[0],
+          height: b.max[1] - b.min[1],
+          centerX: (b.min[0] + b.max[0]) / 2,
+          centerY: (b.min[1] + b.max[1]) / 2,
+          z: 0,
+          bedFacing: true,
+          cornerStyle: 'round',
+          cornerSize: 1,
+          maxDepth: built.decorFace.maxDepth,
+          mirrorYForPrint: true,
+        };
+        const dec = decorateLid(
+          wasm,
+          keep,
+          bodyItem.solid,
+          bodyItem.color,
+          face,
+          { finish: under.finish, depth: input.decoration!.depth, pattern: under, items: [], haloMm: 0 },
+          { mask, where: 'Bottom' },
+        );
+        bodyItem.solid = dec.lidSolid;
+        for (const extra of dec.extraParts) {
+          items.push({ id: extra.id, name: extra.name, role: extra.role, color: extra.color, solid: extra.solid, plate: 0, groupId: 'body' });
+        }
       }
     }
 

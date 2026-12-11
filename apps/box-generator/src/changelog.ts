@@ -3,6 +3,28 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-11',
+    title: 'Easier lids & patterns underneath',
+    changes: [
+      {
+        kind: 'added',
+        text: 'Pattern on top and bottom: the lid pattern can also go on the face the box stands on.',
+      },
+      {
+        kind: 'changed',
+        text: 'Pocket Sleeve opens more easily: a little more room and a gentler click.',
+      },
+      {
+        kind: 'changed',
+        text: 'Slim Slide: a gentler click, and eight soft ribs at the open end of each side in place of the sharp grips.',
+      },
+      {
+        kind: 'changed',
+        text: 'Deep Rugged stands on a flat bottom.',
+      },
+    ],
+  },
+  {
+    date: '2026-12-11',
     title: 'Better 3MF files',
     changes: [
       {

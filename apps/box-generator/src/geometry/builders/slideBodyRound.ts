@@ -1,5 +1,5 @@
 import type { Keep } from '@vostok/manifold';
-import type { ResolvedSpec } from '../spec';
+import { pocketSleeveClear, type ResolvedSpec } from '../spec';
 import {
   box,
   buildDividerGrid,
@@ -25,7 +25,8 @@ export function buildSlideBodyRound(wasm: any, keep: Keep, spec: ResolvedSpec): 
   const trayWall = 1.5;
   const trayFloor = 2.0;
   const sleeveWall = Math.max(1.6, Math.min(wall, 2.8));
-  const clear = Math.max(0.18, 0.25 + fitOffset);
+  // Printed at 0.25 with a 0.45 mm click, the tray would not come out: 0.3, and a gentler click below.
+  const clear = pocketSleeveClear(fitOffset);
   const ch = 2.0;
   const seg = 8;
 
@@ -115,12 +116,14 @@ export function buildSlideBodyRound(wasm: any, keep: Keep, spec: ResolvedSpec): 
     extrudeZ(wasm, keep, rCavWall, trayFloor + floorCh, trayH + 2),
   ]);
 
-  // Side click detent bumps on ±Y tray walls: the Slide Sleeve's click, which prints well. At the
-  // Normal fit the bump stands 0.45 mm past the sliding gap, on a 33° ramp from the same 2.4 mm base.
-  // (0.5 mm on a 43° ramp, with the flanges below rubbing the tray, would not let go of the tray.)
+  // Side click detent bumps on ±Y tray walls, on the Slide Sleeve's 33° ramp from a 2.4 mm base. This
+  // box is flatter than the Slide Sleeve, so its walls are shorter and much stiffer: the Slide Sleeve's
+  // 0.45 mm bite printed too hard to open here. At the Normal fit the bump stands 0.25 mm past the
+  // sliding gap. The fit moves the bump by half its step, so Loose still clicks (0.15) and Snug
+  // (0.27) tightens the slide more than the click.
   const detX = capX1 + 6.0;
   const detZ = outerH / 2;
-  const detProtr = 0.7;
+  const detProtr = 0.55 + fitOffset * 0.5;
   const detBaseHalf = 2.408;
   const detTipHalf = detBaseHalf - (detProtr + 0.2) / Math.tan((33 * Math.PI) / 180);
   const sqXZ = (xC: number, zC: number, h: number): [number, number][] => [
@@ -242,6 +245,8 @@ export function buildSlideBodyRound(wasm: any, keep: Keep, spec: ResolvedSpec): 
   const artPadX = 3.5;
   const artPadY = ch + 2.0;
   return {
+    // The pull-cap's bottom has the grip grooves: a pattern there starts past its shoulder.
+    bottomPatternFromX: capX1 + 1.5,
     parts: [
       { id: 'body', name: 'Inner Tray', role: 'body', solid: tray, toClosed: id, toOpen: id },
       { id: 'lid', name: 'Outer Sleeve', role: 'lid', solid: sleeve, toClosed: sleeveToClosed, toOpen: sleeveToOpen },

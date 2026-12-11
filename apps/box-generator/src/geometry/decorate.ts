@@ -110,6 +110,9 @@ export function decorateLid(
   lidColor: string,
   face: DecoratableFace,
   decor: LidDecorationInput,
+  /** `mask`: the region to keep it to, in place of the face's rectangle (a CrossSection in the
+   *  solid's print-pose frame). `where`: the face's name, for the parts it makes ('Lid'). */
+  opts: { mask?: any; where?: string } = {},
 ): DecorateResult {
   const hasArt = decor.items.some((item) => item.layers.some((l) => l.shapes.length > 0));
   const hasPat = !!decor.pattern && decor.pattern.shapes.length > 0;
@@ -141,7 +144,8 @@ export function decorateLid(
           face.cornerSize,
           6,
         );
-  const safeMask = keep(csOf(wasm, [clipRing], 'Positive'));
+  const safeMask = opts.mask ?? keep(csOf(wasm, [clipRing], 'Positive'));
+  const where = opts.where ?? 'Lid';
 
   const depth = carveDepthOf(face.maxDepth, decor.depth);
   const lidColorLow = lidColor.toLowerCase();
@@ -285,8 +289,8 @@ export function decorateLid(
       const clipped = keep(solid.intersect(lidSolid));
       if (!clipped.isEmpty()) {
         extraParts.push({
-          id: `${b.role}-${idx}`,
-          name: b.role === 'pattern' ? 'Lid Pattern' : `Lid Artwork${bucketOrder.length > 1 ? ` ${idx + 1}` : ''}`,
+          id: `${where === 'Lid' ? '' : `${where.toLowerCase()}-`}${b.role}-${idx}`,
+          name: b.role === 'pattern' ? `${where} Pattern` : `${where} Artwork${bucketOrder.length > 1 ? ` ${idx + 1}` : ''}`,
           role: b.role,
           color: b.colour,
           solid: clipped,

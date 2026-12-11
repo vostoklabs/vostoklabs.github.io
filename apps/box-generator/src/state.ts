@@ -20,6 +20,9 @@ export type { LidItem, LidItemKind, PlaqueMode, SavedArtLayer } from './lid-item
  */
 export type ColorMode = 'one' | 'parts' | 'layers';
 
+/** Where the pattern goes: the top (the lid, or the sleeve) only, or the bottom of the box too. */
+export type PatternPlace = 'top' | 'both';
+
 /** The colouring a box type starts with: one filament for a box printed in one piece (or with no
  *  lid), a second one for a lid that prints as its own piece. */
 export function defaultColorMode(style: BoxStyleId): ColorMode {
@@ -62,6 +65,7 @@ export interface BoxSettings {
   // Background pattern
   patternEnabled: boolean;
   patternId: string;
+  patternOn: PatternPlace;
   patternFinish: DecorFinish;
   patternScale: number;
   patternAngle: number;
@@ -109,6 +113,7 @@ export function defaultSettings(style: BoxStyleId = DEFAULT_STYLE): BoxSettings 
     badgeRecess: true,
     latchCount: 'auto',
     pose: 'closed',
+    patternOn: 'top',
     patternHalo: 1.4,
     artDepth: 0.6,
     ...showcaseLook(style),
@@ -180,6 +185,7 @@ export function coerceSettings(raw: Record<string, unknown>): BoxSettings {
 
     patternEnabled: bool(raw.patternEnabled, false),
     patternId: str(raw.patternId, 'honeycomb'),
+    patternOn: raw.patternOn === 'both' ? 'both' : 'top',
     patternFinish: raw.patternFinish === 'carved' ? 'carved' : 'inlay',
     patternScale: Math.max(0.4, Math.min(3.0, num(raw.patternScale, 1.0))),
     patternAngle: Math.max(-90, Math.min(90, num(raw.patternAngle, 0))),
