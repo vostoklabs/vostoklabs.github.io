@@ -49,7 +49,7 @@ function track<T extends HTMLElement>(node: T): T {
 }
 
 export interface InstallAppButtonOptions {
-  /** Default 'Download app'. */
+  /** Default 'Install app'. */
   label?: string;
   /** Default `plain`. */
   emphasis?: ButtonEmphasis;
@@ -57,13 +57,13 @@ export interface InstallAppButtonOptions {
   block?: boolean;
 }
 
-/** "Download app": opens the browser's install dialog for the page's app (its own window and
+/** "Install app": opens the browser's install dialog for the page's app (its own window and
  *  icon, working offline). Shown only while the browser offers that, so it is hidden in Safari
  *  and Firefox, in an installed app and everywhere the page has no manifest. The generator
  *  header carries one beside the name. */
 export function installAppButton(opts: InstallAppButtonOptions = {}): ButtonHandle {
   return track(button({
-    label: opts.label ?? 'Download app',
+    label: opts.label ?? 'Install app',
     icon: ICONS.download,
     emphasis: opts.emphasis,
     block: opts.block,

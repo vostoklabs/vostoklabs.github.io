@@ -283,7 +283,7 @@ export function buyBox(g: Generator): HTMLElement {
     el('div', { className: 'hub-buy__part' }, kids([
       el('h2', { className: 'vl-label', text: 'Free for personal use' }),
       app ? linkButton({ label: 'Open web app', href: app, emphasis: 'primary', block: true }) : null,
-      // The script puts the Download app button here; it shows when the browser offers it.
+      // The script puts the Install app button here; it shows when the browser offers it.
       app && g.installable ? el('div', { attrs: { 'data-install-app': '', hidden: '' } }) : null,
       // The whole app as one file that opens in a browser with no connection. Saved, not opened.
       g.offlineUrl ? linkButton({ label: 'Download HTML file', href: g.offlineUrl, icon: ICONS.download, block: true, download: `${g.name}.html` }) : null,

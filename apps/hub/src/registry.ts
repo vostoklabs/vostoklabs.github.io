@@ -38,7 +38,7 @@ export interface Generator {
    *  deploy builds it there. No address, no button. */
   offlineUrl?: string;
   /** Installs as a desktop app and works offline: the deploy gives it a manifest and an offline
-   *  copy (scripts/site-install.mjs), and its page here a Download app button. Needs icons at
+   *  copy (scripts/site-install.mjs), and its page here an Install app button. Needs icons at
    *  public/app-icons/<route>-192.png and -512.png. */
   installable?: boolean;
   /** An installable app's own project file type, without the dot ('vlbox'): the installed app

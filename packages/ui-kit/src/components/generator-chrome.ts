@@ -52,7 +52,7 @@ export interface GeneratorHeaderOptions {
 
 /** Title + description + "Made by Vostok Labs" — the top of every generator sidebar. */
 export function generatorHeader(opts: GeneratorHeaderOptions): HTMLElement {
-  // Beside the name, "Download app" for the site's installable apps: hidden unless the browser
+  // Beside the name, "Install app" for the site's installable apps: hidden unless the browser
   // offers to install the page's app, so MakerLab, offline copies, dev servers and every app
   // not marked installable never show it. It wraps under a name too long to share the line.
   const titleRow = el('div', { className: 'vl-app-title-row' }, [

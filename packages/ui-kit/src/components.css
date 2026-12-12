@@ -1026,7 +1026,7 @@
   gap: 4px;
   margin-bottom: 4px;
 }
-/* The name, and beside it "Download app" when the site's installable app offers it (hidden
+/* The name, and beside it "Install app" when the site's installable app offers it (hidden
    otherwise, leaving the name alone on its line). The button wraps under a long name. */
 .vl-app-title-row {
   align-self: stretch;
