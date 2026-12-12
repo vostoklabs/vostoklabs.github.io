@@ -188,17 +188,10 @@ jobs:
       - name: Make apps installable
         run: node scripts/site-install.mjs apps/hub/dist
 
-      # Each app as one HTML file that opens in a browser with no connection: its hub page's
-      # "Download HTML file" (generators.json "offlineUrl"). Built with the app's own fonts
-      # inside, and kept in /downloads/, outside every app's folder, so an installed app never
-      # stores it.
-      - name: Build the apps' HTML files
-        run: node scripts/site-downloads.mjs apps/hub/dist
-
       # Every generator the hub links to has to exist under the path generators.json gives it,
       # or the card is a 404 — which is exactly what shipped: the app was written, the registry
       # entry was added, and nothing here ever built it. Cheap to assert, and it fails the
-      # deploy instead of the visitor. The same for every HTML file a page offers.
+      # deploy instead of the visitor.
       - name: Check every app route the hub links to exists
         run: |
           node -e '
@@ -208,10 +201,6 @@ jobs:
               .filter((g) => g.status === "live" && g.appUrl && !g.external)
               .map((g) => g.appUrl.replace(/^\/|\/$/g, ""))
               .filter((p) => !fs.existsSync(`apps/hub/dist/${p}/index.html`));
-            missing.push(...reg.generators
-              .filter((g) => g.status === "live" && g.offlineUrl)
-              .map((g) => g.offlineUrl.replace(/^\//, ""))
-              .filter((p) => !fs.existsSync(`apps/hub/dist/${p}`)));
             if (missing.length) {
               console.error("No build at: " + missing.join(", "));
               process.exit(1);
@@ -227,8 +216,51 @@ jobs:
         with:
           path: apps/hub/dist
 
+  # Each app as one HTML file that opens in a browser with no connection: its hub page's
+  # "Download HTML file" (generators.json "offlineFile"). Fifteen of them come to most of a
+  # gigabyte, and GitHub Pages caps a site at 1 GB, so they are the assets of the site repo's
+  # "app-files" release (BRAND.urls.appFiles), not files of the site. An upload replaces the
+  # file of the same name. The only job that may write to the repository, and the deploy waits
+  # for it, so a page never goes live offering a file that is not there.
+  app-files:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VITE_BUILD_ID: ${{ github.sha }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: app-files
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.8.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the apps' HTML files
+        run: node scripts/app-files.mjs app-files
+
+      # The hub links to this release by its name, in config/brand.ts: the two must agree.
+      - name: Upload them to the release
+        run: |
+          grep -q "/releases/download/$RELEASE/'" config/brand.ts || { echo "config/brand.ts appFiles does not point at the $RELEASE release"; exit 1; }
+          gh release view "$RELEASE" > /dev/null 2>&1 || gh release create "$RELEASE" --latest=false --title "Generators as HTML files" --notes "Each Vostok Labs generator as one HTML file that opens in a browser with no connection. Rebuilt with every update of the site."
+          gh release upload "$RELEASE" app-files/*.html --clobber
+
   deploy:
-    needs: build
+    needs: [build, app-files]
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
