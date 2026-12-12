@@ -1102,7 +1102,6 @@
       "installable": true,
       "projectFile": "vlbox",
       "offlineUrl": "/downloads/box-generator.html",
-      "thumb": "box-generator.jpg",
       "blurb": "Design custom 3D-printable boxes in 10 mechanisms — hinged, sliding, lift-off and open trays — with custom compartment layouts and lid decoration.",
       "topics": [
         "boxes",
@@ -1138,6 +1137,11 @@
         ]
       ],
       "media": [
+        {
+          "type": "image",
+          "src": "/media/box-generator/hero.jpg",
+          "alt": "Three boxes with patterned lids: an orange Rugged Case labelled TOOLS, a navy case with a yellow lid and an open box with a green lift-off lid"
+        },
         {
           "type": "image",
           "src": "/media/box-generator/mechanisms.jpg",
