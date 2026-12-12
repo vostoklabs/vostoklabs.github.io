@@ -9,13 +9,16 @@ interface InstallOffer extends Event {
 // The browser makes the offer once, often before any button exists, so it is kept from the
 // moment the kit loads. It is made only on a page whose manifest makes an app installable and
 // only while that app is not installed: the site's installable apps and their hub pages. Dev
-// servers, MakerLab, offline copies and the installed app itself never get it.
+// servers, MakerLab, offline copies and the installed app itself never get it. So only a page
+// with a manifest listens (its <head> is parsed before a module runs): loading the kit anywhere
+// else leaves no listener on the window, where a viewer's dispose would find it.
 let offer: InstallOffer | null = null;
 const buttons = new Set<HTMLElement>();
 const sync = (): void => {
   for (const b of buttons) b.hidden = !offer;
 };
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+const hasManifest = typeof document !== 'undefined' && typeof document.querySelector === 'function' && !!document.querySelector('link[rel="manifest"]');
+if (hasManifest && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault(); // the button asks, not a bar the browser puts up on its own
     offer = e as InstallOffer;
