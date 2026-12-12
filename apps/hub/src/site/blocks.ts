@@ -2,7 +2,7 @@
 // block whose data is missing returns null and the page leaves it out.
 
 import { BRAND } from '@vostok/brand';
-import { el, linkButton, supportLinks } from '@vostok/ui-kit';
+import { el, ICONS, linkButton, supportLinks } from '@vostok/ui-kit';
 import type { Generator, Media, SellerTool } from '../registry';
 import {
   appHref, featured, fmtPrice, inTopic, isApp, live, mwHref, processesOf, productPath, thumbLargePath, thumbPath, toolHref, toolThumbPath, topicById, topicPath, TOPICS,
@@ -283,11 +283,12 @@ export function buyBox(g: Generator): HTMLElement {
     el('div', { className: 'hub-buy__part' }, kids([
       el('h2', { className: 'vl-label', text: 'Free for personal use' }),
       app ? linkButton({ label: 'Open web app', href: app, emphasis: 'primary', block: true }) : null,
-      // The script puts the Install app button here; it shows when the browser offers it.
+      // The script puts the Download app button here; it shows when the browser offers it.
       app && g.installable ? el('div', { attrs: { 'data-install-app': '', hidden: '' } }) : null,
+      // The whole app as one file that opens in a browser with no connection. Saved, not opened.
+      g.offlineUrl ? linkButton({ label: 'Download HTML file', href: g.offlineUrl, icon: ICONS.download, block: true, download: `${g.name}.html` }) : null,
       mw ? linkButton({ label: app ? 'Get it on MakerWorld' : 'Open on MakerWorld', href: mw, emphasis: app ? 'plain' : 'primary', block: true, external: true }) : null,
       el('p', { className: 'hub-buy__note', text: app ? `${formats} · Runs in your browser` : `${formats} · Customise on MakerWorld` }),
-      g.offlineUrl ? el('a', { className: 'hub-buy__link', text: 'Download the offline version', attrs: { href: g.offlineUrl } }) : null,
     ])),
     el('div', { className: 'hub-buy__part' }, [
       el('h2', { className: 'vl-label', text: 'Selling prints?' }),

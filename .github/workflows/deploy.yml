@@ -188,10 +188,22 @@ jobs:
       - name: Make apps installable
         run: node scripts/site-install.mjs apps/hub/dist
 
+      # The app as one HTML file that opens in a browser with no connection: its hub page's
+      # "Download HTML file" (generators.json "offlineUrl"). Built with the app's own fonts
+      # inside, so not for the site's shared copy, and kept in /downloads/, outside the app's
+      # folder, so the installed app never stores it.
+      - name: Build the 3D Box Generator HTML file
+        env:
+          VITE_SITE_FONTS: ''
+        run: |
+          node scripts/offline.mjs box-generator
+          mkdir -p apps/hub/dist/downloads
+          cp apps/box-generator/offline/box-generator-offline.html apps/hub/dist/downloads/box-generator.html
+
       # Every generator the hub links to has to exist under the path generators.json gives it,
       # or the card is a 404 — which is exactly what shipped: the app was written, the registry
       # entry was added, and nothing here ever built it. Cheap to assert, and it fails the
-      # deploy instead of the visitor.
+      # deploy instead of the visitor. The same for every HTML file a page offers.
       - name: Check every app route the hub links to exists
         run: |
           node -e '
@@ -201,6 +213,10 @@ jobs:
               .filter((g) => g.status === "live" && g.appUrl && !g.external)
               .map((g) => g.appUrl.replace(/^\/|\/$/g, ""))
               .filter((p) => !fs.existsSync(`apps/hub/dist/${p}/index.html`));
+            missing.push(...reg.generators
+              .filter((g) => g.status === "live" && g.offlineUrl)
+              .map((g) => g.offlineUrl.replace(/^\//, ""))
+              .filter((p) => !fs.existsSync(`apps/hub/dist/${p}`)));
             if (missing.length) {
               console.error("No build at: " + missing.join(", "));
               process.exit(1);

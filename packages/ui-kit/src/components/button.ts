@@ -216,6 +216,9 @@ export interface LinkButtonOptions {
   block?: boolean;
   /** Opens in a new tab. Only for a page that is not embedded: the hub, never a generator. */
   external?: boolean;
+  /** Saves the file at `href` under this name instead of opening it, as a page or a file
+   *  the browser can show would be. Same-site addresses only: a browser ignores it elsewhere. */
+  download?: string;
   /** Placement only, exactly as on `button()`. */
   className?: string;
 }
@@ -239,6 +242,7 @@ export function linkButton(opts: LinkButtonOptions): HTMLAnchorElement {
     attrs: {
       href: opts.href,
       ...(opts.external ? { target: '_blank', rel: 'noopener noreferrer' } : {}),
+      ...(opts.download ? { download: opts.download } : {}),
     },
   }) as HTMLAnchorElement;
   if (opts.icon) node.append(svgEl(opts.icon));

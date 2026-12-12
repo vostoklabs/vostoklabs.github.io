@@ -23,6 +23,10 @@ check('goes to its address', plain.getAttribute('href') === '/generators/clicker
 check('reads its label', plain.textContent === 'Details', plain.textContent);
 check('plain by default', plain.className === 'vl-btn', plain.className);
 check('same tab by default', !plain.hasAttribute('target') && !plain.hasAttribute('rel'));
+check('opens its address by default', !plain.hasAttribute('download'));
+
+const file = linkButton({ label: 'Download HTML file', href: '/downloads/box-generator.html', download: '3D Box Generator.html' });
+check('download saves under its name', file.getAttribute('download') === '3D Box Generator.html', file.getAttribute('download') ?? '');
 
 const primary = linkButton({ label: 'Open app', href: '/clicker/', emphasis: 'primary', block: true, className: 'vl-row' });
 check('primary rung', primary.classList.contains('vl-btn--primary'), primary.className);

@@ -150,3 +150,41 @@ export function leaveOutFonts(drop) {
     },
   };
 }
+
+/** Every face ONCE in a single-file offline build that keeps the whole library (an app whose
+ *  font picker offers every face). Left to the shared offline overrides, each face lands in the
+ *  page TWICE: once as the glob's `?url` import (inlined as base64 for `getFont`), once inside
+ *  the `@font-face` rules of `fonts.css` (inlined again for the HTML previews). So, with this
+ *  plugin and `assetsInlineLimit: (file) => !isLibraryFont(file)`:
+ *
+ *  - the `.ttf` files under `packages/fonts/src/fonts/` are NOT inlined: they are emitted as
+ *    files, and `scripts/offline.mjs` folds each into its asset map exactly once, where the
+ *    prelude's `fetch` hook serves them to `getFont`;
+ *  - `fonts.css` is emptied at build time, and the prelude re-creates its `@font-face` rules
+ *    at runtime from the same map (family `VL-<file stem>`, this package's own convention).
+ *
+ *  Only for an app that imports `fonts.css`: one that declares its faces with
+ *  `installFontFaces` points them at the emitted paths, which the prelude does not serve. */
+export function fontsOnce() {
+  let hitCss = false;
+  const norm = (id) => id.replace(/\\/g, '/').split('?')[0];
+  return {
+    name: 'vostok:fonts-once',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!norm(id).endsWith('packages/fonts/src/fonts.css')) return null;
+      if (!/@font-face/.test(code)) throw new Error('fonts-once: fonts.css has no @font-face rules — the file moved?');
+      hitCss = true;
+      return '/* @font-face rules are injected at runtime by the offline prelude (scripts/offline.mjs) */\n';
+    },
+    buildEnd() {
+      if (!hitCss) throw new Error('fonts-once: fonts.css was never transformed — every face would be in the page twice');
+    },
+  };
+}
+
+/** A face of the library: what `fontsOnce()` leaves out of `assetsInlineLimit`. The .ttf faces
+ *  and the .otf one shipped as its maker released it: the .otf has no rule in fonts.css and gets
+ *  none from the prelude either, the package declares it from its own bytes once getFont has
+ *  loaded it, as it does online. */
+export const isLibraryFont = (file) => /[\\/]packages[\\/]fonts[\\/]src[\\/]fonts[\\/][^\\/]+\.(?:ttf|otf)$/.test(file);
