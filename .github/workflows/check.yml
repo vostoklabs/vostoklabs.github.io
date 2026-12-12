@@ -89,11 +89,6 @@ jobs:
       - name: Typecheck every package and app
         run: pnpm typecheck
 
-      # Every suite in the repo. A test that does not run in CI is a test nobody notices
-      # going stale: two of the clicker's had been failing for a week, unseen.
-      - name: Tests
-        run: pnpm test
-
       # The template has to build, or `pnpm new:generator` hands someone a broken app.
       - name: Build the generator template
         run: pnpm build:template
@@ -101,6 +96,37 @@ jobs:
       # kit-demo shows every UI block: the visual half of the catalogue.
       - name: Build kit-demo
         run: pnpm build:demo
+
+  # Every suite in the repo. A test that does not run in CI is a test nobody notices
+  # going stale: two of the clicker's had been failing for a week, unseen. `pnpm test` runs
+  # them one after another (eight minutes); here its three parts run at once, each beside the
+  # checks above: the shelf's packages, the apps', and the viewer with the rest.
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [shelf, apps, rest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.8.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Tests
+        run: pnpm test:${{ matrix.part }}
 
   # Decide which slow geometry suites need to run based on the files changed in this push/PR.
   # Falls back to all suites when there is no base commit (e.g. workflow_dispatch or force-push).

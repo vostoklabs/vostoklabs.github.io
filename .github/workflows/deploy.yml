@@ -18,7 +18,7 @@ concurrency:
 jobs:
   # The same checks a pull request gets: public-repo, page frame, UI drift, typecheck, every
   # test suite. The site used to deploy in parallel with them, so a red check reported a
-  # failure that was already live.
+  # failure that was already live: the deploy waits for them.
   check:
     uses: ./.github/workflows/check.yml
     secrets: inherit
@@ -28,12 +28,13 @@ jobs:
   # before GitHub listed it ("No artifacts named github-pages"), and re-running that job only
   # uploaded a second copy for the deploy to refuse ("Multiple artifacts"). Apart, the deploy
   # starts after the upload is listed, and a re-run of a failed deploy re-runs only the deploy.
+  # The build runs beside the checks: it publishes nothing, and the deploy waits for both.
   build:
-    needs: check
     runs-on: ubuntu-latest
     env:
       # Every export names the build it came from (Metadata/vostok_labs.txt, the SVG metadata).
-      # Unset, the live site stamped "dev" into every file.
+      # Unset, the live site stamped "dev" into every file. An app kept from an earlier deploy
+      # (scripts/site-app.mjs) names the commit it was built from, whose code it is.
       VITE_BUILD_ID: ${{ github.sha }}
       # The site keeps one copy of each font file, here, and every app fetches that one
       # (@vostok/fonts). "Share the fonts" below puts them there.
@@ -56,17 +57,31 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Each app's last build, kept beside the fingerprint of what it read. An app whose
+      # fingerprint has not moved since is not built again (scripts/site-app.mjs). The key is
+      # every app's fingerprint at once; with no exact match, the newest cache is the start.
+      - name: Fingerprint the apps
+        id: apps
+        run: echo "key=$(node scripts/site-app.mjs --key)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the app builds earlier deploys made
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .app-cache/site
+          key: site-apps-${{ steps.apps.outputs.key }}
+          restore-keys: site-apps-
+
       - name: Build Hub
         run: pnpm build:hub
 
       - name: Build Name Keychain
-        run: pnpm build:keychain
+        run: node scripts/site-app.mjs name-keychain
 
       - name: Copy Name Keychain to Hub Dist
         run: cp -r apps/name-keychain/dist apps/hub/dist/name-keychain
 
       - name: Build Clicker Generator
-        run: pnpm build:clicker
+        run: node scripts/site-app.mjs clicker-generator
 
       - name: Copy Clicker Generator to Hub Dist
         run: |
@@ -74,7 +89,7 @@ jobs:
           cp -r apps/clicker-generator/dist apps/hub/dist/clicker
 
       - name: Build Keycap Generator
-        run: pnpm build:keycap
+        run: node scripts/site-app.mjs keycap-generator
 
       - name: Copy Keycap Generator to Hub Dist
         run: |
@@ -82,32 +97,32 @@ jobs:
           cp -r apps/keycap-generator/dist apps/hub/dist/keycap
 
       - name: Build Magnet Generator
-        run: pnpm build:magnet
+        run: node scripts/site-app.mjs magnet-generator
 
       - name: Copy Magnet Generator to Hub Dist
         run: cp -r apps/magnet-generator/dist apps/hub/dist/magnet
 
       - name: Build House Number Generator
-        run: pnpm build:housenumber
+        run: node scripts/site-app.mjs house-number
 
       - name: Copy House Number Generator to Hub Dist
         run: cp -r apps/house-number/dist apps/hub/dist/house-number
 
       - name: Build Pen Topper Generator
-        run: pnpm build:penTopper
+        run: node scripts/site-app.mjs pen-topper
 
       - name: Copy Pen Topper Generator to Hub Dist
         run: cp -r apps/pen-topper/dist apps/hub/dist/pen-topper
 
       # The full app, cutting and printing: the one the hub serves.
       - name: Build Fold-Up Box Generator
-        run: pnpm build:foldbox
+        run: node scripts/site-app.mjs foldbox
 
       - name: Copy Fold-Up Box Generator to Hub Dist
         run: cp -r apps/foldbox/dist apps/hub/dist/foldbox
 
       - name: Build Keychain Carabiner Set
-        run: pnpm build:keychainCarabiner
+        run: node scripts/site-app.mjs keychain-carabiner
 
       - name: Copy Keychain Carabiner Set to Hub Dist
         run: cp -r apps/keychain-carabiner/dist apps/hub/dist/keychain-carabiner
@@ -115,62 +130,62 @@ jobs:
       # Default build: MakerWorld-only modules are stubbed in this build. The MakerWorld build
       # is `build:mw`, and it writes to dist-mw/, never here.
       - name: Build Laser Studio
-        run: pnpm build:laserStudio
+        run: node scripts/site-app.mjs laser-studio
 
       - name: Copy Laser Studio to Hub Dist
         run: cp -r apps/laser-studio/dist apps/hub/dist/laser-studio
 
       # Default build, like Laser Studio's: the MakerWorld build is `build:mw` into dist-mw/.
       - name: Build Laser Box
-        run: pnpm build:laserBox
+        run: node scripts/site-app.mjs laser-box
 
       - name: Copy Laser Box to Hub Dist
         run: cp -r apps/laser-box/dist apps/hub/dist/laser-box
 
       - name: Build Business Card Generator
-        run: pnpm build:businessCard
+        run: node scripts/site-app.mjs business-card
 
       - name: Copy Business Card Generator to Hub Dist
         run: cp -r apps/business-card/dist apps/hub/dist/business-card
 
       - name: Build Photo Frames Studio
-        run: pnpm build:photoFrame
+        run: node scripts/site-app.mjs photo-frame
 
       - name: Copy Photo Frames Studio to Hub Dist
         run: cp -r apps/photo-frame/dist apps/hub/dist/photo-frame
 
       - name: Build Print Price Calculator
-        run: pnpm build:priceCalculator
+        run: node scripts/site-app.mjs price-calculator
 
       - name: Copy Print Price Calculator to Hub Dist
         run: cp -r apps/price-calculator/dist apps/hub/dist/price-calculator
 
       - name: Build Render Studio
-        run: pnpm build:renderStudio
+        run: node scripts/site-app.mjs render-studio
 
       - name: Copy Render Studio to Hub Dist
         run: cp -r apps/render-studio/dist apps/hub/dist/render-studio
 
       - name: Build STL to STEP
-        run: pnpm build:stlToStep
+        run: node scripts/site-app.mjs stl-to-step
 
       - name: Copy STL to STEP to Hub Dist
         run: cp -r apps/stl-to-step/dist apps/hub/dist/stl-to-step
 
       - name: Build Ornament Studio
-        run: pnpm build:ornamentStudio
+        run: node scripts/site-app.mjs ornament-studio
 
       - name: Copy Ornament Studio to Hub Dist
         run: cp -r apps/ornament-studio/dist apps/hub/dist/ornament-studio
 
       - name: Build Pegboard Studio
-        run: pnpm build:pegboard
+        run: node scripts/site-app.mjs pegboard
 
       - name: Copy Pegboard Studio to Hub Dist
         run: cp -r apps/pegboard/dist apps/hub/dist/pegboard
 
       - name: Build 3D Box Generator
-        run: pnpm build:box
+        run: node scripts/site-app.mjs box-generator
 
       - name: Copy 3D Box Generator to Hub Dist
         run: cp -r apps/box-generator/dist apps/hub/dist/box-generator
@@ -219,9 +234,13 @@ jobs:
   # Each app as one HTML file that opens in a browser with no connection: its hub page's
   # "Download HTML file" (generators.json "offlineFile"). Fifteen of them come to most of a
   # gigabyte, and GitHub Pages caps a site at 1 GB, so they are the assets of the site repo's
-  # "app-files" release (BRAND.urls.appFiles), not files of the site. An upload replaces the
-  # file of the same name. The only job that may write to the repository, and the deploy waits
-  # for it, so a page never goes live offering a file that is not there.
+  # "app-files" release (BRAND.urls.appFiles), not files of the site. The release also keeps
+  # fingerprints.json, what each file was built from (scripts/lib/app-fingerprint.mjs), so only
+  # an app that changed is built and uploaded again; most pushes build none. An upload replaces
+  # the file of the same name, and fingerprints.json goes last, so a run that stops halfway
+  # leaves the next one to finish. The only job that may write to the repository, it waits for
+  # the checks (an upload is published at once), and the deploy waits for it, so a page never
+  # goes live offering a file that is not there.
   app-files:
     needs: check
     runs-on: ubuntu-latest
@@ -246,21 +265,37 @@ jobs:
           node-version: 22
           cache: 'pnpm'
 
+      # The files the release holds, and what each was built from. No release yet: nothing.
+      - name: Read the release
+        run: |
+          mkdir -p previous
+          if gh release view "$RELEASE" --json assets --jq '.assets[].name' > previous/assets.txt; then
+            gh release download "$RELEASE" --pattern fingerprints.json --dir previous || true
+          fi
+
+      - name: Find the HTML files that are out of date
+        id: plan
+        run: node scripts/app-files.mjs app-files --previous previous/fingerprints.json --present previous/assets.txt --plan
+
       - name: Install dependencies
+        if: steps.plan.outputs.count != '0'
         run: pnpm install --frozen-lockfile
 
-      - name: Build the apps' HTML files
-        run: node scripts/app-files.mjs app-files
+      - name: Build them
+        if: steps.plan.outputs.count != '0'
+        run: node scripts/app-files.mjs app-files --previous previous/fingerprints.json --present previous/assets.txt
 
       # The hub links to this release by its name, in config/brand.ts: the two must agree.
       - name: Upload them to the release
+        if: steps.plan.outputs.count != '0'
         run: |
           grep -q "/releases/download/$RELEASE/'" config/brand.ts || { echo "config/brand.ts appFiles does not point at the $RELEASE release"; exit 1; }
-          gh release view "$RELEASE" > /dev/null 2>&1 || gh release create "$RELEASE" --latest=false --title "Generators as HTML files" --notes "Each Vostok Labs generator as one HTML file that opens in a browser with no connection. Rebuilt with every update of the site."
+          gh release view "$RELEASE" > /dev/null 2>&1 || gh release create "$RELEASE" --latest=false --title "Generators as HTML files" --notes "Each Vostok Labs generator as one HTML file that opens in a browser with no connection. A file is rebuilt whenever its generator changes."
           gh release upload "$RELEASE" app-files/*.html --clobber
+          gh release upload "$RELEASE" app-files/fingerprints.json --clobber
 
   deploy:
-    needs: [build, app-files]
+    needs: [check, build, app-files]
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

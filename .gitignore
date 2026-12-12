@@ -4,6 +4,7 @@ dist/
 dist-offline/
 dist-mw/
 offline/
+.app-cache/
 *.log
 .DS_Store
 Thumbs.db

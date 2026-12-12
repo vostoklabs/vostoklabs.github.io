@@ -9,7 +9,7 @@
 // step. Then the build reads every page it wrote and fails on a picture that is not there, or one
 // heavier than PICTURE_MAX: the check that would have caught the 5 MB thumbnails.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 import type { Plugin, ViteDevServer } from 'vite';
@@ -80,10 +80,16 @@ export function hubImages(): Plugin {
       order: 'post',
       sequential: true,
       async handler() {
-        for (const [path, job] of jobs(publicDir)) {
+        const made = jobs(publicDir);
+        for (const [path, job] of made) {
           const file = join(outDir, path);
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, await make(job));
+        }
+        // The thumbnails' sources came out of public/ with everything else, and no page shows
+        // one, only the WebPs made from them: 30 MB of the site that nobody downloads.
+        for (const file of filesUnder(join(outDir, 'thumbs'))) {
+          if (!made.has('/' + relative(outDir, file).split(sep).join('/'))) rmSync(file);
         }
         const problems = new Set<string>();
         for (const page of filesUnder(outDir).filter((f) => f.endsWith('.html'))) {
