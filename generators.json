@@ -1102,6 +1102,7 @@
       "installable": true,
       "projectFile": "vlbox",
       "offlineUrl": "/downloads/box-generator.html",
+      "thumb": "box-generator.jpg",
       "blurb": "Design custom 3D-printable boxes in 10 mechanisms — hinged, sliding, lift-off and open trays — with custom compartment layouts and lid decoration.",
       "topics": [
         "boxes",
@@ -1139,23 +1140,18 @@
       "media": [
         {
           "type": "image",
-          "src": "/media/box-generator/showcase-grid.jpg",
-          "alt": "Six 3D box styles including hinged rugged cases, slide sleeves, rail lids, and lift-off lid boxes"
+          "src": "/media/box-generator/mechanisms.jpg",
+          "alt": "Six box styles: a hinged Rugged Case, lift-off lids, a slide sleeve, a sliding rail lid and a slim sliding case, each lid patterned or labelled"
         },
         {
           "type": "image",
-          "src": "/media/box-generator/rugged-case.jpg",
-          "alt": "Print-in-place Rugged Case with a two-color inlaid triangle pattern on the lid"
+          "src": "/media/box-generator/compartments.jpg",
+          "alt": "Compartments: an open tray split in three, a lidded box with six sections and a slim sliding case"
         },
         {
           "type": "image",
-          "src": "/media/box-generator/open-compartments.jpg",
-          "alt": "Open Lift-Off Lid box with custom asymmetric internal compartments"
-        },
-        {
-          "type": "image",
-          "src": "/media/box-generator/slide-sleeve.jpg",
-          "alt": "Squared Slide Sleeve drawer pulled halfway open with a carved cube pattern"
+          "src": "/media/box-generator/print-in-place.jpg",
+          "alt": "A Rugged Case printed in place, lying open on the build plate with its hinge, beside a finished one"
         }
       ]
     },
