@@ -6,7 +6,7 @@
 //   node tests/sheet.mjs --only=dots,kikko --shape=rect
 import { build as esbuild } from 'esbuild';
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
@@ -21,6 +21,7 @@ const opt = (n, d) => { const a = args.find((x) => x.startsWith(`--${n}=`)); ret
 mkdirSync(`${here}.cache`, { recursive: true });
 mkdirSync(`${here}.out`, { recursive: true });
 const bundle = `${here}.cache/sheet-${process.pid}.mjs`;
+process.on('exit', () => rmSync(bundle, { force: true }));
 await esbuild({ entryPoints: [`${here}entry.ts`], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error', loader: { '.json': 'json' } });
 const P = await import(`file://${bundle}?t=${Date.now()}`);
 const only = opt('only', '').split(',').filter(Boolean);

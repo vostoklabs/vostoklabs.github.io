@@ -2,12 +2,13 @@
 // with "All patterns", built in the kit's stand-in document (ui-kit/tests/support/mini-dom.ts).
 //   node tests/chooser.test.mjs
 import { build as esbuild } from 'esbuild';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
 mkdirSync(`${here}.cache`, { recursive: true });
 const bundle = `${here}.cache/chooser-${process.pid}.mjs`;
+process.on('exit', () => rmSync(bundle, { force: true }));
 // The stand-in document goes in before any kit module loads.
 await esbuild({
   stdin: {

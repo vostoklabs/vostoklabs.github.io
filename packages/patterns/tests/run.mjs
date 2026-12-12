@@ -2,12 +2,13 @@
 //   node tests/run.mjs
 import { build as esbuild } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
 mkdirSync(`${here}.cache`, { recursive: true });
 const bundle = `${here}.cache/bundle-${process.pid}.mjs`;
+process.on('exit', () => rmSync(bundle, { force: true }));
 await esbuild({
   entryPoints: [`${here}entry.ts`], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
   loader: { '.json': 'json' },

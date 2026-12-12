@@ -2,8 +2,7 @@
   A part that shows a picture (`ViewerPart.uv` and `texture`), run against the stand-in page and
   WebGL context (tests/support/page.ts): drawn with the picture and white under it, on the stage
   and in a thumbnail; sent to the GPU once however often the parts are rebuilt; and let go once no
-  part shows it. A part without a picture is drawn as it always was: default-path.test.ts pins
-  that call for call.
+  part shows it.
 
     pnpm --filter @vostok/viewer test
 */

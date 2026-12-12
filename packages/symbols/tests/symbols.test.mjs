@@ -8,7 +8,7 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MAX_ISLANDS, PRINT_SIZE, printReport } from './print-rule.mjs';
@@ -29,6 +29,7 @@ writeFileSync(entry, [
   `export { COLLECTION_MEMBERS } from '${pkg}/src/collections.ts';`,
 ].join('\n'));
 const outfile = `${tmp}/symbols-test-${process.pid}.mjs`;
+process.on('exit', () => { rmSync(outfile, { force: true }); rmSync(entry, { force: true }); });
 await build({
   entryPoints: [entry], outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
   // `import.meta.glob` exists only under Vite; the font URL table stays empty here.
@@ -189,6 +190,7 @@ check('an unknown id rejects', /Unknown symbol/.test(unknown));
 // A second build of the library whose Tabler chunk fails the first time it is read and loads
 // the second, as a chunk does over a connection that drops once.
 const flakyOut = `${tmp}/symbols-flaky-${process.pid}.mjs`;
+process.on('exit', () => rmSync(flakyOut, { force: true }));
 await build({
   entryPoints: [`${pkg}/src/index.ts`], outfile: flakyOut, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
   define: { 'import.meta.glob': 'globalThis.__viteGlob' },

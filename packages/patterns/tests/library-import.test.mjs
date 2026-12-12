@@ -7,7 +7,7 @@
 //   node tests/library-import.test.mjs          (about a minute; no browser — librsvg via sharp)
 import { build as esbuild } from 'esbuild';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
@@ -18,6 +18,7 @@ writeFileSync(entry, [
   `export { LIBRARY, PATTERN_MONSTER, LIBRARY_TILES, PICKER_TILES, TILE_TUNING, isHiddenTile, tileById } from '../../src/library/index';`,
 ].join('\n'));
 const bundle = `${here}.cache/li-${process.pid}.mjs`;
+process.on('exit', () => { rmSync(bundle, { force: true }); rmSync(entry, { force: true }); });
 await esbuild({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error', loader: { '.json': 'json' } });
 const P = await import(`file://${bundle}?t=${Date.now()}`);
 

@@ -7,7 +7,7 @@
 // Run: node packages/watermark/tests/export-mark.test.mjs   (esbuild bundles the TS source).
 // Part of `pnpm --filter @vostok/watermark test`, so CI runs it.
 import { build } from 'esbuild';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
@@ -15,6 +15,7 @@ const tmp = `${here}.cache`;
 mkdirSync(tmp, { recursive: true });
 async function load(entry, name) {
   const outfile = `${tmp}/${name}-${process.pid}.mjs`;
+  process.on('exit', () => rmSync(outfile, { force: true }));
   await build({ entryPoints: [entry], outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
   return import(`${pathToFileURL(outfile).href}?t=${Date.now()}`);
 }

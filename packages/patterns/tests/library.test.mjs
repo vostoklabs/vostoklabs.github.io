@@ -3,12 +3,13 @@
 // searching and picking, in the kit's stand-in document (ui-kit/tests/support/mini-dom.ts).
 //   node tests/library.test.mjs   (also run at the end of chooser.test.mjs)
 import { build as esbuild } from 'esbuild';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
 mkdirSync(`${here}.cache`, { recursive: true });
 const bundle = `${here}.cache/library-${process.pid}.mjs`;
+process.on('exit', () => rmSync(bundle, { force: true }));
 // The stand-in document goes in before any kit module loads.
 await esbuild({
   stdin: {

@@ -4,7 +4,7 @@
   garbage collector in reach (`--expose-gc`), so a test can show what dispose lets go of.
 
     pnpm --filter @vostok/viewer test
-    node tests/run.mjs default-path      (only the ones named)
+    node tests/run.mjs picture           (only the ones named)
 */
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';

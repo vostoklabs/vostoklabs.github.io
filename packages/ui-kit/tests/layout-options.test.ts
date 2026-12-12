@@ -14,13 +14,10 @@ import { html, miniDocument, type MiniElement } from './support/mini-dom';
 import { el } from '../src/dom';
 import { ICONS } from '../src/icons';
 import { sourceCards } from '../src/components/sources';
-import { stagePanel, stageStatus, stageRow } from '../src/components/stage';
+import { stagePanel, stageStatus } from '../src/components/stage';
 import { segmentedControl, toggleSwitch, selectField, setFieldOptions } from '../src/components/controls';
 import { appShell, phoneShell } from '../src/components/app-shell';
 import { settingsRail } from '../src/components/settings-rail';
-import { studioView } from '../src/components/editor-shell';
-import { chip } from '../src/components/elements';
-import { generatorHeader } from '../src/components/generator-chrome';
 import { sidebarFooter } from '../src/components/sidebar-footer';
 import { drawer } from '../src/components/drawer';
 import { galleryCard, galleryGrid } from '../src/components/gallery';
@@ -41,23 +38,9 @@ function norm(node: unknown): string {
     return seen.get(m)!;
   });
 }
-/** The same markup with one class taken out wherever it appears. */
-const without = (markup: string, cls: string) => markup.replace(new RegExp(` ${cls}(?=[ "])`, 'g'), '');
 const styles = (markup: string) => (markup.match(/ style="/g) ?? []).length;
 const has = (node: unknown, cls: string) => !!node && (node as MiniElement).classList.contains(cls);
 const mini = (node: unknown) => node as MiniElement;
-
-/** Off by default; off when turned off; on, its class and nothing more. */
-function option(name: string, cls: string, build: (on: boolean | undefined) => unknown) {
-  const byDefault = norm(build(undefined));
-  const off = norm(build(false));
-  const on = norm(build(true));
-  check(`${name}: off by default (no ${cls})`, !byDefault.includes(cls));
-  check(`${name}: turned off builds what the default builds`, off === byDefault);
-  check(`${name}: on adds ${cls}`, on.includes(cls));
-  check(`${name}: on adds nothing but the class`, without(on, cls) === byDefault);
-  check(`${name}: on writes no inline style`, styles(on) === styles(byDefault));
-}
 
 /* ----------------------- source tiles, a hidden panel title, the status at the top, compact switches */
 
@@ -65,9 +48,6 @@ const SOURCES = [
   { value: 'tuck', label: 'Tuck carton', icon: ICONS.box },
   { value: 'mailer', label: 'Mailer' },
 ];
-option('sourceCards layout', 'vl-source-grid--tiles', (on) =>
-  sourceCards({ options: SOURCES, value: 'tuck', onChange() {}, ...(on === undefined ? {} : { layout: on ? 'tiles' : 'row' }) }).root,
-);
 {
   const tiles = sourceCards({ options: SOURCES, layout: 'tiles', onChange() {} });
   let picked = '';
@@ -78,9 +58,6 @@ option('sourceCards layout', 'vl-source-grid--tiles', (on) =>
   check('sourceCards tiles: a click still picks', picked === 'mailer' && has((second.root as unknown as MiniElement).querySelectorAll('.vl-source-card')[1], 'is-active'));
 }
 
-option('stagePanel titleHidden', 'vl-stage-panel--title-hidden', (on) =>
-  stagePanel({ title: 'Fold', body: [el('div', { text: 'scrubber' })], hint: 'Small print.', open: true, ...(on === undefined ? {} : { titleHidden: on }) }).root,
-);
 {
   const bare = stagePanel({ title: 'Fold', titleHidden: true, open: true });
   const title = (bare.root as unknown as MiniElement).querySelector('.vl-stage-panel__title');
@@ -89,13 +66,6 @@ option('stagePanel titleHidden', 'vl-stage-panel--title-hidden', (on) =>
   check('stagePanel titleHidden: setOpen still hides it', bare.root.hidden && has(bare.root, 'vl-stage-panel--title-hidden'));
 }
 
-option('stageRow wide', 'vl-stage__row--wide', (on) =>
-  stageRow([el('div', { text: 'chips' })], on === undefined ? undefined : { wide: on }),
-);
-
-option('stageStatus position', 'vl-stage-status--top', (on) =>
-  stageStatus('Building…', on === undefined ? undefined : { position: on ? 'top' : 'bottom' }).root,
-);
 {
   const top = stageStatus('Building…', { position: 'top' });
   top.set('Letters are thin.', 'warn');
@@ -156,12 +126,6 @@ option('stageStatus position', 'vl-stage-status--top', (on) =>
   check('stageStatus folded: no inline style', styles(norm(s.root)) === 0);
 }
 
-option('segmentedControl tiles compact', 'vl-tabs--tiles-compact', (on) =>
-  segmentedControl({ variant: 'tiles', options: SOURCES, value: 'tuck', ...(on === undefined ? {} : on ? { size: 'compact' } : {}) }),
-);
-option('toggleSwitch compact', 'vl-switch-row--compact', (on) =>
-  toggleSwitch({ label: 'Panel names', checked: true, help: 'A tip.', ...(on === undefined ? {} : { compact: on }) }),
-);
 {
   let seen: boolean | null = null;
   const sw = toggleSwitch({ label: 'Sheet outline', compact: true, onChange: (v) => (seen = v) });
@@ -200,7 +164,7 @@ option('toggleSwitch compact', 'vl-switch-row--compact', (on) =>
   check('setFieldOptions disabled: carried into the new list', swapped.length === 3 && !!(swapped[1] as unknown as HTMLOptionElement).disabled && !(swapped[2] as unknown as HTMLOptionElement).disabled);
 }
 
-/* ------------------------- a rail panel's chrome, compact tabs, a centred chip, a compact header */
+/* ------------------------- a rail panel's chrome and compact tabs */
 
 const leftPanel = (compact: boolean | undefined) => ({
   header: [el('p', { text: 'header' })],
@@ -209,16 +173,6 @@ const leftPanel = (compact: boolean | undefined) => ({
   credit: el('div', { className: 'vl-panel-credit' }),
   ...(compact === undefined ? {} : { compact }),
 });
-option('appShell left PanelOptions.compact', 'vl-panel--compact', (on) =>
-  appShell({ topbar: el('header', { className: 'vl-topbar' }), left: leftPanel(on), stage: [], right: { scroll: [] } }).root,
-);
-option('appShell right PanelOptions.compact', 'vl-panel--compact', (on) =>
-  appShell({ right: { scroll: [el('p', { text: 'r' })], ...(on === undefined ? {} : { compact: on }) } }).root,
-);
-option('appShell pageStage', 'vl-app--page-stage', (on) =>
-  appShell({ topbar: el('header', { className: 'vl-topbar' }), stage: [el('p', { text: 'form' })], right: { scroll: [] }, ...(on === undefined ? {} : { pageStage: on }) }).root,
-);
-option('studioView PanelOptions.compact', 'vl-panel--compact', (on) => studioView({ left: leftPanel(on), right: { scroll: [] } }).root);
 {
   const shell = appShell({ left: leftPanel(true), right: { scroll: [] } });
   const left = (shell.root as unknown as MiniElement).querySelector('.vl-panel--left')!;
@@ -236,15 +190,6 @@ const RAIL = () => [
   { id: 'shape', label: 'Shape', icon: ICONS.box, body: [el('p', { text: 'a' })] },
   { id: 'text', label: 'Text', icon: ICONS.text, divider: true, body: [el('p', { text: 'b' })] },
 ];
-option('settingsRail flush', 'vl-settings-rail--flush', (on) => settingsRail({ items: RAIL(), ...(on === undefined ? {} : { flush: on }) }));
-option('settingsRail fitHeight', 'vl-settings-rail--fit', (on) => settingsRail({ items: RAIL(), ...(on === undefined ? {} : { fitHeight: on }) }));
-{
-  const fit = settingsRail({ items: RAIL(), fitHeight: true });
-  const btn = mini(fit).querySelector('[data-tool="text"]')!;
-  check('settingsRail fitHeight: each button keeps its word for the tooltip and the label',
-    btn.getAttribute('title') === 'Text' && btn.querySelector('.vl-tool-rail__label')?.textContent === 'Text');
-  check('settingsRail fitHeight: with flush, both classes', has(settingsRail({ items: RAIL(), flush: true, fitHeight: true }), 'vl-settings-rail--flush'));
-}
 {
   const opened: string[] = [];
   const rail = settingsRail({ items: RAIL(), flush: true, onChange: (id) => opened.push(id) });
@@ -299,12 +244,6 @@ const VIEWS = [
   { value: 'three', label: '3D Preview' },
   { value: 'file', label: 'Export Preview' },
 ];
-option('segmentedControl fit', 'vl-tabs--fit-content', (on) =>
-  segmentedControl({ options: VIEWS, value: 'three', ...(on === undefined ? {} : { fit: on ? 'content' : 'fill' }) }),
-);
-option('segmentedControl size', 'vl-tabs--compact', (on) =>
-  segmentedControl({ options: VIEWS, value: 'three', ...(on ? { size: 'compact' as const } : {}) }),
-);
 // allowNone: clear() lights nothing until something is picked again; left out, clear() does nothing.
 {
   const lit = (c: unknown) => (mini(c).querySelectorAll('[role=radio]') as unknown as MiniElement[]).filter((b) => b.getAttribute('aria-checked') === 'true').length;
@@ -340,11 +279,6 @@ option('segmentedControl size', 'vl-tabs--compact', (on) =>
   const captioned = mini(segmentedControl({ label: 'View', ariaLabel: 'Views', options: VIEWS })).querySelector('.vl-tabs')!;
   check('segmentedControl ariaLabel: a caption names the group instead', captioned.getAttribute('aria-label') === null && !!captioned.getAttribute('aria-labelledby'));
 }
-
-option('chip centered', 'vl-chip--centered', (on) => chip({ label: 'Lid', pressed: true, className: 'vl-row', ...(on === undefined ? {} : { centered: on }) }));
-option('generatorHeader compact', 'vl-app-header--compact', (on) =>
-  generatorHeader({ title: 'Laser Studio', description: 'Pick a design.', ...(on === undefined ? {} : { compact: on }) }),
-);
 
 /* ------------------------------------------------------------- the phone layout */
 

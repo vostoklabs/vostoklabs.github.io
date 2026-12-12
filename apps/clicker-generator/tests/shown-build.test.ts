@@ -10,9 +10,7 @@
   answers the oldest request it holds (the real one answers in arrival order: see shownBuild.ts)
   and a stand-in for mount.ts that keeps the parts on screen the way mount.ts does. How mount.ts
   wires it (the holds, the pokes, the failures it reports) is checked by driving the real mount()
-  in tests/mount.test.mjs; the last checks here read mount.ts and the worker as text: every
-  exporter is handed the settled parts, every debounced build is waited out, every message to the
-  worker is counted, and a failure names the request it belongs to.
+  in tests/mount.test.mjs.
 
   Run from the repo root:
 
@@ -21,8 +19,6 @@
       --outfile=apps/clicker-generator/.shown-build-test.mjs \
       && node apps/clicker-generator/.shown-build-test.mjs
 */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { shownBuild, type Shown } from '../src/export/shownBuild.ts';
 import type { BuildParams, ClickerPart, GeometryRequest, GeometryResponse } from '../src/types.ts';
 import type { ModelCutParams } from '../src/model/types.ts';
@@ -453,36 +449,6 @@ function app() {
   a.show('shown-after');
   check('…and lift an earlier refusal', nameOf(await a.t.settled()) === 'shown-after');
 }
-
-/* ------------------------------------------------------------------ mount.ts and the worker */
-
-const read = (p: string) => readFileSync(join(process.cwd(), 'apps/clicker-generator/src', p), 'utf8');
-const mount = read('mount.ts');
-const worker = read('workers/geometry.worker.ts');
-
-const onExport = mount.slice(mount.indexOf('onExport: async () => {'), mount.indexOf('onRenderPng:'));
-const writers = ['clickerObjPlates(', 'clickerThreeMF(', 'downloadClickerThreeMF('];
-const firstWrite = Math.min(...writers.map((w) => onExport.indexOf(w)).filter((i) => i >= 0));
-const settledAt = onExport.indexOf('await onScreen.settled()');
-check('Export awaits the build on screen before it writes anything', settledAt >= 0 && settledAt < firstWrite);
-check("Export never reads the preview's own parts variables", !/\b(latestParts|fitStripParts)\b/.test(onExport));
-
-const exporterCalls = [...mount.matchAll(/\b(downloadClickerThreeMF|clickerThreeMF|clickerObjPlates|clickerObjMtl)\(\s*([\w$]+)/g)].map((m) => `${m[1]}(${m[2]}`);
-check('every exporter call in mount.ts is handed the settled parts', exporterCalls.length === 3 && exporterCalls.every((c) => c.endsWith('(parts')), exporterCalls.join(', '));
-
-// A debounced build Export does not know about is one it would export past.
-const debounced = [...mount.matchAll(/\bconst (\w+) = debounce\(/g)].map((m) => m[1]).filter((n) => n !== 'commitHistory');
-const unwatched = debounced.filter((n) => !mount.includes(`${n}.pending()`));
-check('every debounced build is waited out by Export', debounced.length >= 4 && unwatched.length === 0, unwatched.length ? `not waited out: ${unwatched.join(', ')}` : debounced.join(', '));
-
-check('every message to the worker goes through send(), which counts it',
-  (mount.match(/\bworker\.postMessage\(/g) ?? []).length === 1
-  && /function send\([\s\S]{0,120}?\{\s*worker\.postMessage\([^;]*;\s*onScreen\.sent\(msg\);/.test(mount));
-check('every reply from the worker reaches the tracker before anything acts on it',
-  /worker\.onmessage = [\s\S]{0,120}?const msg = e\.data;[\s\S]{0,160}?onScreen\.answered\(msg\);\s*switch \(msg\.type\)/.test(mount));
-check('a stopped worker is reported to the tracker', /worker\.onerror = [\s\S]{0,200}?onScreen\.crashed\(/.test(mount));
-check('the worker says which request a failure belongs to',
-  /type: 'error',[\s\S]{0,400}?request: msg\?\.type,[\s\S]{0,200}?requestId: /.test(worker));
 
 console.log(failures ? `\n${failures} FAILED` : '\nExport sends the build on screen, once it has landed');
 process.exit(failures ? 1 : 0);

@@ -4,12 +4,13 @@
 // pattern about the shape it claims to be.
 //   node tests/japanese-textile.test.mjs
 import { build as esbuild } from 'esbuild';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
 mkdirSync(`${here}.cache`, { recursive: true });
 const bundle = `${here}.cache/jt-${process.pid}.mjs`;
+process.on('exit', () => rmSync(bundle, { force: true }));
 await esbuild({
   entryPoints: [`${here}entry.ts`], outfile: bundle, bundle: true, platform: 'node', format: 'esm', logLevel: 'error',
   loader: { '.json': 'json' },

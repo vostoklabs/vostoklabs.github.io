@@ -1,21 +1,51 @@
 import { el } from '../dom';
 import { ICONS, svgEl } from '../icons';
 import { bareIconButton } from './elements';
-import type { ItemStripChoice, ItemStripHandle, ItemStripItem, ItemStripOptions } from './item-strip';
 import { openMenu } from './menu';
 import { thumbTile, type ThumbTileHandle } from './sources';
 
-/* Compact item strip (`compactItemStrip()`): a denser companion to `itemStrip()` built for
-   multi-item right panels where 4–6 items, add cards, text input and a font picker need to fit
-   comfortably without pushing the picker off-screen. Keeps the same structure and look at a
-   tighter tile and card scale, without altering `itemStrip()` for other apps. */
+/* Compact item strip (`compactItemStrip()`): a row of small square tiles, one per item a design is
+   made of (a text, an icon, a picture on a lid), built for multi-item panels where 4–6 items, add
+   cards, text input and a font picker need to fit comfortably without pushing the picker
+   off-screen. Each tile and its remove cross are siblings in a cell; `setItems` keeps every cell
+   whose id is still there and only swaps what changed so focus and selection never jump. */
 
-export type {
-  ItemStripChoice as CompactItemStripChoice,
-  ItemStripHandle as CompactItemStripHandle,
-  ItemStripItem as CompactItemStripItem,
-  ItemStripOptions as CompactItemStripOptions,
-};
+export interface CompactItemStripItem {
+  id: string;
+  /** The tooltip and the tile's accessible name. */
+  label: string;
+  /** What the tile shows: any small node (an svg, an img, a text glyph). */
+  picture: Node;
+}
+
+export interface CompactItemStripChoice {
+  id: string;
+  label: string;
+  /** Raw SVG string from `ICONS`. */
+  icon?: string;
+  /** With `add.layout: 'cards'`: one short line under the label, saying what it adds. */
+  description?: string;
+}
+
+export interface CompactItemStripOptions {
+  /** The strip's accessible name. */
+  label: string;
+  items: CompactItemStripItem[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+  /** Offered on every item, the last one too. */
+  onRemove: (id: string) => void;
+  /** The plus tile and the menu it opens, or inline add cards when `layout: 'cards'`. */
+  add?: { label: string; choices: CompactItemStripChoice[]; onAdd: (choiceId: string) => void; layout?: 'menu' | 'cards' };
+  /** The plus tile (or the cards) hides at this many items. */
+  max?: number;
+}
+
+export interface CompactItemStripHandle {
+  root: HTMLElement;
+  setItems(items: CompactItemStripItem[], selected: string | null): void;
+  setSelected(id: string | null): void;
+}
 
 interface Cell {
   cell: HTMLElement;
@@ -25,7 +55,7 @@ interface Cell {
   picture: Node;
 }
 
-export function compactItemStrip(opts: ItemStripOptions): ItemStripHandle {
+export function compactItemStrip(opts: CompactItemStripOptions): CompactItemStripHandle {
   const row = el('div', { className: 'vl-cstrip', attrs: { role: 'group', 'aria-label': opts.label } });
   const cells = new Map<string, Cell>();
   let selected: string | null = null;
@@ -80,7 +110,7 @@ export function compactItemStrip(opts: ItemStripOptions): ItemStripHandle {
       : null;
   const root = cards ? el('div', { className: 'vl-cstrip-block' }, [row, cards]) : row;
 
-  const makeCell = (item: ItemStripItem): Cell => {
+  const makeCell = (item: CompactItemStripItem): Cell => {
     const tile = thumbTile({
       label: item.label,
       selected: false,
@@ -98,7 +128,7 @@ export function compactItemStrip(opts: ItemStripOptions): ItemStripHandle {
     return { cell, tile, remove, label: item.label, picture: item.picture };
   };
 
-  const update = (c: Cell, item: ItemStripItem) => {
+  const update = (c: Cell, item: CompactItemStripItem) => {
     if (c.label !== item.label) {
       c.label = item.label;
       c.tile.setAttribute('aria-label', item.label);
@@ -120,7 +150,7 @@ export function compactItemStrip(opts: ItemStripOptions): ItemStripHandle {
     }
   };
 
-  const sync = (next: ItemStripItem[]) => {
+  const sync = (next: CompactItemStripItem[]) => {
     const active = document.activeElement as Node | null;
     let lostFocus = false;
     const keep = new Set(next.map((i) => i.id));

@@ -5,13 +5,14 @@
 // Run: node packages/watermark/tests/triangle-mark.test.mjs   (esbuild bundles the TS source).
 // Part of `pnpm --filter @vostok/watermark test`, so CI runs it.
 import { build } from 'esbuild';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
 const tmp = `${here}.cache`;
 mkdirSync(tmp, { recursive: true });
 const outfile = `${tmp}/triangle-mark-${process.pid}.mjs`;
+process.on('exit', () => rmSync(outfile, { force: true }));
 await build({ entryPoints: [`${here}../src/index.ts`], outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'error' });
 const W = await import(`${pathToFileURL(outfile).href}?t=${Date.now()}`);
 

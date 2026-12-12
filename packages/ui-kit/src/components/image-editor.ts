@@ -1,13 +1,10 @@
 /**
- * Redesigned two-step raster image editor (`openImageEditor`):
+ * Two-step raster image editor (`openImageEditor`):
  *
  *  1. **Crop & adjust** — crop the source image and adjust tone/contrast/exposure/saturation/
  *     brightness live on the original picture, with a clear "Continue" button in the dialog footer.
  *  2. **Trace result** — inspect the traced multi-colour print shapes, adjust colours/background/
  *     smoothing, map filaments, and click any shape to remove or restore it with a clear inline tip.
- *
- * Built as a standalone shelf block alongside `openImageImport()` so existing apps keep their
- * current behaviour unchanged.
  */
 import { el } from '../dom';
 import { ICONS, svgEl } from '../icons';
@@ -16,17 +13,30 @@ import { segmentedControl, sliderRow, stepperRow, toggleSwitch } from './control
 import { cropBox, FULL_CROP, sameCrop, type CropRect } from './crop-box';
 import { divider } from './elements';
 import { FILAMENTS, paletteRow } from './filament';
-import type {
-  ImageImportLayer,
-  ImageImportTone,
-  ImageImportTrace,
-} from './image-import';
 import { splitDialog } from './split-dialog';
 import { zoomControl } from './zoom-control';
 
-export type ImageEditorTone = ImageImportTone;
-export type ImageEditorLayer = ImageImportLayer;
-export type ImageEditorTrace = ImageImportTrace;
+export interface ImageEditorTone {
+  contrast: number;
+  exposure: number;
+  saturation: number;
+  brightness: number;
+}
+
+export interface ImageEditorLayer {
+  /** Path data for this colour's traced rings (rendered with `evenodd`). */
+  d: string;
+  /** Detected colour in the source image, `#rrggbb`. */
+  detected: string;
+  /** Suggested or chosen filament hex, `#rrggbb`. */
+  colour: string;
+}
+
+export interface ImageEditorTrace {
+  viewBox: string;
+  layers: ImageEditorLayer[];
+  summary?: string;
+}
 
 export interface ImageEditorEdit {
   op: 'remove' | 'restore' | 'recolor';

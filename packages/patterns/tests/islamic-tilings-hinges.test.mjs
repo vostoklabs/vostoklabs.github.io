@@ -5,12 +5,13 @@
 // the edge. Plus Fenner's bend radius against the published 3 mm ply row.
 //   node tests/islamic-tilings-hinges.test.mjs
 import { build as esbuild } from 'esbuild';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url)).split('\\').join('/');
 mkdirSync(`${here}.cache`, { recursive: true });
 const bundle = `${here}.cache/itest-${process.pid}.mjs`;
+process.on('exit', () => rmSync(bundle, { force: true }));
 await esbuild({
   stdin: {
     contents: "export * from '../src/index';\nexport { hingeBendRadius } from '../src/patterns/hinges';\nexport { insetRing, PHI } from '../src/patterns/tilings';\nexport { picStrapwork, starInner } from '../src/patterns/islamic';\n",

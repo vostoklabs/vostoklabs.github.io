@@ -70,7 +70,6 @@ const SUITES = {
   shapes: ['manifold', 'env'],
   'small-picture': ['manifold', 'env', 'seed'],
   'stem-and-print': ['manifold', 'env'],
-  'status-tone': [],
   'svg-bg-removal': ['xmldom'],
   'svg-coverage': ['xmldom'],
   'svg-import': ['xmldom'],
