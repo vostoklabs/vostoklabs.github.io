@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
+    "build:offline": "node ../../scripts/offline.mjs business-card",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "esbuild tests/card.test.mts --bundle --platform=node --format=esm --external:manifold-3d --outfile=node_modules/.cache/card.test.mjs --log-level=error && node node_modules/.cache/card.test.mjs"

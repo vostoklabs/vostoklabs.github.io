@@ -33,9 +33,10 @@ export interface Generator {
   media?: Media[];
   /** The design's own lifetime licence, if it is sold on its own. */
   lifetimeLicence?: BrandUrlKey;
-  /** Where the site keeps the app as one HTML file (scripts/offline.mjs), outside the app's own
-   *  folder so the installed app never stores it: its page's Download HTML file button. The
-   *  deploy builds it there. No address, no button. */
+  /** Where the site keeps the app as one HTML file, `/downloads/<app folder>.html`, outside the
+   *  app's own folder so the installed app never stores it: its page's Download HTML file button.
+   *  The deploy builds it there with the app's `build:offline` (scripts/site-downloads.mjs). No
+   *  address, no button. */
   offlineUrl?: string;
   /** Installs as a desktop app and works offline: the deploy gives it a manifest and an offline
    *  copy (scripts/site-install.mjs), and its page here an Install app button. Needs icons at

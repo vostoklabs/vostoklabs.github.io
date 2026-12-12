@@ -7,6 +7,8 @@
       "route": "both",
       "status": "live",
       "appUrl": "/Clicker-Generator/",
+      "installable": true,
+      "offlineUrl": "/downloads/clicker-generator.html",
       "mwUrl": "https://makerworld.com/en/models/2980346",
       "blurb": "Turn any image, logo, or custom text into a clicker fidget.",
       "topics": [
@@ -87,6 +89,8 @@
       "route": "both",
       "status": "live",
       "appUrl": "/magnet/",
+      "installable": true,
+      "offlineUrl": "/downloads/magnet-generator.html",
       "mwUrl": "https://makerworld.com/en/models/3137555",
       "blurb": "Turn any image into a printable fridge magnet, or a two-piece magnetic fidget slider that clicks as it slides.",
       "topics": [
@@ -160,6 +164,8 @@
       "route": "both",
       "status": "live",
       "appUrl": "/SVG-keycap-generator/",
+      "installable": true,
+      "offlineUrl": "/downloads/keycap-generator.html",
       "mwUrl": "https://makerworld.com/en/models/2959969",
       "blurb": "Custom keycaps with icons, logos, or letters.",
       "topics": [
@@ -257,6 +263,8 @@
       "name": "Name Keychain Generator",
       "route": "both",
       "status": "live",
+      "installable": true,
+      "offlineUrl": "/downloads/name-keychain.html",
       "blurb": "Personalized plate-style name keychains with live font preview, pixel & script styles, multi-language, 1 to 3 colour layers, and AMS & no-AMS printing.",
       "topics": [
         "keychains"
@@ -329,6 +337,8 @@
       "route": "app",
       "status": "live",
       "appUrl": "/house-number/",
+      "installable": true,
+      "offlineUrl": "/downloads/house-number.html",
       "blurb": "Type a number, pick a plate, print a house or office sign that fits your door. Custom fonts, independent line sizes, and keyhole slots so no fixings show.",
       "topics": [
         "signs"
@@ -405,6 +415,8 @@
       "route": "app",
       "status": "live",
       "appUrl": "/pen-topper/",
+      "installable": true,
+      "offlineUrl": "/downloads/pen-topper.html",
       "blurb": "Personalised pen and pencil toppers: any name, 257 fonts, 1,487 symbols, and a socket sized to the pen you actually own.",
       "topics": [
         "desk-home"
@@ -486,6 +498,8 @@
       "route": "app",
       "status": "live",
       "appUrl": "/foldbox/",
+      "installable": true,
+      "offlineUrl": "/downloads/foldbox.html",
       "blurb": "Set the size, pick a structure, then cut it from card on a laser or cutting machine, or print it flat as one thin grooved sheet, and fold it into a box. Twelve structures, from mailers and trays to a cake box and tuck cartons, with a live fold animation before you commit.",
       "topics": [
         "boxes"
@@ -564,6 +578,8 @@
       "route": "app",
       "status": "live",
       "appUrl": "/keychain-carabiner/",
+      "installable": true,
+      "offlineUrl": "/downloads/keychain-carabiner.html",
       "blurb": "A snap-hook clip and a chain to hang your keys or a fidget on. Every part in any shape, a symbol you drag onto the clip and an optional charm, printed flat in one job, or a chain that prints already linked.",
       "topics": [
         "keychains"
@@ -650,6 +666,8 @@
       "route": "app",
       "status": "live",
       "appUrl": "/laser-studio/",
+      "installable": true,
+      "offlineUrl": "/downloads/laser-studio.html",
       "blurb": "Pick a design, type your name, download the cut file. 58 laser templates (keychains, pet tags, ornaments, QR stands, coasters and signs) with 257 fonts, a symbol library and pattern fills, in millimetres for Bambu Suite or any laser software that reads SVG.",
       "topics": [
         "keychains",
@@ -737,6 +755,8 @@
       "route": "app",
       "status": "live",
       "appUrl": "/laser-box/",
+      "installable": true,
+      "offlineUrl": "/downloads/laser-box.html",
       "blurb": "Pick a box, set its size and material, add a pattern, download a cut file that fits together. Lift-off lids, hinged lids with a latch, open trays and chests of drawers, with finger or flex joints.",
       "topics": [
         "boxes"
@@ -794,6 +814,8 @@
       "route": "app",
       "status": "live",
       "appUrl": "/photo-frame/",
+      "installable": true,
+      "offlineUrl": "/downloads/photo-frame.html",
       "blurb": "Frames, holders and music plaques for your prints, from Instant mini to A5. Pick one of 27 designs, type your words, then stand it on a base, stick it to the fridge with magnets or hang it from your keys.",
       "topics": [
         "desk-home"
@@ -880,6 +902,8 @@
       "route": "app",
       "status": "live",
       "appUrl": "/business-card/",
+      "installable": true,
+      "offlineUrl": "/downloads/business-card.html",
       "blurb": "Pick a template, type your details, download a business card that prints in two or three colours. Eighteen templates, a QR code that opens your site or saves your contact, your own logo, and a pocket for an NFC tag.",
       "topics": [
         "signs"
@@ -962,6 +986,8 @@
       "status": "live",
       "featured": 2,
       "appUrl": "/ornament-studio/",
+      "installable": true,
+      "offlineUrl": "/downloads/ornament-studio.html",
       "blurb": "Christmas baubles and ornaments with your names on them. Pick a shape and a pattern, type a name, and the hanger screws into the neck. Flat ornaments, a family tree and a family ring too.",
       "topics": [
         "desk-home"
@@ -1035,6 +1061,8 @@
       "status": "live",
       "featured": 3,
       "appUrl": "/pegboard/",
+      "installable": true,
+      "offlineUrl": "/downloads/pegboard.html",
       "thumb": "pegboard.jpg",
       "blurb": "Hooks, bins, shelves and holders for your pegboard, sized to what hangs on them. Nine accessory types plus your own STL, 3MF or OBJ with hooks added.",
       "topics": [

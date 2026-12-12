@@ -188,17 +188,12 @@ jobs:
       - name: Make apps installable
         run: node scripts/site-install.mjs apps/hub/dist
 
-      # The app as one HTML file that opens in a browser with no connection: its hub page's
+      # Each app as one HTML file that opens in a browser with no connection: its hub page's
       # "Download HTML file" (generators.json "offlineUrl"). Built with the app's own fonts
-      # inside, so not for the site's shared copy, and kept in /downloads/, outside the app's
-      # folder, so the installed app never stores it.
-      - name: Build the 3D Box Generator HTML file
-        env:
-          VITE_SITE_FONTS: ''
-        run: |
-          node scripts/offline.mjs box-generator
-          mkdir -p apps/hub/dist/downloads
-          cp apps/box-generator/offline/box-generator-offline.html apps/hub/dist/downloads/box-generator.html
+      # inside, and kept in /downloads/, outside every app's folder, so an installed app never
+      # stores it.
+      - name: Build the apps' HTML files
+        run: node scripts/site-downloads.mjs apps/hub/dist
 
       # Every generator the hub links to has to exist under the path generators.json gives it,
       # or the card is a 404 — which is exactly what shipped: the app was written, the registry

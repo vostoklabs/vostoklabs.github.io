@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
+    "build:offline": "node ../../scripts/offline.mjs magnet-generator",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test:geometry": "esbuild tests/geometry-sweep.mts --bundle --platform=node --format=esm --external:manifold-3d --outfile=node_modules/.cache/geometry-sweep.mjs --log-level=error && node node_modules/.cache/geometry-sweep.mjs"

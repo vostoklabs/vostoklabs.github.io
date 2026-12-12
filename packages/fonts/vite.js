@@ -164,7 +164,11 @@ export function leaveOutFonts(drop) {
  *    at runtime from the same map (family `VL-<file stem>`, this package's own convention).
  *
  *  Only for an app that imports `fonts.css`: one that declares its faces with
- *  `installFontFaces` points them at the emitted paths, which the prelude does not serve. */
+ *  `installFontFaces` points them at the emitted paths, which the prelude does not serve.
+ *
+ *  An app's stylesheet may bring `fonts.css` in with `@import` instead of a script import. Vite
+ *  inlines an `@import` itself and never shows the imported file to a plugin, so the `@import`
+ *  is taken out of the stylesheet here, before Vite reads it. */
 export function fontsOnce() {
   let hitCss = false;
   const norm = (id) => id.replace(/\\/g, '/').split('?')[0];
@@ -172,7 +176,14 @@ export function fontsOnce() {
     name: 'vostok:fonts-once',
     enforce: 'pre',
     transform(code, id) {
-      if (!norm(id).endsWith('packages/fonts/src/fonts.css')) return null;
+      const file = norm(id);
+      if (file.endsWith('.css') && !file.endsWith('packages/fonts/src/fonts.css')) {
+        const out = code.replace(FONTS_CSS_IMPORT, '/* fonts.css: its @font-face rules come from the offline prelude */');
+        if (out === code) return null;
+        hitCss = true;
+        return out;
+      }
+      if (!file.endsWith('packages/fonts/src/fonts.css')) return null;
       if (!/@font-face/.test(code)) throw new Error('fonts-once: fonts.css has no @font-face rules — the file moved?');
       hitCss = true;
       return '/* @font-face rules are injected at runtime by the offline prelude (scripts/offline.mjs) */\n';
@@ -182,6 +193,9 @@ export function fontsOnce() {
     },
   };
 }
+
+/** `@import '@vostok/fonts/fonts.css';` in a stylesheet, quoted or as `url(...)`. */
+const FONTS_CSS_IMPORT = /@import\s+(?:url\(\s*)?(['"])@vostok\/fonts\/fonts\.css\1\s*\)?[^;]*;/g;
 
 /** A face of the library: what `fontsOnce()` leaves out of `assetsInlineLimit`. The .ttf faces
  *  and the .otf one shipped as its maker released it: the .otf has no rule in fonts.css and gets

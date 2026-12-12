@@ -11,6 +11,7 @@
     "serve:build": "node makerlab/csp-server.mjs dist-mw makerlab/config.json 5332",
     "serve:mw": "node makerlab/server.cjs -c makerlab/config.json -p 8061",
     "build": "tsc -p tsconfig.json && vite build",
+    "build:offline": "node ../../scripts/offline.mjs pegboard",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node scripts/run-tests.mjs"

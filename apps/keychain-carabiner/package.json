@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
+    "build:offline": "node ../../scripts/offline.mjs keychain-carabiner",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json"
   },
