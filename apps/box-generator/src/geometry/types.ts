@@ -163,6 +163,9 @@ export interface BoxBuildInput {
    * print, and a carved pattern shows the second colour through the first.
    */
   colorLayers?: { color: string } | null;
+  /** On the plate, the lid lies with its face up instead of on the bed. Only for a box type
+   *  whose lid prints that way without support (`hasFaceUpLid`), and not with `colorLayers`. */
+  lidFaceUp?: boolean;
   /** Disable covert watermark voids during automated tests / dev previews. */
   watermark?: boolean;
   /**

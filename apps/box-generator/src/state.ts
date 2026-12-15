@@ -51,6 +51,8 @@ export interface BoxSettings {
   tread: boolean;
   badgeRecess: boolean;
   latchCount: 'auto' | '1' | '2';
+  /** The lid prints with its face up instead of on the bed, on a box type whose lid can. */
+  lidFaceUp: boolean;
   pose: PoseMode;
 
   // Colours
@@ -112,6 +114,7 @@ export function defaultSettings(style: BoxStyleId = DEFAULT_STYLE): BoxSettings 
     tread: true,
     badgeRecess: true,
     latchCount: 'auto',
+    lidFaceUp: false,
     pose: 'closed',
     patternOn: 'top',
     patternHalo: 1.4,
@@ -173,6 +176,7 @@ export function coerceSettings(raw: Record<string, unknown>): BoxSettings {
     tread: bool(raw.tread, true),
     badgeRecess: bool(raw.badgeRecess, true),
     latchCount: raw.latchCount === '1' || raw.latchCount === '2' ? raw.latchCount : 'auto',
+    lidFaceUp: bool(raw.lidFaceUp, false),
     pose: raw.pose === 'open' || raw.pose === 'print' ? raw.pose : 'closed',
 
     // A design saved before there was a choice had its parts each in their own colour.

@@ -2,6 +2,32 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-15',
+    title: 'Depth, face-up lids & a calmer start',
+    changes: [
+      {
+        kind: 'added',
+        text: 'Depth: choose how deep the pattern, text and pictures go into the lid, for colors that need more layers to cover.',
+      },
+      {
+        kind: 'added',
+        text: 'Slide Lid: "Print lid face up" on the Style tab lays the lid top side up on the plate.',
+      },
+      {
+        kind: 'changed',
+        text: 'Slide Lid: the switch for the grooves on its lid is now called "Thumb grooves". Off, your lid design gets that space.',
+      },
+      {
+        kind: 'changed',
+        text: 'The box pictures on the first step turn slowly and smoothly, so each is easier to make out.',
+      },
+      {
+        kind: 'fixed',
+        text: 'Typing a percentage such as 100% into Pattern size, Divider height or an icon\'s Size jumped to the top of the range. It now takes what you typed.',
+      },
+    ],
+  },
+  {
     date: '2026-12-11',
     title: 'Easier lids & patterns underneath',
     changes: [

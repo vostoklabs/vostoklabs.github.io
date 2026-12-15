@@ -207,6 +207,12 @@ body {
   inset: 0;
   background-repeat: no-repeat;
 }
+.bg-onboard__turn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 .bg-onboard__style-name {
   font-size: var(--fs-small);
   font-weight: 600;

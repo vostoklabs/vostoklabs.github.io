@@ -55,12 +55,17 @@ export interface OnboardingHost {
 }
 
 const SPRITE_COLS = 6;
-const SPRITE_SPIN = 36;
 const SPRITE_OPEN = 12;
 
-function spriteUrl(style: BoxStyleId): string {
+/**
+ * A box's two pictures, made by scripts/render-box-onboarding.mjs. `spin` is its slow turn: one
+ * animated picture the browser plays itself, a frame every 2 degrees, so it is as smooth with
+ * ten on screen as with one. `open` is a sheet this page steps through: the closed box as the
+ * turn starts, then the frames that open it.
+ */
+function previewUrl(style: BoxStyleId, kind: 'spin' | 'open'): string {
   const base = import.meta.env.BASE_URL || '/';
-  return `${base.endsWith('/') ? base : `${base}/`}onboarding/${style}.webp`;
+  return `${base.endsWith('/') ? base : `${base}/`}onboarding/${style}-${kind}.webp`;
 }
 
 export function isOnboardingDismissed(): boolean {
@@ -278,14 +283,16 @@ export function startSimpleTour(steps: TourStep[], label = 'Quick tour'): () => 
   return cleanup;
 }
 
-/** Preload the static WebP sprite sheets once per session so Step 1 opens instantaneously. */
+/** Preload the box pictures once per session so Step 1 opens instantaneously. */
 let spritesPreloaded = false;
 function preloadSprites(): void {
   if (spritesPreloaded) return;
   spritesPreloaded = true;
   for (const s of BOX_STYLES) {
-    const img = new Image();
-    img.src = spriteUrl(s.id);
+    for (const kind of ['open', 'spin'] as const) {
+      const img = new Image();
+      img.src = previewUrl(s.id, kind);
+    }
   }
 }
 
@@ -308,7 +315,6 @@ export function openOnboarding(host: OnboardingHost): void {
   let lidChoice: GuidedLidChoice = 'plain';
 
   let animRaf = 0;
-  let animStart = 0;
   let disposed = false;
 
   const stopCardTimers = () => {
@@ -488,7 +494,16 @@ export function openOnboarding(host: OnboardingHost): void {
     const grid = el('div', { className: 'bg-onboard__styles' });
     const cardState = new Map<
       BoxStyleId,
-      { sprite: HTMLElement; rows: number; hasLid: boolean; hovered: boolean; openProgress: number; lastFrame: number }
+      {
+        sprite: HTMLElement;
+        turn: HTMLImageElement | null;
+        rows: number;
+        hasLid: boolean;
+        hovered: boolean;
+        openProgress: number;
+        lastFrame: number;
+        turning: boolean;
+      }
     >();
 
     const setSpriteFrame = (st: { sprite: HTMLElement; rows: number; lastFrame: number }, frame: number) => {
@@ -501,14 +516,16 @@ export function openOnboarding(host: OnboardingHost): void {
       st.sprite.style.backgroundPosition = `${xPct}% ${yPct}%`;
     };
 
-    const paintCardFrame = (id: BoxStyleId, spinIdx: number) => {
+    /** The sheet shows the closed box until the turn has loaded, and the box opening under the
+     *  pointer. The rest of the time it is away and the turn under it shows. */
+    const paintCard = (id: BoxStyleId) => {
       const st = cardState.get(id);
       if (!st) return;
-      const frame =
-        st.openProgress > 0.01 && st.hasLid
-          ? SPRITE_SPIN + Math.min(SPRITE_OPEN - 1, Math.floor(st.openProgress * SPRITE_OPEN))
-          : spinIdx % SPRITE_SPIN;
-      setSpriteFrame(st, frame);
+      const opening = st.openProgress > 0.01 && st.hasLid;
+      setSpriteFrame(st, opening ? 1 + Math.min(SPRITE_OPEN - 1, Math.floor(st.openProgress * SPRITE_OPEN)) : 0);
+      st.sprite.hidden = st.turning && !opening;
+      // The opening box is drawn alone: the turn would show through the clear parts of its sheet.
+      if (st.turn) st.turn.hidden = opening;
     };
 
     const updateSelection = () => {
@@ -521,17 +538,25 @@ export function openOnboarding(host: OnboardingHost): void {
     };
 
     for (const s of BOX_STYLES) {
-      const rows = s.hasLid ? (SPRITE_SPIN + SPRITE_OPEN) / SPRITE_COLS : SPRITE_SPIN / SPRITE_COLS;
-      const sprite = el('div', {
-        className: 'bg-onboard__sprite',
-        attrs: { role: 'img', 'aria-label': s.name },
-      });
-      sprite.style.backgroundImage = `url("${spriteUrl(s.id)}")`;
+      const rows = s.hasLid ? Math.ceil((1 + SPRITE_OPEN) / SPRITE_COLS) : 1;
+      const sprite = el('div', { className: 'bg-onboard__sprite' });
+      sprite.style.backgroundImage = `url("${previewUrl(s.id, 'open')}")`;
       sprite.style.backgroundSize = `${SPRITE_COLS * 100}% ${rows * 100}%`;
       sprite.style.backgroundPosition = '0% 0%';
-      cardState.set(s.id, { sprite, rows, hasLid: s.hasLid, hovered: false, openProgress: 0, lastFrame: 0 });
+      // The turn lies under the sheet until it has loaded. It starts on the sheet's closed box,
+      // so taking the sheet away then shows no change. Reduced motion keeps the still box.
+      const turn = effectiveMotion() === 'reduced' ? null : el('img', { className: 'bg-onboard__turn', attrs: { alt: '', src: previewUrl(s.id, 'spin') } });
+      const st = { sprite, turn, rows, hasLid: s.hasLid, hovered: false, openProgress: 0, lastFrame: 0, turning: false };
+      cardState.set(s.id, st);
 
-      const preview = el('div', { className: 'bg-onboard__thumb-wrap' }, [sprite]);
+      const preview = el('div', { className: 'bg-onboard__thumb-wrap', attrs: { role: 'img', 'aria-label': s.name } }, [sprite]);
+      if (turn) {
+        turn.addEventListener('load', () => {
+          st.turning = true;
+          paintCard(s.id);
+        });
+        preview.prepend(turn);
+      }
       const card = makeCard(
         'bg-onboard__style',
         [
@@ -550,7 +575,7 @@ export function openOnboarding(host: OnboardingHost): void {
         st.hovered = on;
         if (effectiveMotion() === 'reduced') {
           st.openProgress = on ? 1 : 0;
-          paintCardFrame(s.id, 0);
+          paintCard(s.id);
         }
       };
       card.addEventListener('mouseenter', () => setHover(true));
@@ -571,15 +596,13 @@ export function openOnboarding(host: OnboardingHost): void {
     );
     updateSelection();
 
-    // Silky rAF sprite-sheet playback (zero CPU/WebGL work, respects reduced motion).
+    // The box opening under the pointer, frame by frame (the turn plays itself).
     if (effectiveMotion() !== 'reduced') {
-      animStart = performance.now();
-      let prevMs = animStart;
+      let prevMs = performance.now();
       const tick = (now: number) => {
         if (disposed) return;
         const dt = Math.min(0.1, (now - prevMs) / 1000);
         prevMs = now;
-        const spinIdx = Math.floor((now - animStart) / 75);
         for (const s of BOX_STYLES) {
           const st = cardState.get(s.id);
           if (!st) continue;
@@ -591,7 +614,7 @@ export function openOnboarding(host: OnboardingHost): void {
                 ? Math.min(1, st.openProgress + dt * speed)
                 : Math.max(0, st.openProgress - dt * speed);
           }
-          paintCardFrame(s.id, spinIdx);
+          paintCard(s.id);
         }
         animRaf = requestAnimationFrame(tick);
       };
@@ -670,6 +693,7 @@ export function openOnboarding(host: OnboardingHost): void {
         value: clamp(customL, lim.minInnerL, lim.maxInnerL),
         unit: 'mm',
         format: (v) => u.format(v),
+        parse: (typed, raw) => u.parse(typed, raw),
         onInput: (v) => {
           customL = v;
         },
@@ -682,6 +706,7 @@ export function openOnboarding(host: OnboardingHost): void {
         value: clamp(customW, lim.minInnerW, lim.maxInnerW),
         unit: 'mm',
         format: (v) => u.format(v),
+        parse: (typed, raw) => u.parse(typed, raw),
         onInput: (v) => {
           customW = v;
         },
@@ -695,6 +720,7 @@ export function openOnboarding(host: OnboardingHost): void {
         value: clamp(customH, lim.minInnerH, lim.maxInnerH),
         unit: 'mm',
         format: (v) => u.format(v),
+        parse: (typed, raw) => u.parse(typed, raw),
         onInput: (v) => {
           customH = v;
         },

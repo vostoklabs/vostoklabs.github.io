@@ -35,6 +35,9 @@ export interface BoxStyleMeta {
   hasTread: boolean;
   hasBadgeRecess: boolean;
   hasLatchCount: boolean;
+  /** The lid is a flat plate: face up on the plate it stands on its wider side and needs no
+   *  support. Every other lid is a cap, a sleeve or half of a hinged box, and prints face down. */
+  hasFaceUpLid: boolean;
   decoratable: boolean;
 }
 
@@ -59,6 +62,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: true,
     hasBadgeRecess: false,
     hasLatchCount: true,
+    hasFaceUpLid: false,
     decoratable: true,
   },
   {
@@ -77,6 +81,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: true,
     hasLatchCount: false,
+    hasFaceUpLid: false,
     decoratable: true,
   },
   {
@@ -95,6 +100,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: false,
     hasLatchCount: false,
+    hasFaceUpLid: false,
     decoratable: true,
   },
   {
@@ -113,6 +119,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: false,
     hasLatchCount: false,
+    hasFaceUpLid: false,
     decoratable: true,
   },
   {
@@ -131,6 +138,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: false,
     hasLatchCount: false,
+    hasFaceUpLid: false,
     decoratable: true,
   },
   {
@@ -149,6 +157,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: false,
     hasLatchCount: false,
+    hasFaceUpLid: true,
     decoratable: true,
   },
   {
@@ -167,6 +176,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: false,
     hasLatchCount: false,
+    hasFaceUpLid: false,
     decoratable: true,
   },
   {
@@ -185,6 +195,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: false,
     hasLatchCount: false,
+    hasFaceUpLid: false,
     decoratable: true,
   },
   {
@@ -203,6 +214,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: false,
     hasLatchCount: false,
+    hasFaceUpLid: false,
     decoratable: true,
   },
   {
@@ -221,6 +233,7 @@ export const BOX_STYLES: readonly BoxStyleMeta[] = [
     hasTread: false,
     hasBadgeRecess: false,
     hasLatchCount: false,
+    hasFaceUpLid: false,
     decoratable: false,
   },
 ];

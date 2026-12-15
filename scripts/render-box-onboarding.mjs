@@ -2,14 +2,16 @@
 /*
   ALLOW_CHROME=1 node scripts/render-box-onboarding.mjs [--only=<style>,...]
 
-  Pre-renders the 10 guided-onboarding box previews as WebP sprite sheets in
-  apps/box-generator/public/onboarding/<style>.webp so Step 1 opens instantaneously
-  with silky-smooth turntable rotation and hover-to-open animation and zero runtime
-  CPU/WebGL load.
+  Pre-renders the 10 guided-onboarding box previews into
+  apps/box-generator/public/onboarding/ so Step 1 opens instantaneously, with a slow turntable
+  rotation, a hover-to-open animation and zero runtime CPU/WebGL load. Two files a style:
 
-  Layout of each sprite sheet (6 columns):
-    - Frames 0..35  (rows 0..5): 36 closed turntable frames (every 10 deg)
-    - Frames 36..47 (rows 6..7): 12 smooth open frames (for lidded styles only)
+    <style>-spin.webp  the turn, as one animated picture the browser plays itself:
+                       180 closed frames (every 2 deg) at 30 a second, one turn in 6 s.
+                       A sheet of that many frames would have to be held decoded whole.
+    <style>-open.webp  a sprite sheet (6 columns) the page steps through:
+                       frame 0 is the closed box as the turn starts, frames 1..12 open it
+                       (lidded styles only).
 */
 
 import { mkdirSync, statSync } from 'node:fs';
@@ -31,7 +33,8 @@ const OUT = join(APP, 'public', 'onboarding');
 const FRAME_W = 180;
 const FRAME_H = 150;
 const COLS = 6;
-const SPIN_COUNT = 36;
+const SPIN_COUNT = 180;
+const SPIN_FRAME_MS = 33;
 const OPEN_COUNT = 12;
 
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
@@ -157,29 +160,38 @@ try {
       await chrome.evaluate(`import('${HELPER_ID}').then((m) => m.renderStyle(${JSON.stringify(s.id)}, ${FRAME_W}, ${FRAME_H}, ${SPIN_COUNT}, ${OPEN_COUNT})).then((f) => JSON.stringify(f))`),
     );
 
-    const rows = Math.ceil(dataUrls.length / COLS);
-    const composites = dataUrls.map((url, idx) => ({
-      input: Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'),
-      left: (idx % COLS) * FRAME_W,
-      top: Math.floor(idx / COLS) * FRAME_H,
-    }));
+    const pngs = dataUrls.map((url) => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
 
-    const outPath = join(OUT, `${s.id}.webp`);
+    // The turn: its frames one under the other, written as the pages of one animated picture.
+    const turn = await Promise.all(pngs.slice(0, SPIN_COUNT).map((png) => sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
+    if (turn.some((f) => f.info.width !== FRAME_W || f.info.height !== FRAME_H)) throw new Error(`${s.id}: a frame is not ${FRAME_W}x${FRAME_H}`);
+    const spinPath = join(OUT, `${s.id}-spin.webp`);
+    await sharp(Buffer.concat(turn.map((f) => f.data)), {
+      raw: { width: FRAME_W, height: FRAME_H * SPIN_COUNT, channels: 4, pageHeight: FRAME_H },
+    })
+      // Every frame is given its time: one number alone times the first frame only.
+      .webp({ quality: 70, alphaQuality: 90, effort: 5, loop: 0, delay: Array(SPIN_COUNT).fill(SPIN_FRAME_MS) })
+      .toFile(spinPath);
+
+    // The closed box as the turn starts, then its opening.
+    const sheet = [pngs[0], ...pngs.slice(SPIN_COUNT)];
+    const openPath = join(OUT, `${s.id}-open.webp`);
     await sharp({
       create: {
         width: COLS * FRAME_W,
-        height: rows * FRAME_H,
+        height: Math.ceil(sheet.length / COLS) * FRAME_H,
         channels: 4,
         background: { r: 0, g: 0, b: 0, alpha: 0 },
       },
     })
-      .composite(composites)
+      .composite(sheet.map((input, idx) => ({ input, left: (idx % COLS) * FRAME_W, top: Math.floor(idx / COLS) * FRAME_H })))
       .webp({ quality: 82, alphaQuality: 90, effort: 5 })
-      .toFile(outPath);
+      .toFile(openPath);
 
-    const size = statSync(outPath).size;
-    totalBytes += size;
-    console.log(`  ${s.id.padEnd(20)} ${dataUrls.length} frames -> ${(size / 1024).toFixed(1)} KB (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+    const spinSize = statSync(spinPath).size;
+    const openSize = statSync(openPath).size;
+    totalBytes += spinSize + openSize;
+    console.log(`  ${s.id.padEnd(20)} turn ${(spinSize / 1024).toFixed(1)} KB, opening ${(openSize / 1024).toFixed(1)} KB (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
   }
 
   console.log(`\nDone: ${(totalBytes / 1024).toFixed(1)} KB total across ${OUT}`);

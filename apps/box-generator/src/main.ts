@@ -58,6 +58,7 @@ import {
   type Diagnostic,
   type ImageEditorState,
   type ProjectShape,
+  type SliderRowHandle,
   type SvgImportChoice,
   type SvgImportTrace,
 } from '@vostok/ui-kit';
@@ -426,6 +427,7 @@ function buildInputOf(
     tread: s.tread,
     badgeRecess: s.badgeRecess,
     latchCount: s.latchCount,
+    lidFaceUp: s.lidFaceUp,
     pose: poseOverride ?? s.pose,
     ...partColorsOf(s),
     plateWidth,
@@ -644,6 +646,47 @@ function stepsThrough(value: number, min: number, max: number, step: number): [n
   return [Number(lo.toFixed(4)), Number(hi.toFixed(4))];
 }
 
+/** The layer the lid's colors and carvings are counted in, mm. */
+const DEPTH_STEP = 0.2;
+
+/** How deep this box type's lid can be cut, in whole layers. */
+function maxArtDepth(): number {
+  const max = decorFaceSize(buildInputOf(settings))?.maxDepth ?? DEPTH_STEP;
+  return Math.max(DEPTH_STEP, Number((Math.floor(max / DEPTH_STEP + 1e-6) * DEPTH_STEP).toFixed(2)));
+}
+
+/**
+ * "Depth": how deep what is on the lid goes into it. The pattern and every lid element share one
+ * depth, so the row under the pattern's finish and the row with an element's settings are the
+ * same setting, and each follows the other.
+ */
+function depthRow(): SliderRowHandle {
+  return sliderRow({
+    label: 'Depth',
+    min: DEPTH_STEP,
+    max: 0.8,
+    step: DEPTH_STEP,
+    value: settings.artDepth,
+    unit: 'mm',
+    help: 'How deep the color or the carving goes into the lid. A light color on a dark lid may need more.',
+    onInput: (v) => {
+      settings.artDepth = v;
+      controls.artDepth.setValue(v);
+      itemDepthRow.setValue(v);
+      touchLook();
+      triggerRebuild();
+    },
+  });
+}
+
+/** Grip on or off, from either of its two switches. */
+function setGrips(on: boolean) {
+  settings.grips = on;
+  controls.grips.setValue(on);
+  lidGripRow.setValue(on);
+  triggerRebuild();
+}
+
 function syncSizeBounds() {
   const b = sizeBoundsFor(settings.style, settings.dimMode);
   const ranges = sizeRanges();
@@ -651,6 +694,8 @@ function syncSizeBounds() {
     controls[key].setBounds(...stepsThrough(settings[key], ...ranges[key]));
   }
   controls.wall.setBounds(b.minWall, b.maxWall);
+  controls.artDepth.setBounds(DEPTH_STEP, maxArtDepth());
+  itemDepthRow.setBounds(DEPTH_STEP, maxArtDepth());
 }
 
 /** A size typed into its slider's box, in mm: the slider's steps are moved to pass through it
@@ -910,6 +955,8 @@ const controls = {
     step: 0.05,
     value: settings.dividerHeightRatio,
     format: (v) => `${Math.round(v * 100)}%`,
+    // Stored 0-1, shown as a percentage: a typed "100%" is 1, not 100 held at the top of the range.
+    parse: (typed) => typed / 100,
     onInput: (v) => {
       settings.dividerHeightRatio = v;
       triggerRebuild();
@@ -952,6 +999,7 @@ const controls = {
       triggerRebuild();
     },
   }),
+  artDepth: depthRow(),
   patternScale: sliderRow({
     label: 'Pattern size',
     min: 0.4,
@@ -959,6 +1007,7 @@ const controls = {
     step: 0.05,
     value: settings.patternScale,
     format: (v) => `${Math.round(v * 100)}%`,
+    parse: (typed) => typed / 100,
     onInput: (v) => {
       settings.patternScale = v;
       touchLook();
@@ -1101,10 +1150,7 @@ const controls = {
     label: 'Grip ribs',
     checked: settings.grips,
     help: 'Raised side ridges for an easier grip.',
-    onChange: (on) => {
-      settings.grips = on;
-      triggerRebuild();
-    },
+    onChange: (on) => setGrips(on),
   }),
   tread: toggleSwitch({
     label: 'Non-slip base',
@@ -1121,6 +1167,15 @@ const controls = {
     help: 'Recessed front window for a printed or stick-on label.',
     onChange: (on) => {
       settings.badgeRecess = on;
+      triggerRebuild();
+    },
+  }),
+  lidFaceUp: toggleSwitch({
+    label: 'Print lid face up',
+    checked: settings.lidFaceUp,
+    help: 'The lid lies top side up on the plate, so carved lines print as open grooves. Off, its top prints on the plate.',
+    onChange: (on) => {
+      settings.lidFaceUp = on;
       triggerRebuild();
     },
   }),
@@ -1273,6 +1328,7 @@ const itemControls = {
     step: ITEM_SCALE_RANGE.step,
     value: 0.65,
     format: (v) => `${Math.round(v * 100)}%`,
+    parse: (typed) => typed / 100,
     onInput: (v) => editItem((it) => { it.scale = v; }),
   }),
   rotate: sliderRow({
@@ -1375,6 +1431,18 @@ const lookRow = segmentedControl<ItemLook>({
 
 /** The line between the settings most people change and the rest. */
 const itemDivider = divider();
+
+/** The lid's one depth again, with the picked element's settings (see `depthRow`). */
+const itemDepthRow = depthRow();
+
+/** The Slide Lid's grip is not ribs on its sides but grooves across the top of the lid, beside
+ *  the design: the same setting, under the name of what it is on that box. */
+const lidGripRow = toggleSwitch({
+  label: 'Thumb grooves',
+  checked: settings.grips,
+  help: 'Grooves on the lid to push it open. Off, your lid design gets that space.',
+  onChange: (on) => setGrips(on),
+});
 
 /** The finish and plaque pictures, in the lid's and the picked element's colors. */
 function showLookPictures(item: LidItem) {
@@ -1532,7 +1600,7 @@ const rail = settingsRail({
       label: 'Style',
       title: 'Box style',
       icon: ICONS.box,
-      body: [controls.style, styleBlurb, controls.fit, controls.latchCount, controls.grips, controls.tread, controls.badgeRecess],
+      body: [controls.style, styleBlurb, controls.fit, controls.latchCount, controls.grips, lidGripRow, controls.tread, controls.badgeRecess, controls.lidFaceUp],
     },
     {
       id: 'size',
@@ -1563,7 +1631,7 @@ const rail = settingsRail({
       label: 'Pattern',
       title: 'Pattern',
       icon: ICONS.pattern,
-      body: [patternNote, controls.patternOn, controls.patternFinish, patternLineRow, controls.patternScale, controls.patternAngle, patternNudge, controls.patternHalo],
+      body: [patternNote, controls.patternOn, controls.patternFinish, controls.artDepth, patternLineRow, controls.patternScale, controls.patternAngle, patternNudge, controls.patternHalo],
     },
     {
       id: 'artwork',
@@ -1577,6 +1645,7 @@ const rail = settingsRail({
         lookRow,
         itemControls.plaque,
         itemDivider,
+        itemDepthRow,
         itemControls.letterSpacing,
         itemControls.textBold,
         itemControls.outlineWidth,
@@ -2357,9 +2426,13 @@ function applyVisibility() {
   // Fit & box extras (under the tiles on Style; hides completely on Open Tray)
   controls.fit.hidden = !m.hasLid;
   controls.latchCount.hidden = !m.hasLatchCount;
-  controls.grips.hidden = !m.hasGrips;
+  const gripOnLid = settings.style === 'slide-lid-rail';
+  controls.grips.hidden = !m.hasGrips || gripOnLid;
+  lidGripRow.hidden = !gripOnLid;
   controls.tread.hidden = !m.hasTread;
   controls.badgeRecess.hidden = !m.hasBadgeRecess;
+  // Colored by height, the lid's face is its first layers: it has to stay on the plate.
+  controls.lidFaceUp.hidden = !m.hasFaceUpLid || colorModeOf(settings) === 'layers';
 
   // Size
   controls.height.hidden = m.isPip;
@@ -2378,6 +2451,9 @@ function applyVisibility() {
   patternNote.hidden = !(m.decoratable && !hasPat);
   controls.patternOn.hidden = !hasPat;
   controls.patternFinish.hidden = !hasPat;
+  // One layer is all some lids take: nothing to choose.
+  const depthChoice = maxArtDepth() > DEPTH_STEP;
+  controls.artDepth.hidden = !(hasPat && depthChoice);
   // With no room between the thinnest line that prints and the widest the pattern takes,
   // there is nothing to choose.
   patternLineRow.hidden = !(hasPat && patternLine.kind !== 'none' && patternLine.max > PRINT_BAND + 0.05);
@@ -2407,6 +2483,7 @@ function applyVisibility() {
   itemControls.plaque.hidden = !item;
   itemControls.plaque.setOptionVisible('color', !carvedItem);
   itemDivider.hidden = !item;
+  itemDepthRow.hidden = !(item && depthChoice);
   if (item) showLookPictures(item);
   itemControls.rotate.hidden = !item;
   artNudge.hidden = !item;
@@ -2457,6 +2534,8 @@ function showSettings() {
     restColorRow.setValue(settings.bodyColor);
     patternPicker.setValue(shownPattern());
     patternNudge.setValue({ x: settings.patternOffsetX, y: settings.patternOffsetY });
+    itemDepthRow.setValue(settings.artDepth);
+    lidGripRow.setValue(settings.grips);
     const item = selectedItem();
     if (item) {
       syncControls(item, itemControls);

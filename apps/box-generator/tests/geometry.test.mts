@@ -943,6 +943,93 @@ const near = (got: number, want: number, share: number, what: string) =>
 const roomyLid = (decoration: BoxBuildInput['decoration']) =>
   buildBox(wasm, baseInput('simple-lid', { pose: 'print', length: 90, width: 70, decoration }));
 
+test('Slide Lid: the lid prints face down, and face up when asked; every other lid stays face down', () => {
+  type Part = { vertProperties: Float32Array; triVerts: Uint32Array };
+  const art = [[rectBoxRing(-8, 8, -5, 5)]];
+  const deco = (finish: 'inlay' | 'carved') => ({ finish, depth: 0.6, haloMm: 0, pattern: null, items: [{ layers: [{ shapes: art, colour: '#ffffff', role: 'artwork' as const }] }] });
+  const plate = (overrides: Partial<BoxBuildInput> = {}) => buildBox(wasm, baseInput('slide-lid-rail', overrides)).parts;
+  const lidOf = (overrides: Partial<BoxBuildInput> = {}) => plate(overrides).find((p) => p.id === 'lid')!;
+  // How wide the lid is across its rails at a height: the rail side is the wider one.
+  const acrossAt = (p: Part, z: number) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < p.vertProperties.length; i += 3) {
+      if (Math.abs(p.vertProperties[i + 2]! - z) > 1e-3) continue;
+      lo = Math.min(lo, p.vertProperties[i + 1]!);
+      hi = Math.max(hi, p.vertProperties[i + 1]!);
+    }
+    return hi - lo;
+  };
+  const faceUp = (p: Part) => { const b = meshBounds(p.vertProperties); return acrossAt(p, b.minZ) > acrossAt(p, b.maxZ) + 0.5; };
+  // The area that would print on air: faces looking down, flatter than 45°, above the plate.
+  const onAir = (p: Part) => {
+    const V = p.vertProperties, T = p.triVerts;
+    let area = 0;
+    for (let i = 0; i < T.length; i += 3) {
+      const a = T[i]! * 3, b = T[i + 1]! * 3, c = T[i + 2]! * 3;
+      if (Math.min(V[a + 2]!, V[b + 2]!, V[c + 2]!) < 0.05) continue;
+      const ux = V[b]! - V[a]!, uy = V[b + 1]! - V[a + 1]!, uz = V[b + 2]! - V[a + 2]!;
+      const vx = V[c]! - V[a]!, vy = V[c + 1]! - V[a + 1]!, vz = V[c + 2]! - V[a + 2]!;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const twice = Math.hypot(nx, ny, nz);
+      if (twice > 1e-9 && nz / twice < -0.75) area += twice / 2;
+    }
+    return area;
+  };
+
+  // Left alone, the lid prints as it always has: its face on the plate.
+  const down = lidOf();
+  const carvedDown = lidOf({ decoration: deco('carved') });
+  assert.ok(!faceUp(down) && !faceUp(carvedDown), 'face down unless asked');
+
+  // Asked for, it stands on its rail side, and nothing of it prints on air: the thumb grooves and
+  // the carving, bridged over when the face is on the plate, are open to the nozzle.
+  const up = lidOf({ lidFaceUp: true });
+  const carvedUp = lidOf({ lidFaceUp: true, decoration: deco('carved') });
+  assert.ok(faceUp(up) && faceUp(carvedUp), 'face up when asked, plain or carved');
+  assert.ok(onAir(carvedDown) > 100, `face down, the carving is bridged (${onAir(carvedDown).toFixed(1)} mm²)`);
+  assert.ok(onAir(up) < 0.01, `plain: ${onAir(up).toFixed(2)} mm² on air`);
+  assert.ok(onAir(carvedUp) < 0.01, `carved: ${onAir(carvedUp).toFixed(2)} mm² on air`);
+  const top = meshBounds(carvedUp.vertProperties).maxZ;
+  const depth = carveDepthOf(0.8, 0.6);
+  assert.ok(acrossAt(carvedUp, top - depth) > 5, `the carving's floor lies ${depth} mm under the top`);
+
+  // What is laid into the lid turns with it: it ends flush with the top.
+  const inlaidUp = plate({ lidFaceUp: true, decoration: deco('inlay') });
+  const piece = meshBounds(inlaidUp.find((p) => p.role === 'artwork')!.vertProperties);
+  assert.ok(faceUp(inlaidUp.find((p) => p.id === 'lid')!), 'a lid with a color laid in turns too');
+  assert.ok(Math.abs(piece.maxZ - top) < 1e-3 && Math.abs(piece.minZ - (top - depth)) < 1e-3, `the laid-in piece fills the top ${depth} mm (${piece.minZ.toFixed(3)}..${piece.maxZ.toFixed(3)})`);
+
+  // Colored by height, the face is the first layers: it stays on the plate whatever is asked.
+  assert.ok(!faceUp(lidOf({ lidFaceUp: true, colorLayers: { color: '#f5f6f7' } })), 'a lid colored by height keeps its face on the plate');
+
+  // It is turned, not mirrored, and lands on its own footprint: the plate and the camera stay put.
+  const closed = buildBox(wasm, baseInput('slide-lid-rail', { pose: 'closed', decoration: deco('carved') })).parts.find((p) => p.id === 'lid')!;
+  near(meshVolume(carvedUp.vertProperties, carvedUp.triVerts), meshVolume(closed.vertProperties, closed.triVerts), 1e-4, 'the same lid as on the closed box');
+  assertBoundsClose(meshBounds(up.vertProperties), meshBounds(down.vertProperties), 1e-3, 'face up or down, the lid covers the same place on the plate');
+
+  // The download is the plate: its lid is face up too.
+  assert.ok(faceUp(lidOf({ lidFaceUp: true, forExport: true, decoration: deco('carved') })), 'exported face up');
+
+  // Every other lid is a cap, a sleeve or half of a hinged box: asked or not, it is carved from the plate up.
+  const floorsAt = (p: Part, z: number) => {
+    let n = 0;
+    for (let i = 2; i < p.vertProperties.length; i += 3) if (Math.abs(p.vertProperties[i]! - z) < 1e-3) n++;
+    return n;
+  };
+  for (const style of BOX_STYLES.filter((m) => m.decoratable && m.id !== 'slide-lid-rail')) {
+    assert.equal(style.hasFaceUpLid, false, `${style.id}: not offered`);
+    const bare = buildBox(wasm, baseInput(style.id, { lidFaceUp: true }));
+    const cut = buildBox(wasm, baseInput(style.id, { lidFaceUp: true, decoration: deco('carved') }));
+    const at = carveDepthOf(cut.decorFace!.maxDepth, 0.6);
+    const lid = (r: typeof bare) => r.parts.find((p) => p.id === 'lid')!;
+    assert.ok(floorsAt(lid(cut), at) > floorsAt(lid(bare), at), `${style.id}: the carving ends ${at} mm above the plate`);
+  }
+
+  // A design saved before the switch opens face down.
+  assert.equal(coerceSettings({ style: 'slide-lid-rail' }).lidFaceUp, false);
+  assert.equal(coerceSettings({ style: 'slide-lid-rail', lidFaceUp: true }).lidFaceUp, true);
+});
+
 test('lid artwork: a piece inside the hole of another piece is laid in, not dropped', () => {
   // A traced eye comes back as one island: the outline, its hole, and the pupil inside the hole.
   const eye = [[rectBoxRing(-8, 8, -8, 8), rectBoxRing(-6, 6, -6, 6), rectBoxRing(-2, 2, -2, 2)]];

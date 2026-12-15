@@ -366,6 +366,20 @@ export function buildBox(wasm: any, input: BoxBuildInput): BoxBuildOutput {
       items.splice(0, items.length, ...banded);
     }
 
+    // 3c. Asked for, a flat lid lies face up on the plate: what is carved then prints as open
+    //     grooves under the nozzle, not as bridges over its first layers. What is laid into it
+    //     turns with it. A lid coloured by height stays on its face, which is its first layers.
+    //     It turns half round its long axis, the way it turns to close the box, and lands on its
+    //     own footprint.
+    const lidFaceUp = input.pose === 'print' && input.lidFaceUp === true && spec.meta.hasFaceUpLid && !input.colorLayers;
+    if (lidFaceUp) {
+      const lidItems = items.filter((i) => i.groupId === 'lid');
+      const lb = unionBBox(lidItems.map((i) => i.solid));
+      for (const item of lidItems) {
+        item.solid = keep(keep(item.solid.rotate([180, 0, 0])).translate([0, lb.minY + lb.maxY, lb.minZ + lb.maxZ]));
+      }
+    }
+
     // 4. Apply requested display/export pose
     const forExport = input.forExport === true;
     const partLookup = new Map(built.parts.map((p) => [p.id, p]));
