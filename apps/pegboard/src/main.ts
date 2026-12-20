@@ -826,7 +826,7 @@ const footer = sidebarFooter({
       accessoryById(built.accessory).file,
     );
     // Full modal on the first download, corner reminder after (invariant #3).
-    licenseAfterExport();
+    licenseAfterExport({ lifetimeHref: BRAND.urls.pegboardLifetimeLicence });
   },
   // Save and Load are here in every build. Inside MakerLab too: the project file is a plain
   // download and a file picker, neither of them an export.

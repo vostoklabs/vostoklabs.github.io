@@ -94,6 +94,8 @@ declare module 'virtual:pro-pack' {
     gateShape(): Promise<boolean>;
     /** Everything this panel put outside its own host element. */
     destroy(): void;
+    /** Post-export commercial licence nudge (first export: modal; later exports: corner card). */
+    afterExport(): void;
     /** Paid additions to `BuildParams`, merged by the shell on every build. Empty when
      *  nothing paid is switched on, which is also what the public stub always returns. */
     paramsPatch(): Partial<BuildParams>;

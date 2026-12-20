@@ -1702,7 +1702,7 @@ async function exportFlat(b: FlatBuilt) {
     ...(pause === null ? {} : { pauseAt: [pause] }),
   }, `${slug(name)}.3mf`);
   // Full modal on the first download, corner reminder after (invariant 3).
-  licenseAfterExport();
+  licenseAfterExport({ lifetimeHref: BRAND.urls.ornamentStudioLifetimeLicence });
   const said = pause !== null ? `The print pauses at ${pause} mm: load the second colour, then resume` : 'Print it face up, with no supports';
   toast(said, { kind: 'ok' });
 }
@@ -1776,7 +1776,7 @@ const footer = sidebarFooter({
       plateNames: ['Ornament', ...(result.letters ? ['Letters'] : []), ...(result.hanger ? ['Hanger'] : [])],
     }, `${slug(linesOf(s)[0] ?? 'ornament')}.3mf`);
     // Full modal on the first download, corner reminder after (invariant 3).
-    licenseAfterExport();
+    licenseAfterExport({ lifetimeHref: BRAND.urls.ornamentStudioLifetimeLicence });
     toast(result.letters ? glueToast(result) : result.extras?.length ? (result.hanger ? 'Print both plates, put the ball in, screw the halves together, then the hanger' : 'Print it, put the ball in, then screw the halves together') : result.hanger ? 'Print both plates, then screw the hanger in' : 'Print it upright, then thread a ribbon through', { kind: 'ok' });
   },
   // The whole design as a file, and back (`project.ts`): Load ends in the one state path.

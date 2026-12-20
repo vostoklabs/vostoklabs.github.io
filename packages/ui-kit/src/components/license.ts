@@ -1,62 +1,131 @@
 import { BRAND } from '@vostok/brand';
 import { el } from '../dom';
 import { isDesktop, noopHandle, renderNothing } from '../host-env';
+import { ICONS, svgEl } from '../icons';
+import { button, iconButton, linkButton } from './button';
 import { holdModal } from './modal';
 
 const fmt = (n: number) => `$${n.toLocaleString('en-US')}`;
 
 export interface LicenseModalOptions {
-  /** Green pill text at the top, e.g. 'Download started'. Pass null to hide. */
+  /** Status heading at the top, e.g. 'Download started'. Pass null to hide (topbar trigger). */
   badge?: string | null;
+  /** Direct checkout URL for this generator's lifetime licence; falls back to Hub licences page. */
+  lifetimeHref?: string;
   onClose?: () => void;
 }
 
-/** The post-download license modal: green badge → "Free for personal use" → CC
- *  line → red commercial focal box (subscription CTA) → blue full-width "Got it".
- *
- *  Deliberately emoji-free — this is the screen that asks people for money, and
- *  it reads as more serious without them. */
+const SUBSCRIPTION_TERMS: readonly string[] = [
+  'Sell physical prints',
+  'All 15+ generators',
+  'Studio shop photos',
+  'Cancel any time',
+];
+
+const LIFETIME_TERMS: readonly string[] = [
+  'Sell physical prints',
+  'Sell digital files',
+  'Studio shop photos',
+  'No subscription',
+  'No credit required',
+];
+
+const STATUS_CHECK_SVG =
+  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+  + 'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+  + '<polyline points="20 6 9 17 4 12"/></svg>';
+
+function tierTermsList(items: readonly string[]): HTMLElement {
+  const ul = el('ul', { className: 'vl-license-tier__list' });
+  for (const text of items) {
+    ul.append(
+      el('li', undefined, [
+        el('span', { className: 'vl-license-tier__dot' }),
+        el('span', { text }),
+      ]),
+    );
+  }
+  return ul;
+}
+
+/** The post-download license modal: harmonious Download started + Free for personal prints
+ *  confirmation header, short direct commercial prompt, side-by-side All-catalog membership
+ *  (MakerWorld or Buy Me a Coffee) vs Lifetime licence, and a clean dismiss footer. */
 export function openLicenseModal(opts: LicenseModalOptions = {}): { close(): void } {
   if (isDesktop()) return noopHandle();
   const s = BRAND.pricing.subscription;
+  const l = BRAND.pricing.lifetime;
+  const lifetimeUrl = opts.lifetimeHref ?? `${BRAND.urls.hub}/licences/#lifetime`;
   let release = (): void => {};
 
-  const ccLine = el('p');
-  ccLine.append(
-    'Free for personal use. Print as many as you like for yourself; selling prints requires a commercial license (below).',
-  );
+  const statusText = opts.badge === null
+    ? null
+    : (opts.badge ?? 'Download started').replace(/^[✓✔]\s*/, '');
 
-  const commercialTitle = el('div', { className: 'vl-commercial-title' });
-  commercialTitle.append(
-    'Want to ',
-    el('span', { className: 'vl-sell', text: 'sell' }),
-    ' your prints?',
-  );
+  const headerBlock = statusText
+    ? el('div', { className: 'vl-license-header' }, [
+        el('div', { className: 'vl-license-header__icon' }, [svgEl(STATUS_CHECK_SVG)]),
+        el('div', { className: 'vl-license-header__copy' }, [
+          el('h2', { className: 'vl-license-header__title', text: statusText }),
+          el('p', { className: 'vl-license-header__sub', text: 'Free for personal prints' }),
+        ]),
+      ])
+    : el('div', { className: 'vl-license-header' }, [
+        el('div', { className: 'vl-license-header__copy' }, [
+          el('h2', { className: 'vl-license-header__title', text: 'Free for personal prints' }),
+        ]),
+      ]);
 
-  const commercialBody = el('p');
-  commercialBody.append(
-    'If you plan to sell these as 3D-printed products, you need a ',
-    el('strong', { text: 'commercial license membership' }),
-    ', just ',
-    el('span', { className: 'vl-price', text: `${fmt(s.month)} / month` }),
-    ` (or ${fmt(s.quarter)}/quarter, ${fmt(s.year)}/year), and it unlocks full commercial rights to ${s.covers}.`,
-  );
-
-  // One commercial call to action; the membership page covers the options.
-  const card = el('div', { className: 'vl-card', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'License' } }, [
-    ...(opts.badge === null ? [] : [el('div', { className: 'vl-badge', text: opts.badge ?? 'Download started' })]),
-    el('h2', { text: 'Free for personal use' }),
-    ccLine,
-    el('div', { className: 'vl-commercial' }, [
-      commercialTitle,
-      commercialBody,
-      el('a', {
-        className: 'vl-commercial-cta',
-        text: 'Get the commercial license →',
-        attrs: { href: BRAND.urls.mwCommercial, target: '_blank', rel: 'noopener noreferrer' },
+  const subTier = el('div', { className: 'vl-license-tier' }, [
+    el('div', { className: 'vl-license-tier__name', text: 'All-catalog membership' }),
+    el('div', { className: 'vl-license-tier__price' }, [
+      el('span', { className: 'vl-license-tier__amount', text: fmt(s.month) }),
+      el('span', { className: 'vl-license-tier__unit', text: '/ month' }),
+    ]),
+    tierTermsList(SUBSCRIPTION_TERMS),
+    el('div', { className: 'vl-license-tier__actions' }, [
+      linkButton({
+        label: 'Join on MakerWorld',
+        href: BRAND.urls.mwCommercial,
+        emphasis: 'primary',
+        block: true,
+        external: true,
+      }),
+      linkButton({
+        label: 'Join on Buy Me a Coffee',
+        href: BRAND.urls.buyMeACoffeeMembership,
+        emphasis: 'secondary',
+        block: true,
+        external: true,
       }),
     ]),
   ]);
+
+  const lifetimeTier = el('div', { className: 'vl-license-tier vl-license-tier--featured' }, [
+    el('div', { className: 'vl-license-tier__name', text: 'Lifetime licence' }),
+    el('div', { className: 'vl-license-tier__price' }, [
+      el('span', { className: 'vl-license-tier__amount', text: fmt(l.one) }),
+      el('span', { className: 'vl-license-tier__unit', text: 'once' }),
+    ]),
+    tierTermsList(LIFETIME_TERMS),
+    el('div', { className: 'vl-license-tier__actions' }, [
+      linkButton({
+        label: 'Buy lifetime licence',
+        href: lifetimeUrl,
+        emphasis: 'cta',
+        block: true,
+        external: true,
+      }),
+    ]),
+  ]);
+
+  const card = el(
+    'div',
+    {
+      className: 'vl-card vl-license-card',
+      attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Commercial licence' },
+    },
+  );
 
   const overlay = el('div', { className: 'vl-overlay' }, [card]);
   const handle = {
@@ -67,21 +136,35 @@ export function openLicenseModal(opts: LicenseModalOptions = {}): { close(): voi
     },
   };
 
-  const gotIt = el('button', {
-    className: 'vl-btn vl-btn--primary vl-btn--block',
-    text: 'Got it',
-    attrs: { type: 'button' },
-    on: { click: () => handle.close() },
+  const closeIcon = iconButton({
+    icon: ICONS.close,
+    label: 'Close',
+    emphasis: 'ghost',
+    className: 'vl-license-close',
+    onClick: () => handle.close(),
   });
-  card.append(gotIt);
+
+  const gotIt = button({
+    label: 'Keep using free',
+    emphasis: 'secondary',
+    onClick: () => handle.close(),
+  });
+
+  card.append(
+    el('div', { className: 'vl-license-top' }, [headerBlock, closeIcon]),
+    el('div', { className: 'vl-license-divider' }),
+    el('p', { className: 'vl-license-prompt', text: 'Want to sell what you make? Get a license:' }),
+    el('div', { className: 'vl-license-grid' }, [subTier, lifetimeTier]),
+    el('div', { className: 'vl-card-actions' }, [gotIt]),
+  );
 
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) handle.close();
   });
 
   document.body.append(overlay);
-  // Focus "Got it", not the first focusable thing, which is the sales link: this window opens
-  // straight after a download click, and a second Enter must close it, not open a shop.
+  // Focus "Keep using free", not a checkout link: this window opens straight after a download
+  // click, and a second Enter must close it rather than open a shop.
   release = holdModal(overlay, { onEscape: () => handle.close(), initialFocus: gotIt });
   return handle;
 }
@@ -92,81 +175,86 @@ let exportsThisPage = 0;
 /**
  * Invariant #3 in one call: the full licence window after the first export on this page, the
  * corner reminder after every later one. Call it at the end of every export path.
- *
- * Every generator used to keep its own counter and its own `if (downloads === 1)`. One of them
- * forgot the counter and showed the full window on every download. The rule lives here now, so
- * it cannot be half-copied again. `badge` only affects the first-export window.
  */
-export function licenseAfterExport(opts: Pick<LicenseModalOptions, 'badge'> = {}): void {
+export function licenseAfterExport(opts: Pick<LicenseModalOptions, 'badge' | 'lifetimeHref'> = {}): void {
   exportsThisPage += 1;
   if (exportsThisPage === 1) openLicenseModal(opts);
-  else licenseReminderToast();
+  else licenseReminderToast({ lifetimeHref: opts.lifetimeHref });
 }
 
-/** Corner reminder for subsequent downloads (red-bordered card, top right),
- *  the clicker's lighter-touch nudge after the first full modal. */
-/** How long the corner reminder stays before it takes itself away.
- *
- *  It is a reminder, not a decision: there is nothing in it to answer, and the licence line is
- *  in the export's own description and in the FAQ besides. A minute is long enough to read
- *  twice and short enough that it is gone before the next export. */
+/** How long the corner reminder stays before it takes itself away. */
 const REMINDER_MS = 60_000;
 
 /** The one reminder on screen, if any. There is never a second (see below). */
-let liveReminder: { card: HTMLElement; close: () => void; restart: () => void } | null = null;
+let liveReminder: {
+  card: HTMLElement;
+  close: () => void;
+  restart: () => void;
+  setLifetimeHref: (href?: string) => void;
+} | null = null;
 
 /**
- * The corner reminder after an export that is not the first of the session.
+ * The red-highlighted corner reminder after an export that is not the first of the session.
  *
- * ONE at a time, and it leaves on its own. Both halves were wrong: every export appended
- * another card at the same fixed position, so a customer exporting four times got four stacked
- * on top of each other, and nothing ever removed any of them — they sat in the corner for the
- * rest of the session and had to be dismissed one by one (2026-09-22).
- *
- * A second export while one is up re-arms the timer on the card already there rather than
- * building another: the message is identical, so a second copy says nothing the first did not,
- * and the only thing the new export changes is how long it should stay.
+ * ONE at a time, and it leaves on its own after 60 seconds. A second export while one is up
+ * re-arms the timer on the card already there rather than stacking a second card.
  */
-export function licenseReminderToast(): { close(): void } {
+export function licenseReminderToast(opts: { lifetimeHref?: string } = {}): { close(): void } {
   if (isDesktop()) return noopHandle();
   if (liveReminder) {
+    liveReminder.setLifetimeHref(opts.lifetimeHref);
     liveReminder.restart();
     return { close: liveReminder.close };
   }
   const s = BRAND.pricing.subscription;
-
-  const body = el('p');
-  body.append(
-    'Selling these prints requires a ',
-    el('strong', { text: 'commercial license' }),
-    `. ${fmt(s.month)}/month covers ${s.covers}.`,
-  );
+  const l = BRAND.pricing.lifetime;
+  let currentLifetimeHref = opts.lifetimeHref;
 
   const closeBtn = el('button', {
     className: 'vl-license-toast-x',
     text: '×',
-    attrs: { 'aria-label': 'Dismiss' },
+    attrs: { type: 'button', 'aria-label': 'Dismiss' },
   });
 
-  const toastCard = el('div', { className: 'vl-license-toast', attrs: { role: 'status', 'data-vl-above-modal': '' } }, [
+  const head = el('div', { className: 'vl-license-toast-head' }, [
+    el('div', { className: 'vl-license-toast-status' }, [
+      svgEl(STATUS_CHECK_SVG),
+      el('span', { className: 'vl-license-toast-title', text: 'Download started' }),
+    ]),
     closeBtn,
-    el('div', { className: 'vl-license-toast-title', text: 'Download started' }),
-    body,
-    el('a', {
-      className: 'vl-commercial-cta',
-      text: 'Get the license →',
-      attrs: { href: BRAND.urls.mwCommercial, target: '_blank', rel: 'noopener noreferrer' },
-    }),
   ]);
+
+  const offer = el('div', { className: 'vl-license-toast-offer' }, [
+    el('div', { className: 'vl-license-toast-ask', text: 'Want to sell what you make?' }),
+    el('div', { className: 'vl-license-toast-prices' }, [
+      el('span', undefined, [
+        el('strong', { text: `${fmt(s.month)}/mo` }),
+        ' all-catalog',
+      ]),
+      el('span', { className: 'vl-license-toast-sep', text: '·' }),
+      el('span', undefined, [
+        el('strong', { text: fmt(l.one) }),
+        ' lifetime',
+      ]),
+    ]),
+  ]);
+
+  const ctaBtn = el('button', {
+    className: 'vl-commercial-cta vl-commercial-cta--block',
+    text: 'Get commercial license',
+    attrs: { type: 'button' },
+  });
+
+  const toastCard = el(
+    'div',
+    { className: 'vl-license-toast', attrs: { role: 'status', 'data-vl-above-modal': '' } },
+    [head, offer, ctaBtn],
+  );
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const close = () => {
     clearTimeout(timer);
     if (liveReminder?.card === toastCard) liveReminder = null;
-    // Slide it back out the way it came in, then drop it. `transitionend` rather than a hard
-    // delay so the duration stays the stylesheet's (`--dur-in-lg`) and nobody has to keep two
-    // numbers in step; the timeout is the fallback for a tab that never fires one — reduced
-    // motion, a background tab — because a card left in the DOM is the bug being fixed.
     toastCard.classList.remove('show');
     const drop = () => toastCard.remove();
     toastCard.addEventListener('transitionend', drop, { once: true });
@@ -177,11 +265,21 @@ export function licenseReminderToast(): { close(): void } {
     timer = setTimeout(close, REMINDER_MS);
   };
 
+  ctaBtn.addEventListener('click', () => {
+    close();
+    openCommercialModal({ lifetimeHref: currentLifetimeHref });
+  });
+
   const handle = { close };
   closeBtn.addEventListener('click', close);
   document.body.append(toastCard);
   requestAnimationFrame(() => toastCard.classList.add('show'));
-  liveReminder = { card: toastCard, close, restart };
+  liveReminder = {
+    card: toastCard,
+    close,
+    restart,
+    setLifetimeHref: (href) => { currentLifetimeHref = href; },
+  };
   restart();
   return handle;
 }
@@ -192,14 +290,8 @@ export interface LicenseNudgeOptions {
 }
 
 /** Inline hint for export paths: free-tier line + a direct link to the MakerWorld
- *  commercial licence.
- *
- *  This is a sidebar aside, not a call to action — interrupting someone mid-edit
- *  with a full modal to say the same thing the page already says is a worse trade
- *  than just letting them open the licence page in a new tab. The modal still
- *  fires on the export path, where it is actually earned. */
+ *  commercial licence. */
 export function licenseNudge(opts: LicenseNudgeOptions = {}): HTMLElement {
-  // Web-only chrome, like the topbar and the support links.
   if (isDesktop()) return renderNothing();
   const name = opts.generatorName ?? 'This generator';
   const hint = el('p', { className: 'vl-hint' });
@@ -212,7 +304,7 @@ export function licenseNudge(opts: LicenseNudgeOptions = {}): HTMLElement {
   return hint;
 }
 
-/** Open the license modal without the green download badge (topbar / manual trigger). */
+/** Open the license modal without the download status header (topbar / manual trigger). */
 export function openCommercialModal(opts: Omit<LicenseModalOptions, 'badge'> = {}): { close(): void } {
   return openLicenseModal({ ...opts, badge: null });
 }

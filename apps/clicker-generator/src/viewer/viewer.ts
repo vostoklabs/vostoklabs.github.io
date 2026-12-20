@@ -1095,6 +1095,8 @@ export function createViewer(container: HTMLElement): Viewer {
    * The cut is switched off for the shot: a file whose cover shows a sliced model looks like
    * a broken model.
    */
+  let capturing = false;
+
   async function renderCoverPng(edge = 512): Promise<Uint8Array | null> {
     /* Restore from the RENDERER's own size, not from `container.clientWidth`. The container
        measures 0×0 whenever its pane is hidden or mid-layout, and restoring to that left the
@@ -1104,56 +1106,92 @@ export function createViewer(container: HTMLElement): Viewer {
     const prevRatio = renderer.getPixelRatio();
     const prevAspect = camera.aspect;
     const prevPos = camera.position.clone();
+    const prevQuat = camera.quaternion.clone();
     const wasCut = sectionOn;
     const plateWasVisible = buildPlate.object.visible;
-
-    if (wasCut) setSectionEnabled(false);
-    buildPlate.object.visible = false;
-    // The cutter is a tool, not part of the model: a cover with the cut plane through it would
-    // look like a file with a stray sheet in it.
     const overlayWasVisible = overlayGroup.visible;
-    overlayGroup.visible = false;
     const marksWereVisible = marksGroup.visible;
-    marksGroup.visible = false;
 
-    // Frame whatever is actually on screen — exploded included, so a cover of an exploded
-    // view shows both halves rather than clipping the one that floats above the frame.
-    root.updateMatrixWorld(true);
-    const box = new THREE.Box3().expandByObject(capGroup).expandByObject(bodyGroup);
-    if (switchGroup.visible) box.expandByObject(switchGroup);
-    const center = box.getCenter(new THREE.Vector3());
-    // Sphere radius, so the fit holds at every orbit angle, and the frame is square, so the
-    // vertical FOV governs both directions.
-    const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
-    const dist = (radius / Math.sin((camera.fov * Math.PI) / 360)) * COVER_PAD;
-    const dir = camera.position.clone().sub(controls.target).normalize();
-    camera.position.copy(center).addScaledVector(dir, dist);
-    camera.lookAt(center);
-    camera.aspect = 1;
-    camera.updateProjectionMatrix();
+    let shotCanvas: HTMLCanvasElement | null = null;
+    let fallbackDataUrl: string | null = null;
+    capturing = true;
+    try {
+      if (wasCut) setSectionEnabled(false);
+      buildPlate.object.visible = false;
+      // The cutter is a tool, not part of the model: a cover with the cut plane through it would
+      // look like a file with a stray sheet in it.
+      overlayGroup.visible = false;
+      marksGroup.visible = false;
 
-    // `updateStyle: false` — the drawing buffer changes shape, the canvas element on screen
-    // does not, so nothing flickers while the shot is taken.
-    renderer.setPixelRatio(1);
-    renderer.setSize(edge, edge, false);
-    renderer.render(scene, camera);
-    const blob = await new Promise<Blob | null>((res) =>
-      renderer.domElement.toBlob((b) => res(b), 'image/png'),
-    );
+      // Frame whatever is actually on screen — exploded included, so a cover of an exploded
+      // view shows both halves rather than clipping the one that floats above the frame.
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().expandByObject(capGroup).expandByObject(bodyGroup);
+      if (switchGroup.visible) box.expandByObject(switchGroup);
+      const center = box.getCenter(new THREE.Vector3());
+      // Sphere radius, so the fit holds at every orbit angle, and the frame is square, so the
+      // vertical FOV governs both directions.
+      const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
+      const dist = (radius / Math.sin((camera.fov * Math.PI) / 360)) * COVER_PAD;
+      const dir = prevPos.clone().sub(controls.target).normalize();
+      if (dir.lengthSq() === 0) dir.set(1, -1, 0.75).normalize();
+      camera.position.copy(center).addScaledVector(dir, dist);
+      camera.lookAt(center);
+      camera.aspect = 1;
+      camera.updateProjectionMatrix();
 
-    renderer.setPixelRatio(prevRatio);
-    renderer.setSize(prevSize.x, prevSize.y, false);
-    camera.aspect = prevAspect;
-    camera.updateProjectionMatrix();
-    camera.position.copy(prevPos);
-    controls.update(); // re-aims the camera at the untouched orbit target
-    buildPlate.object.visible = plateWasVisible;
-    overlayGroup.visible = overlayWasVisible;
-    marksGroup.visible = marksWereVisible;
-    if (wasCut) setSectionEnabled(true);
-    renderer.render(scene, camera); // put the user's own frame back before they can see this one
+      // Draw and copy off the live WebGL canvas synchronously in this single turn, then restore
+      // the user's exact camera pose and re-render before yielding to `toBlob` — so neither the
+      // browser compositor nor `requestAnimationFrame(animate)` ever sees the cover camera or
+      // hidden build plate for even a single frame.
+      renderer.setPixelRatio(1);
+      renderer.setSize(edge, edge, false);
+      renderer.render(scene, camera);
 
-    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+      const c = document.createElement('canvas');
+      c.width = edge;
+      c.height = edge;
+      const ctx2d = c.getContext('2d');
+      if (ctx2d) {
+        ctx2d.drawImage(renderer.domElement, 0, 0);
+        shotCanvas = c;
+      } else {
+        try {
+          fallbackDataUrl = renderer.domElement.toDataURL('image/png');
+        } catch {
+          fallbackDataUrl = null;
+        }
+      }
+    } finally {
+      renderer.setPixelRatio(prevRatio);
+      renderer.setSize(prevSize.x, prevSize.y, false);
+      camera.aspect = prevAspect;
+      camera.updateProjectionMatrix();
+      camera.position.copy(prevPos);
+      camera.quaternion.copy(prevQuat);
+      camera.updateMatrixWorld(true);
+      buildPlate.object.visible = plateWasVisible;
+      overlayGroup.visible = overlayWasVisible;
+      marksGroup.visible = marksWereVisible;
+      if (wasCut) setSectionEnabled(true);
+      renderer.render(scene, camera); // put the user's own frame back before they can see this one
+      capturing = false;
+    }
+
+    if (shotCanvas) {
+      const blob = await new Promise<Blob | null>((res) =>
+        shotCanvas.toBlob((b) => res(b), 'image/png'),
+      );
+      return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+    }
+    if (fallbackDataUrl && fallbackDataUrl.startsWith('data:image/png;base64,')) {
+      const b64 = fallbackDataUrl.slice('data:image/png;base64,'.length);
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    return null;
   }
 
   /**
@@ -1295,6 +1333,7 @@ export function createViewer(container: HTMLElement): Viewer {
   let raf = 0;
   (function animate() {
     raf = requestAnimationFrame(animate);
+    if (capturing) return;
     // Self-heal the canvas size: the container is a CSS-grid cell whose height
     // settles a frame or two after this viewer is built, and neither window
     // 'resize' nor the initial ResizeObserver callback reliably catches that

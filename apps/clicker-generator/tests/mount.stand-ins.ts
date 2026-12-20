@@ -171,7 +171,7 @@ export const isExportCancelled = (o: any) => o?.errorCode === 'EXPORT_USER_CANCE
 export const sdkToast = async () => {};
 export function mountProFeatures(deps: any) {
   seen.pro = deps;
-  return { refresh() {}, gateShape: async () => false, destroy() {}, paramsPatch: () => ({}) };
+  return { refresh() {}, gateShape: async () => false, destroy() {}, afterExport() {}, paramsPatch: () => ({}) };
 }
 export const openShapeEditor = async () => null;
 

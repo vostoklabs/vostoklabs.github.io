@@ -1301,7 +1301,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         // and the body apart) plus an MTL carrying their colours, with the provenance mark in
         // each OBJ's header as the 3MF carries it. Not connected, cancelled, failed or no
         // answer are all the shelf's to say.
-        await exportToHost(
+        const sent = await exportToHost(
           MAKERLAB_LINK,
           {
             status: (text) => store.set({ status: text }),
@@ -1327,6 +1327,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           },
           { what: file.fitTest ? 'the fit test' : 'the clicker' },
         );
+        if (sent) proPanel?.afterExport();
       } else if (host) {
         // With a host the file goes to the host's own export path rather than the browser's
         // download bar.
@@ -1348,7 +1349,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         const { parts, fileBase, source, png } = await withCover(file);
         downloadClickerThreeMF(parts, `${fileBase}.3mf`, { ...(await coverImages(png)), ...source });
         // First download on the page: the full licence window. Later ones: the corner reminder.
-        licenseAfterExport();
+        licenseAfterExport({ lifetimeHref: BRAND.urls.clickerLifetimeLicence });
       }
     },
     onRenderPng: async () => {

@@ -193,22 +193,201 @@
 .vl-commercial-cta:hover { background: var(--red-hover); }
 .vl-commercial-cta:active { transform: scale(0.98); }
 .vl-commercial-alt { font-size: 13.5px !important; }
+.vl-commercial-cta--block {
+  align-self: stretch;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
 
-/* ---------- License reminder: corner toast (subsequent downloads) ---------- */
-.vl-license-toast {
-  position: fixed;
-  top: 70px;
-  right: 24px;
-  z-index: 300;
-  width: min(320px, 88vw);
-  background: var(--panel);
-  border: 2px solid var(--red);
+/* ---------- Post-export licence comparison modal ---------- */
+.vl-license-card {
+  width: min(580px, 94vw);
+  padding: 24px 26px;
+  gap: 14px;
+}
+.vl-license-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vl-license-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.vl-license-header__icon {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-box);
-  padding: 16px 18px;
-  box-shadow: var(--shadow-toast);
+  background: color-mix(in srgb, var(--accent-2) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-2) 36%, transparent);
+  color: var(--accent-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vl-license-header__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vl-license-header__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text);
+}
+.vl-license-header__sub {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--accent-2);
+}
+.vl-license-close {
+  flex: 0 0 auto;
+  margin: -4px -6px 0 0;
+}
+.vl-license-divider {
+  height: 1px;
+  background: var(--line);
+}
+.vl-license-prompt {
+  margin: 0 !important;
+  font-family: var(--font-display);
+  font-size: 16px !important;
+  font-weight: 700;
+  color: var(--text) !important;
+  line-height: 1.3 !important;
+}
+.vl-license-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 560px) {
+  .vl-license-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.vl-license-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--radius-box);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+.vl-license-tier--featured {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel-2));
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+}
+.vl-license-tier__name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+}
+.vl-license-tier__price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.vl-license-tier__amount {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+.vl-license-tier__unit {
+  font-size: 14px;
+  color: var(--muted);
+}
+.vl-license-tier__list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1 1 auto;
+}
+.vl-license-tier__list li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.3;
+}
+.vl-license-tier__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.vl-license-tier__actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: auto;
+}
+/* Ensure both membership checkout buttons (MakerWorld + Buy Me a Coffee) share identical box size. */
+.vl-license-tier__actions .vl-btn {
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 10px 14px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.vl-license-tier__actions .vl-btn--secondary {
+  color: var(--text);
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+.vl-license-tier__actions .vl-btn--secondary:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.vl-card .vl-btn--cta,
+.vl-card .vl-btn--primary {
+  color: var(--accent-text);
+}
+
+/* ---------- License reminder: red-highlighted corner toast (subsequent downloads) ---------- */
+.vl-license-toast {
+  position: fixed;
+  top: 68px;
+  right: 20px;
+  z-index: 300;
+  width: min(332px, 90vw);
+  background: var(--panel);
+  border: 2px solid var(--red);
+  border-radius: var(--radius-modal);
+  padding: 15px 16px 16px;
+  box-shadow:
+    var(--shadow-toast),
+    0 0 0 1px color-mix(in srgb, var(--red) 20%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   transform: translateX(calc(100% + 32px));
   opacity: 0;
   transition:
@@ -216,22 +395,86 @@
     opacity var(--dur-in-lg) var(--ease-enter);
 }
 .vl-license-toast.show { transform: translateX(0); opacity: 1; }
-.vl-license-toast-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--accent-2); }
-.vl-license-toast p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
-.vl-license-toast .vl-commercial-cta { font-size: 13.5px; padding: 8px 14px; border-radius: var(--radius-btn); margin-top: 2px; }
+.vl-license-toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vl-license-toast-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-2);
+}
+.vl-license-toast-status svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+}
+.vl-license-toast-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent-2);
+  line-height: 1.2;
+}
+.vl-license-toast-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-box);
+  background: color-mix(in srgb, var(--red) 8%, var(--panel-2));
+  border: 1px solid color-mix(in srgb, var(--red) 28%, var(--line));
+}
+.vl-license-toast-ask {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+}
+.vl-license-toast-prices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.vl-license-toast-prices strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.vl-license-toast-sep {
+  color: var(--muted);
+}
+.vl-license-toast .vl-commercial-cta {
+  font-size: 14.5px;
+  padding: 10px 16px;
+  border-radius: var(--radius-btn);
+}
 .vl-license-toast-x {
-  position: absolute;
-  top: 8px;
-  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   background: none;
   border: none;
+  border-radius: var(--radius-chip);
   color: var(--muted);
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
   padding: 0;
 }
-.vl-license-toast-x:hover { color: var(--text); }
+.vl-license-toast-x:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
 
 /* ---------- What's new ---------- */
 .vl-whatsnew-list {

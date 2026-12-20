@@ -299,7 +299,7 @@ const footer = sidebarFooter({
     const name = downloadCut(buildSheetSvgs(r, stem, import.meta.env.VITE_BUILD_ID), stem, readme(r, s.kerf, r.notes));
     status.set(`Downloaded ${name}`, 'idle');
     // Full window on the first download of the visit, the corner reminder after (invariant #3).
-    licenseAfterExport();
+    licenseAfterExport({ lifetimeHref: BRAND.urls.laserBoxLifetimeLicence });
   },
   // The embedded build has no download path, so the kit hides Save and Open there.
   hostOwnsProjects: MAKERLAB,

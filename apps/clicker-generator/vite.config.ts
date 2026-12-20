@@ -126,7 +126,7 @@ function makerlabPlugin(enabled: boolean) {
         // exists so the module graph resolves.
         return [
           'export function mountProFeatures() {',
-          '  return { refresh() {}, gateShape: async () => false, destroy() {}, paramsPatch: () => ({}) };',
+          '  return { refresh() {}, gateShape: async () => false, destroy() {}, afterExport() {}, paramsPatch: () => ({}) };',
           '}',
         ].join('\n');
       }

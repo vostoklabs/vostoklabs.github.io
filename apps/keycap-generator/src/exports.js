@@ -66,7 +66,7 @@ export function createExports(ctx) {
    */
   function nudgeLicense() {
     if (ctx.pro()?.hasLicence?.()) return; // owns the lifetime licence: nothing left to pitch
-    licenseAfterExport();
+    licenseAfterExport({ lifetimeHref: BRAND.urls.keycapLifetimeLicence });
   }
 
   /* The Print settings choice, in the two shapes the two export routes need.

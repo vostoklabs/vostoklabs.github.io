@@ -2652,7 +2652,7 @@ const footer = sidebarFooter({
       },
       `${settings.style}-box.3mf`,
     );
-    licenseAfterExport();
+    licenseAfterExport({ lifetimeHref: BRAND.urls.boxGeneratorLifetimeLicence });
   },
   onSave: () =>
     downloadFile(
