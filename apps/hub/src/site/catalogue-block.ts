@@ -12,7 +12,7 @@ export interface CatalogueModelInput {
   id: string;
   name: string;
   category: CatalogueCategoryInput | string;
-  blurb: string;
+  blurb?: string;
   thumb: string;
   hoverThumb?: string;
   mwId?: string;
@@ -20,7 +20,7 @@ export interface CatalogueModelInput {
   downloads: string;
   prints?: string;
   likes?: string;
-  spec: string;
+  spec?: string;
   generatorId?: string;
   generatorLabel?: string;
 }
@@ -41,9 +41,8 @@ export function catalogueHref(m: CatalogueModelInput): string {
   return m.mwId ? `${makerworldModelBase()}${m.mwId}` : BRAND.urls.makerworld;
 }
 
-/** One MakerWorld highlight card: photo stage, tabular traction bar, description, optional
- *  live-generator bridge, and technical spec footer. Built as an <article> with sibling links so
- *  anchors never nest. */
+/** One MakerWorld highlight card: clean studio photo stage, bold title, 3-column tabular stats,
+ *  and aligned footer row with optional generator bridge and MakerWorld link. */
 export function catalogueCard(m: CatalogueModelInput): HTMLElement {
   const href = catalogueHref(m);
   const targetGen = m.generatorId ? live.find((g) => g.id === m.generatorId) : undefined;
@@ -60,42 +59,31 @@ export function catalogueCard(m: CatalogueModelInput): HTMLElement {
       attrs: { src: thumbFor(m.hoverThumb), alt: '', loading: 'lazy', width: '800', height: '600' },
     }));
   }
-  if (m.badge) {
-    mediaChildren.push(el('span', { className: 'hub-cat-card__badge', text: m.badge }));
-  }
-  mediaChildren.push(el('span', { className: 'hub-cat-card__ext', text: '↗' }));
 
-  const statItems: HTMLElement[] = [
-    el('span', { className: 'hub-cat-card__stat hub-cat-card__stat--primary', text: `↓ ${m.downloads}` }),
-  ];
-  if (m.prints) statItems.push(el('span', { className: 'hub-cat-card__stat', text: `${m.prints} prints` }));
-  if (m.likes) statItems.push(el('span', { className: 'hub-cat-card__stat', text: `♥ ${m.likes}` }));
+  const statCell = (value: string, label: string) =>
+    el('div', { className: 'hub-cat-card__stat' }, [
+      el('strong', { className: 'hub-cat-card__stat-num', text: value }),
+      el('span', { className: 'hub-cat-card__stat-label', text: label }),
+    ]);
 
-  const bodyItems: HTMLElement[] = [
-    el('h3', { className: 'hub-cat-card__name' }, [
-      el('a', {
-        className: 'hub-cat-card__link',
-        text: m.name,
-        attrs: { href, target: '_blank', rel: 'noopener noreferrer' },
-      }),
-    ]),
-    el('p', { className: 'hub-cat-card__blurb', text: m.blurb, attrs: { title: m.blurb } }),
-  ];
+  const statItems: HTMLElement[] = [statCell(m.downloads, 'Downloads')];
+  if (m.prints) statItems.push(statCell(m.prints, 'Prints'));
+  if (m.likes) statItems.push(statCell(m.likes, 'Likes'));
+
+  const footItems: HTMLElement[] = [];
   if (targetGen) {
-    bodyItems.push(el('a', {
+    const bridgeLabel = (m.generatorLabel ?? targetGen.name).replace(/\s*→$/, '');
+    footItems.push(el('a', {
       className: 'hub-cat-card__bridge',
-      text: `${m.generatorLabel ?? `Customise in ${targetGen.name}`} →`,
+      text: `${bridgeLabel} →`,
       attrs: { href: productPath(targetGen) },
     }));
   }
-  bodyItems.push(el('div', { className: 'hub-cat-card__foot' }, [
-    el('span', { className: 'hub-cat-card__spec', text: m.spec }),
-    el('a', {
-      className: 'hub-cat-card__go',
-      text: 'MakerWorld ↗',
-      attrs: { href, target: '_blank', rel: 'noopener noreferrer' },
-    }),
-  ]));
+  footItems.push(el('a', {
+    className: 'hub-cat-card__go',
+    text: 'MakerWorld ↗',
+    attrs: { href, target: '_blank', rel: 'noopener noreferrer' },
+  }));
 
   return el('article', {
     className: 'hub-cat-card',
@@ -108,8 +96,17 @@ export function catalogueCard(m: CatalogueModelInput): HTMLElement {
       className: 'hub-cat-card__media',
       attrs: { href, target: '_blank', rel: 'noopener noreferrer', tabindex: '-1', 'aria-hidden': 'true' },
     }, mediaChildren),
-    el('div', { className: 'hub-cat-card__stats' }, statItems),
-    el('div', { className: 'hub-cat-card__body' }, bodyItems),
+    el('div', { className: 'hub-cat-card__body' }, [
+      el('h3', { className: 'hub-cat-card__name' }, [
+        el('a', {
+          className: 'hub-cat-card__link',
+          text: m.name,
+          attrs: { href, target: '_blank', rel: 'noopener noreferrer' },
+        }),
+      ]),
+      el('div', { className: 'hub-cat-card__stats' }, statItems),
+      el('div', { className: 'hub-cat-card__foot' }, footItems),
+    ]),
   ]);
 }
 
@@ -119,23 +116,11 @@ export function membershipUnlockCard(): HTMLElement {
   const s = BRAND.pricing.subscription;
   const l = BRAND.pricing.lifetime;
 
-  const pillars: [string, string][] = [
-    [
-      `Full MakerWorld catalogue (${stats.makerworldModels} models)`,
-      `Every ready-to-print & parametric listing across ${stats.printProfiles} print profiles.`,
-    ],
-    [
-      `All ${stats.generators} browser generators`,
-      'Take custom client orders for names, logos, keycaps, signs & sized boxes.',
-    ],
-    [
-      'Official studio listing photos',
-      'Use Vostok Labs product photos, renders & descriptions in your shop listings.',
-    ],
-    [
-      'New releases & zero attribution',
-      'Covered day one on Etsy, Shopify, eBay, Amazon Handmade & craft markets.',
-    ],
+  const pillars = [
+    `All ${stats.generators} web generators`,
+    `All ${stats.makerworldModels}+ MakerWorld models`,
+    'Studio shop photos included',
+    'New releases · No credit required',
   ];
 
   return el('div', { className: 'hub-membership-card' }, [
@@ -143,17 +128,14 @@ export function membershipUnlockCard(): HTMLElement {
       el('div', { className: 'hub-membership-card__copy' }, [
         el('p', {
           className: 'vl-label hub-membership-card__eyebrow',
-          text: 'Commercial Membership · What You Unlock',
+          text: 'Commercial Membership',
         }),
         el('h3', {
           className: 'hub-membership-card__title',
-          text: `Sell physical prints of all ${stats.makerworldModels}+ MakerWorld models — plus unlimited outputs from all ${stats.generators} Vostok generators.`,
+          text: 'Sell physical prints across the full catalogue.',
         }),
-        el('div', { className: 'hub-pillars' }, pillars.map(([title, text]) =>
-          el('div', { className: 'hub-pillar' }, [
-            el('p', { className: 'hub-pillar__title', text: title }),
-            el('p', { className: 'hub-pillar__text', text }),
-          ]))),
+        el('ul', { className: 'hub-pillars' }, pillars.map((item) =>
+          el('li', { className: 'hub-pillar', text: item }))),
       ]),
       el('div', { className: 'hub-membership-card__checkout' }, [
         el('div', { attrs: { 'data-term-switch': '' } }),
@@ -164,44 +146,48 @@ export function membershipUnlockCard(): HTMLElement {
         el('p', {
           className: 'hub-membership-card__note',
           attrs: { 'data-term-note': '' },
-          text: `${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year · Cancel any time`,
+          text: `${fmtPrice(s.quarter)}/quarter · ${fmtPrice(s.year)}/year · Cancel any time`,
         }),
         el('div', { className: 'hub-membership-card__actions' }, [
-          linkButton({ label: 'Join on MakerWorld', href: BRAND.urls.mwCommercial, emphasis: 'cta', block: true, external: true }),
-          linkButton({ label: 'Join on Buy Me a Coffee', href: BRAND.urls.buyMeACoffeeMembership, emphasis: 'secondary', block: true, external: true }),
+          linkButton({ label: 'Join on MakerWorld', href: BRAND.urls.mwCommercial, emphasis: 'primary', external: true }),
+          linkButton({ label: 'Join on Buy Me a Coffee', href: BRAND.urls.buyMeACoffeeMembership, emphasis: 'plain', external: true }),
         ]),
       ]),
     ]),
     el('div', { className: 'hub-membership-card__foot' }, [
       el('p', { className: 'hub-membership-card__lifetime' }, [
-        'Only selling from one generator? ',
-        el('strong', { text: `Lifetime licences (${fmtPrice(l.one)} once)` }),
-        ' cover physical prints, generated digital 3MF/SVG files, and include an offline single-file HTML generator copy.',
+        'Selling from one generator? ',
+        el('strong', { text: `Lifetime licence · ${fmtPrice(l.one)} once` }),
+        ' (prints, digital 3MF & SVG files, offline HTML app).',
       ]),
-      el('div', { className: 'hub-membership-card__links' }, [
-        el('a', {
-          className: 'hub-section__more',
-          text: 'Full MakerWorld profile ↗',
-          attrs: { href: BRAND.urls.makerworld, target: '_blank', rel: 'noopener noreferrer' },
-        }),
-        linkButton({ label: 'Compare all licences', href: '/licences/' }),
-      ]),
+      linkButton({ label: 'Compare licences', href: '/licences/', emphasis: 'secondary' }),
     ]),
   ]);
 }
 
-/** Category filter toolbar, 3-column MakerWorld highlight grid, and Membership unlock card. */
+/** Category filter toolbar, 3-column MakerWorld highlight grid, full-catalogue bar, and Membership card. */
 export function catalogueShowcase(models: CatalogueModelInput[] = defaultCatalogueModels()): HTMLElement {
   const stats = brandStats();
   return el('div', { className: 'hub-cat-showcase' }, [
     el('div', { className: 'hub-cat-toolbar' }, [
       el('div', { className: 'hub-filter__scroll', attrs: { 'data-cat-filter': '' } }),
-      el('p', {
-        className: 'hub-cat-toolbar__note',
-        text: `${stats.makerworldModels} published models · ${stats.printProfiles} print profiles · Free personal prints`,
-      }),
     ]),
     el('div', { className: 'hub-grid hub-grid--3' }, models.map(catalogueCard)),
+    el('div', { className: 'hub-cat-more' }, [
+      el('p', { className: 'hub-cat-more__copy' }, [
+        el('strong', {
+          text: `Showing ${models.length} of ${stats.makerworldModels} published models`,
+          attrs: { 'data-cat-count': '' },
+        }),
+        ` · ${stats.printProfiles} print profiles on MakerWorld`,
+      ]),
+      linkButton({
+        label: `See all ${stats.makerworldModels} models on MakerWorld ↗`,
+        href: BRAND.urls.makerworld,
+        emphasis: 'secondary',
+        external: true,
+      }),
+    ]),
     membershipUnlockCard(),
   ]);
 }

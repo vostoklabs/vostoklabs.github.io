@@ -31,9 +31,9 @@ export const BRAND = {
     // site repo's "app-files" release, which the deploy rebuilds on every push. The site itself
     // has no room for them (GitHub Pages caps a site at 1 GB). A file name follows the slash.
     appFiles: 'https://github.com/vostoklabs/vostoklabs.github.io/releases/download/app-files/',
-    // TODO(ian): verify — assumed from the repo name vostoklabs/Clicker-Generator
+    // TODO(ian): verify: assumed from the repo name vostoklabs/Clicker-Generator
     clickerApp: 'https://vostoklabs.github.io/Clicker-Generator/',
-    // The MakerWorld listing itself — the clicker links to it for the print profiles. It was
+    // The MakerWorld listing itself: the clicker links to it for the print profiles. It was
     // hardcoded in the app's sidebar copy, which is exactly what invariant #4 exists to stop.
     clickerListing: 'https://makerworld.com/en/models/2980346',
     keycapApp: 'https://vostoklabs.github.io/SVG-keycap-generator/',

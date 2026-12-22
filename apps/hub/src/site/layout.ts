@@ -31,7 +31,7 @@ export function rail(current: string): HTMLElement {
   ]);
   // A link whose address is still a placeholder in brand.ts is left out, as supportLinks() does.
   const away = [
-    { href: BRAND.urls.makerworld, label: 'MakerWorld', icon: ICONS.zap, title: `${BRAND.name} on MakerWorld`, external: true },
+    { href: BRAND.urls.makerworld, label: 'MakerWorld', icon: ICONS.layers, title: `${BRAND.name} on MakerWorld`, external: true },
     { href: BRAND.urls.buyMeACoffee, label: 'Coffee', icon: ICONS.coffee, title: 'Buy me a coffee', external: true },
   ].filter((item) => !item.href.startsWith('TODO'));
   const nav = navRail({
@@ -71,7 +71,7 @@ export function footer(): HTMLElement {
       el('div', { className: 'hub-footer__cols' }, [
         el('div', { className: 'hub-footer__col hub-footer__about' }, [
           el('h2', { className: 'hub-footer__heading', text: BRAND.name }),
-          el('p', { className: 'hub-footer__line', text: 'Browser generators and proven 3D-printable models. Free for personal use.' }),
+          el('p', { className: 'hub-footer__line', text: 'Custom generators & 3D print models.' }),
           supportLinks(),
         ]),
         footerColumn('Generators', [

@@ -10,7 +10,7 @@ export function supportLinks(): HTMLElement {
   if (isDesktop()) return renderNothing();
   const entries: [icon: string, label: string, url: string][] = [
     [ICONS.coffee, 'Buy me a coffee', BRAND.urls.buyMeACoffee],
-    [ICONS.zap, 'MakerWorld', BRAND.urls.makerworld],
+    [ICONS.layers, 'MakerWorld', BRAND.urls.makerworld],
     [ICONS.github, 'GitHub', BRAND.urls.github],
   ];
   const root = el('div', { className: 'vl-support' });

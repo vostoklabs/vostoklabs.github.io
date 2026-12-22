@@ -73,10 +73,8 @@ function thumb(g: Generator, alt: string): HTMLElement {
 export function generatorProof(g: Generator): string | null {
   const st = (g as Generator & { stats?: GeneratorStatsShape }).stats;
   if (!st) return null;
-  if (st.exports && st.downloads) return `↗ ${st.exports} exports · ↓ ${st.downloads} MW`;
-  if (st.exports) return `↗ ${st.exports} MakerLab exports`;
-  if (st.downloads && st.likes) return `↓ ${st.downloads} MW · ♥ ${st.likes}`;
-  if (st.downloads) return `↓ ${st.downloads} MW`;
+  if (st.exports) return `${st.exports} exports`;
+  if (st.downloads) return st.downloads.includes('series') ? st.downloads : `${st.downloads} downloads`;
   if (st.highlight) return st.highlight;
   return null;
 }
@@ -92,7 +90,7 @@ export function productCard(g: Generator, optsOrIndex?: { allShelf?: boolean } |
   const app = appHref(g);
   const mw = mwHref(g);
   const proof = generatorProof(g);
-  const processText = processesOf(g).map((p) => PROCESS_NAME[p]).join(' or ');
+  const processLabel = processesOf(g).map((p) => PROCESS_NAME[p]).join(' or ');
   return el('article', {
     className: 'hub-card',
     attrs: {
@@ -100,21 +98,14 @@ export function productCard(g: Generator, optsOrIndex?: { allShelf?: boolean } |
       ...(opts.allShelf ? { 'data-all-card': '' } : {}),
       'data-topics': g.topics.join(' '),
       'data-process': processesOf(g).join(' '),
-      'data-search': `${g.name} ${g.blurb} ${processText}`.toLowerCase(),
+      'data-search': `${g.name} ${g.blurb} ${processLabel}`.toLowerCase(),
     },
   }, [
     el('a', { className: 'hub-card__media', attrs: { href, tabindex: '-1', 'aria-hidden': 'true' } }, [thumb(g, '')]),
     el('div', { className: 'hub-card__body' }, kids([
-      el('div', { className: 'hub-card__meta-row' }, [
-        el('span', { className: 'hub-card__meta', text: processText }),
-        el('span', {
-          className: g.lifetimeLicence ? 'hub-card__tier hub-card__tier--lifetime' : 'hub-card__tier',
-          text: g.lifetimeLicence ? `Membership · ${fmtPrice(l.one)} lifetime` : 'Included in Membership',
-        }),
-      ]),
+      el('p', { className: 'hub-card__meta', text: `${processLabel}${proof ? ` · ${proof}` : ''}` }),
       el('h3', { className: 'hub-card__name' }, [el('a', { text: g.name, attrs: { href } })]),
       el('p', { className: 'hub-card__blurb', text: g.blurb, attrs: { title: g.blurb } }),
-      proof ? el('p', { className: 'hub-card__proof', text: proof }) : null,
       el('div', { className: 'hub-card__actions' }, kids([
         app ? linkButton({ label: 'Open app', href: app, emphasis: 'primary' })
           : mw ? linkButton({ label: 'MakerWorld', href: mw, emphasis: 'primary', external: true }) : null,
@@ -133,7 +124,6 @@ export function liveToolCard(t: SellerTool): HTMLElement {
       el('img', { className: 'hub-thumb', attrs: { src: toolThumbPath(t), alt: '', loading: 'lazy', width: '800', height: '600' } }),
     ]),
     el('div', { className: 'hub-card__body' }, [
-      el('p', { className: 'hub-card__meta', text: 'Tool · Web app' }),
       el('h3', { className: 'hub-card__name' }, [el('a', { text: t.name, attrs: { href } })]),
       el('p', { className: 'hub-card__blurb', text: t.blurb, attrs: { title: t.blurb } }),
       el('div', { className: 'hub-card__actions' }, [linkButton({ label: 'Open tool', href, emphasis: 'primary' })]),
@@ -165,34 +155,30 @@ export function topBar(): HTMLElement {
   return el('section', { className: 'hub-top' }, [
     el('div', { className: 'hub-container' }, [
       el('div', { className: 'hub-top__row' }, [
-        el('div', {}, [
-          el('p', { className: 'vl-label hub-top__eyebrow', text: `${BRAND.name} · Generators & Print Catalogue` }),
-          el('h1', { className: 'hub-top__title', text: 'Custom generators in your browser. Proven models for your printers.' }),
+        el('div', { className: 'hub-top__intro' }, [
+          el('h1', { className: 'hub-top__title', text: 'Custom generators & 3D print models' }),
           el('p', {
             className: 'hub-top__sub',
-            text: 'Free for personal use — customise, export 3MF or SVG, print with no account or watermark.',
+            text: 'Free for personal prints. No account, no watermark.',
           }),
           el('ul', { className: 'hub-proof-strip', attrs: { 'aria-label': 'Studio totals' } }, [
-            el('li', {}, [el('strong', { text: String(stats.generators) }), ' browser generators']),
-            el('li', {}, [el('strong', { text: stats.makerworldModels }), ` MakerWorld models (${stats.makerworldSplit})`]),
-            el('li', {}, [el('strong', { text: stats.totalDownloads }), ' downloads & MakerLab exports']),
+            el('li', {}, [el('strong', { text: String(stats.generators) }), ' generators']),
+            el('li', {}, [el('strong', { text: stats.makerworldModels }), ' MakerWorld models']),
+            el('li', {}, [el('strong', { text: stats.totalDownloads }), ' downloads']),
           ]),
         ]),
-        el('div', { className: 'hub-licence-bar' }, [
+        el('aside', { className: 'hub-licence-bar', attrs: { 'aria-label': 'Commercial plans' } }, [
           el('div', { className: 'hub-licence-bar__copy' }, [
-            el('span', { className: 'hub-licence-bar__label', text: 'Selling physical prints?' }),
+            el('span', { className: 'hub-licence-bar__label', text: 'Selling prints?' }),
             el('p', { className: 'hub-licence-bar__line' }, [
-              'All generators + MakerWorld catalogue from ',
-              el('strong', { text: `${fmtPrice(s.month)}/month` }),
-              ' · Single generator ',
+              'From ',
+              el('strong', { text: `${fmtPrice(s.month)}/mo` }),
+              ' · ',
               el('strong', { text: fmtPrice(l.one) }),
-              ' once',
+              ' lifetime',
             ]),
           ]),
-          el('div', { className: 'hub-licence-bar__actions' }, [
-            linkButton({ label: 'Commercial plans', href: '/licences/', emphasis: 'tonal' }),
-            linkButton({ label: 'Catalogue ↓', href: '#catalogue', emphasis: 'secondary' }),
-          ]),
+          linkButton({ label: 'Commercial plans', href: '/licences/', emphasis: 'secondary' }),
         ]),
       ]),
     ]),
@@ -232,13 +218,13 @@ export function licenceBand(): HTMLElement {
     ]));
   return el('div', { className: 'hub-band' }, [
     side('Commercial membership', ['From ', fmtPrice(s.month), el('small', { text: '/month' })],
-      `Sell physical prints from all ${stats.generators} browser generators and the ${stats.makerworldModels}+ MakerWorld model catalogue, with official studio listing photos and new releases included. ${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year.`,
+      `Sell physical prints across all ${stats.generators} generators and ${stats.makerworldModels}+ MakerWorld models.`,
       el('div', { className: 'hub-actions' }, [
         linkButton({ label: 'Join on MakerWorld', href: BRAND.urls.mwCommercial, emphasis: 'primary', external: true }),
         linkButton({ label: 'Compare plans', href: '/licences/' }),
       ])),
     side('Lifetime licence', [fmtPrice(l.one), el('small', { text: ' once' })],
-      'Pay once for one generator, yours forever. Covers physical prints, generated digital 3MF & SVG files, and includes an offline single-file HTML generator copy.',
+      'One generator forever. Sell physical prints, exported 3MF & SVG files, plus offline app.',
       el('div', { className: 'hub-actions' }, [linkButton({ label: 'See lifetime licences', href: '/licences/#lifetime' })])),
   ]);
 }
@@ -374,17 +360,14 @@ export function featureList(g: Generator): HTMLElement | null {
 }
 
 /** "Can I sell what I print?" in words, with the way to the licences. */
-export function licenceBox(g: Generator): HTMLElement {
-  const lifetime = g.lifetimeLicence
-    ? ` A lifetime licence for ${g.name} covers physical prints, generated digital files, and an offline single-file HTML copy forever.`
-    : ' Lifetime licences on flagship generators also cover physical prints, generated digital files, and an offline single-file HTML copy forever.';
+export function licenceBox(_g?: Generator): HTMLElement {
   return panel('Selling what you print', [
     el('p', {
       className: 'hub-panel__text',
-      text: `Personal use is free and fully functional. To sell prints you need a commercial licence: Membership covers every generator and the MakerWorld model catalogue, official studio listing photos included.${lifetime}`,
+      text: `Personal prints are free. To sell prints, join Membership (${fmtPrice(s.month)}/mo for the full catalogue) or buy a ${fmtPrice(l.one)} Lifetime licence for one generator.`,
     }),
     el('p', { className: 'hub-panel__note' }, [
-      'Every export carries an invisible provenance mark. It does not show on the print and never locks a feature. ',
+      'Exports carry an invisible provenance mark that never shows on prints. ',
       el('a', { text: 'What is this?', attrs: { href: '/faq/#licences' } }),
     ]),
     el('div', { className: 'hub-actions' }, [linkButton({ label: 'Compare licences', href: '/licences/' })]),
@@ -453,7 +436,7 @@ export function supportStrip(): HTMLElement {
   return el('div', { className: 'hub-support' }, [
     el('div', {}, [
       el('h3', { className: 'hub-support__title', text: 'Like the free tools?' }),
-      el('p', { className: 'hub-support__text', text: 'Buy me a coffee or boost the models on MakerWorld. It keeps the generators free.' }),
+      el('p', { className: 'hub-support__text', text: 'Boost on MakerWorld or buy me a coffee.' }),
     ]),
     supportLinks(),
   ]);

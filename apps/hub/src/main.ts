@@ -148,15 +148,32 @@ export function homeFilter(): void {
 export function catalogueSectionFilter(): void {
   const mounts = [...document.querySelectorAll<HTMLElement>('[data-cat-filter]')];
   if (mounts.length === 0) return;
+  const stats = studioStats();
   const cards = [...document.querySelectorAll<HTMLElement>('[data-cat-card]')];
+  const countNodes = [...document.querySelectorAll<HTMLElement>('[data-cat-count]')];
+  const countOf = (cat: Exclude<CatCategory, 'all'>) =>
+    cards.filter((c) => c.dataset.catCategory === cat).length;
   const controls: ReturnType<typeof segmentedControl<CatCategory>>[] = [];
 
   const apply = (category: CatCategory) => {
+    let shown = 0;
     for (const card of cards) {
-      card.hidden = category !== 'all' && card.dataset.catCategory !== category;
+      const visible = category === 'all' || card.dataset.catCategory === category;
+      card.hidden = !visible;
+      if (visible) shown++;
+    }
+    for (const node of countNodes) {
+      node.textContent = `Showing ${shown} of ${stats.makerworldModels} published models`;
     }
     for (const ctrl of controls) ctrl.setValue(category);
   };
+
+  const options: { value: CatCategory; label: string }[] = [
+    { value: 'all', label: `All · ${cards.length}` },
+    { value: 'boxes', label: `Boxes & storage · ${countOf('boxes')}` },
+    { value: 'fidgets-gifts', label: `Fidgets & gifts · ${countOf('fidgets-gifts')}` },
+    { value: 'desk-home', label: `Desk & home · ${countOf('desk-home')}` },
+  ];
 
   for (const mount of mounts) {
     const ctrl = segmentedControl<CatCategory>({
@@ -164,12 +181,7 @@ export function catalogueSectionFilter(): void {
       fit: 'content',
       ariaLabel: 'Catalogue category',
       onChange: apply,
-      options: [
-        { value: 'all', label: 'All highlights' },
-        { value: 'boxes', label: 'Boxes & storage' },
-        { value: 'fidgets-gifts', label: 'Fidgets & gifts' },
-        { value: 'desk-home', label: 'Desk & home' },
-      ],
+      options,
     });
     controls.push(ctrl);
     mount.replaceChildren(ctrl);
@@ -250,9 +262,9 @@ export function termSwitch(): void {
   const quarterPct = Math.round((1 - s.quarter / (s.month * 3)) * 100);
   const freeMonths = Math.round((s.month * 12 - s.year) / s.month);
   const notes: Record<Term, string> = {
-    month: `${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year · Cancel any time`,
-    quarter: `Saves ${quarterPct}% vs monthly · Cancel any time`,
-    year: `${freeMonths} months free vs monthly · Cancel any time`,
+    month: `${fmtPrice(s.quarter)}/quarter · ${fmtPrice(s.year)}/year · Cancel any time`,
+    quarter: `Save ${quarterPct}% · Cancel any time`,
+    year: `${freeMonths} months free · Cancel any time`,
   };
 
   const findContainer = (mount: HTMLElement): HTMLElement | null => {
@@ -319,7 +331,7 @@ export function lifetimePicker(): void {
   const selectGenerator = (id: string) => {
     const chosen = items.find((g) => g.id === id) ?? first;
     const url = BRAND.urls[chosen.lifetimeLicence!];
-    const label = `Buy ${chosen.name} licence · ${fmtPrice(l.one)}`;
+    const label = `Buy ${chosen.name} · ${fmtPrice(l.one)}`;
     for (const cta of document.querySelectorAll<HTMLAnchorElement>('[data-lifetime-cta]')) {
       cta.setAttribute('href', url);
       cta.textContent = label;
@@ -393,16 +405,16 @@ export function licenceFinder(): void {
     if (answers.only === 'yes' && answers.time === 'long') {
       return show(
         'Lifetime',
-        `Pay ${fmtPrice(l.one)} once for that generator — yours forever, with no subscription. Covers physical prints, the digital 3MF & SVG files you generate and export, official studio photos, and an offline single-file HTML generator copy.`,
-        linkButton({ label: 'See lifetime licences', href: '#lifetime', emphasis: 'cta' }),
+        `Pay ${fmtPrice(l.one)} once for one generator, yours forever. Sell physical prints and exported 3MF & SVG files, with studio photos and an offline HTML app included.`,
+        linkButton({ label: 'See lifetime licences', href: '#lifetime', emphasis: 'primary' }),
       );
     }
     show(
       'Membership',
       answers.time === 'long'
-        ? `Sell physical prints across all ${stats.generators} web generators and ${stats.makerworldModels}+ MakerWorld models — official studio listing photos included — for ${fmtPrice(s.year)}/year (2 months free vs monthly).`
-        : `Sell physical prints across all ${stats.generators} web generators and ${stats.makerworldModels}+ MakerWorld models — official studio listing photos included — from ${fmtPrice(s.month)}/month. Cancel any time.`,
-      linkButton({ label: 'See membership', href: '#membership', emphasis: 'cta' }),
+        ? `Sell physical prints across all ${stats.generators} web generators and ${stats.makerworldModels}+ MakerWorld models, studio photos included, for ${fmtPrice(s.year)}/year (2 months free).`
+        : `Sell physical prints across all ${stats.generators} web generators and ${stats.makerworldModels}+ MakerWorld models, studio photos included, from ${fmtPrice(s.month)}/month. Cancel any time.`,
+      linkButton({ label: 'See membership', href: '#membership', emphasis: 'primary' }),
     );
   };
 

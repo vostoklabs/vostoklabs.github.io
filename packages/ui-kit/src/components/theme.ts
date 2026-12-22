@@ -27,7 +27,14 @@ export function resolveTheme(legacyKey?: string): 'dark' | 'light' {
 /** Set <html data-theme> and persist the choice under the shared key. The second argument is
  *  ignored; it is still accepted so the apps that pass their old key keep compiling. */
 export function applyTheme(theme: 'dark' | 'light', _legacyKey?: string): void {
-  document.documentElement.setAttribute('data-theme', theme);
+  const root = document.documentElement;
+  const switching = root.hasAttribute('data-theme') && root.getAttribute('data-theme') !== theme;
+  if (switching) root.setAttribute('data-theme-switching', '');
+  root.setAttribute('data-theme', theme);
+  if (switching) {
+    void root.offsetHeight;
+    root.removeAttribute('data-theme-switching');
+  }
   try { localStorage.setItem(THEME_KEY, theme); } catch { /* private mode */ }
 }
 

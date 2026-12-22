@@ -24,7 +24,7 @@ export interface CatalogueModel {
   id: string;
   name: string;
   category: CatalogueCategory;
-  blurb: string;
+  blurb?: string;
   /** Cover file name in /thumbs/ (compiled to WebP by images-plugin.ts). */
   thumb: string;
   /** Optional second-angle cover file name in /thumbs/ shown on hover. */
@@ -36,7 +36,7 @@ export interface CatalogueModel {
   downloads: string;
   prints?: string;
   likes?: string;
-  spec: string;
+  spec?: string;
   /** Optional live generator id (e.g. 'box-generator', 'keycap') for an interactive customiser bridge. */
   generatorId?: string;
   generatorLabel?: string;

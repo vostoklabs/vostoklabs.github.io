@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Vostok Labs Hub — Studio Header, Proof Metadata, Catalogue & Membership
+   Vostok Labs Hub: Proof Strip, MakerWorld Catalogue & Membership
    ==========================================================================
    Uses @vostok/ui-kit tokens exclusively and defines only .hub-* rules. */
 
@@ -7,16 +7,11 @@
 
 .hub-rail__theme { display: contents; }
 
-/* ---------- Eyebrows, proof strip & top callout actions ---------- */
+/* ---------- Eyebrow & studio proof strip ---------- */
 
 .hub-section__eyebrow {
   margin-bottom: var(--space-2);
-  color: var(--accent);
-}
-
-.hub-top__eyebrow {
-  margin-bottom: var(--space-2);
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .hub-proof-strip {
@@ -52,48 +47,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hub-licence-bar__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-}
-
-@media (max-width: 720px) {
+@media (max-width: 560px) {
   .hub-licence-bar { flex-wrap: wrap; }
-  .hub-licence-bar__actions { width: 100%; }
-}
-
-/* ---------- Generator card metadata & proof line ---------- */
-
-.hub-card__meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-2);
-  margin-bottom: 2px;
-}
-
-.hub-card__tier {
-  color: var(--muted);
-  font-family: var(--font-display);
-  font-size: var(--fs-micro);
-  font-weight: 600;
-  letter-spacing: 0.03em;
-}
-
-.hub-card__tier--lifetime {
-  color: var(--accent);
-}
-
-.hub-card__proof {
-  margin-top: var(--space-1);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-small);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 3-column catalogue grid & toolbar ---------- */
@@ -122,13 +77,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-.hub-cat-toolbar__note {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-small);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- MakerWorld catalogue card ---------- */
@@ -179,85 +127,19 @@
   opacity: 1;
 }
 
-.hub-cat-card__badge {
-  position: absolute;
-  top: var(--space-3);
-  left: var(--space-3);
-  padding: 4px 9px;
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
-  backdrop-filter: blur(8px);
-  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
-  border-radius: var(--radius-s);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-size: var(--fs-micro);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  line-height: 1.1;
-  text-transform: uppercase;
-  pointer-events: none;
-}
-
-.hub-cat-card__ext {
-  position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: blur(8px);
-  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
-  border-radius: var(--radius-s);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-small);
-  line-height: 1;
-  pointer-events: none;
-  transition: color var(--hub-ease), border-color var(--hub-ease);
-}
-
-.hub-cat-card:hover .hub-cat-card__ext {
-  color: var(--text);
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
-}
-
-.hub-cat-card__stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: 8px var(--space-4);
-  background: color-mix(in srgb, var(--panel-2) 65%, var(--panel));
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-small);
-  font-variant-numeric: tabular-nums;
-}
-
-.hub-cat-card__stat {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.hub-cat-card__stat--primary {
-  color: var(--text);
-  font-weight: 600;
-}
-
 .hub-cat-card__body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
+  gap: var(--space-3);
+  padding: 16px 18px 14px;
 }
 
 .hub-cat-card__name {
-  font-size: var(--fs-subtitle);
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .hub-cat-card__link {
@@ -275,37 +157,71 @@
   border-radius: var(--radius-s);
 }
 
-.hub-cat-card__blurb {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
+.hub-cat-card__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.hub-cat-card__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hub-cat-card__stat-num {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--fs-subtitle);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-cat-card__stat-label {
   color: var(--muted);
-  font-size: var(--fs-caption);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.hub-cat-card__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 
 .hub-cat-card__bridge {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
-  gap: var(--space-1);
-  margin-top: 2px;
-  padding: 5px 10px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
   border-radius: var(--radius-btn);
-  color: var(--accent);
+  color: var(--muted);
   font-size: var(--fs-small);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.25;
   text-decoration: none;
-  transition: background var(--hub-ease), border-color var(--hub-ease);
+  transition: color var(--hub-ease), border-color var(--hub-ease), background var(--hub-ease);
 }
 
 .hub-cat-card__bridge:hover {
-  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--accent);
 }
 
 .hub-cat-card__bridge:focus-visible {
@@ -313,30 +229,22 @@
   box-shadow: var(--ring);
 }
 
-.hub-cat-card__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-top: auto;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
-}
-
-.hub-cat-card__spec {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-small);
-}
-
 .hub-cat-card__go {
   flex-shrink: 0;
-  color: var(--accent);
+  margin-left: auto;
+  color: var(--muted);
   font-family: var(--font-display);
-  font-size: var(--fs-small);
+  font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
+  transition: color var(--hub-ease);
+}
+
+.hub-cat-card:hover .hub-cat-card__go,
+.hub-cat-card__go:hover {
+  color: var(--accent);
 }
 
 .hub-cat-card__go:hover {
@@ -349,20 +257,45 @@
   border-radius: var(--radius-s);
 }
 
+/* ---------- Full catalogue bar ---------- */
+
+.hub-cat-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: 14px var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+
+.hub-cat-more__copy {
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-cat-more__copy strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* ---------- Commercial Membership unlock card ---------- */
 
 .hub-membership-card {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: var(--radius-l);
 }
 
 .hub-membership-card__main {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.95fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.95fr);
   gap: var(--space-5);
   align-items: center;
   padding: var(--space-5);
@@ -377,53 +310,41 @@
 
 .hub-membership-card__eyebrow {
   margin-bottom: 0;
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .hub-membership-card__title {
-  max-width: 52ch;
-  font-size: clamp(20px, 2.2vw, 26px);
-  line-height: 1.25;
+  max-width: 44ch;
+  font-size: clamp(22px, 2.3vw, 28px);
+  line-height: 1.2;
 }
 
 .hub-pillars {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3) var(--space-4);
-  margin-top: var(--space-1);
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
 }
 
 .hub-pillar {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
   padding-left: var(--space-4);
+  color: var(--text);
+  font-size: var(--fs-medium);
+  line-height: 1.35;
 }
 
 .hub-pillar::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 0.52em;
+  top: 0.48em;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
-}
-
-.hub-pillar__title {
-  color: var(--text);
-  font-family: var(--font-display);
-  font-size: var(--fs-medium);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.hub-pillar__text {
-  color: var(--muted);
-  font-size: var(--fs-small);
-  line-height: 1.45;
+  background: var(--muted);
 }
 
 .hub-membership-card__checkout {
@@ -431,7 +352,7 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  background: var(--panel);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
 }
@@ -457,7 +378,7 @@
 
 .hub-membership-card__actions {
   display: grid;
-  gap: var(--space-2);
+  gap: 10px;
 }
 
 .hub-membership-card__foot {
@@ -467,8 +388,7 @@
   justify-content: space-between;
   gap: var(--space-3) var(--space-4);
   padding: var(--space-3) var(--space-5);
-  background: color-mix(in srgb, var(--panel-2) 55%, var(--panel));
-  border-top: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  border-top: 1px solid var(--line);
 }
 
 .hub-membership-card__lifetime {
@@ -480,14 +400,6 @@
 .hub-membership-card__lifetime strong {
   color: var(--text);
   font-weight: 600;
-}
-
-.hub-membership-card__links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  flex-shrink: 0;
 }
 
 @media (max-width: 960px) {

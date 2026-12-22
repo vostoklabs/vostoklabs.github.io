@@ -27,11 +27,11 @@ export const FAQ: FaqGroup[] = [
       ['Do I need a licence to print for myself?', 'No. Printing for yourself, friends and family is free, with every feature.'],
       [
         'What does a licence let me do?',
-        `A commercial membership lets you sell physical prints from all ${stats.generators} web generators and across the ${stats.makerworldModels}+ MakerWorld model catalogue — official studio listing photos and descriptions included — while your membership is active. A lifetime licence (${fmtPrice(l.one)} once) lets you sell physical prints and the digital 3MF or SVG files you generate and export from one chosen generator forever, with official studio photos and an offline single-file HTML generator copy included.`,
+        `Commercial Membership lets you sell physical prints across all ${stats.generators} web generators and ${stats.makerworldModels}+ MakerWorld models, with studio shop photos included, while active. A Lifetime licence (${fmtPrice(l.one)} once) lets you sell physical prints and exported 3MF or SVG files from one chosen generator forever, with studio photos and an offline HTML app included.`,
       ],
       [
         'Which generators have a lifetime licence?',
-        `${formatLifetimeNames()} — each sold individually on Buy Me a Coffee as a one-time ${fmtPrice(l.one)} licence.`,
+        `${formatLifetimeNames()}. Each is sold individually on Buy Me a Coffee for ${fmtPrice(l.one)} once.`,
       ],
       ['Where do I join the membership?', 'On MakerWorld or on Buy Me a Coffee.'],
       ['Is there a watermark?', 'No. Nothing is printed on your model. Every exported file carries an invisible provenance mark; it never shows on a print and never limits what you can do.'],

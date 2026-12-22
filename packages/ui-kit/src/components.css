@@ -1012,7 +1012,8 @@
      sidebar that gave no sign it was interactive until it was already open. */
   transition:
     border-color var(--dur-hover) var(--ease-standard),
-    background-color var(--dur-hover) var(--ease-standard);
+    background-color var(--dur-hover) var(--ease-standard),
+    color var(--dur-hover) var(--ease-standard);
 }
 .vl-field select { cursor: pointer; }
 .vl-field input:hover:not(:disabled),

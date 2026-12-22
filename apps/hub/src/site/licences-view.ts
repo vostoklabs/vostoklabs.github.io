@@ -55,14 +55,14 @@ function plan(opts: {
 export function compareTable(): HTMLElement {
   const stats = studioStats();
   const rows: [string, string, string, string][] = [
-    ['Print for yourself', 'Yes', 'Yes', 'Yes'],
-    ['Sell physical prints', 'No', 'Yes — unlimited', 'Yes — unlimited, forever'],
-    ['Sell generated digital files (3MF / SVG)', 'No', 'No (physical prints only)', 'Yes — files you export'],
-    ['Offline single-file HTML generator', 'Free download on app page', 'Free download on app page', 'Included with PDF licence on Buy Me a Coffee'],
-    ['Official studio photos & descriptions', '—', 'Included for your listings', 'Included for your listings'],
-    ['Covers', 'Every generator & model', `All ${stats.generators} generators + ${stats.makerworldModels}+ MakerWorld models`, 'One chosen generator (incl. updates)'],
-    ['You pay', 'Nothing', `${fmtPrice(s.month)}/mo, ${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year`, `${fmtPrice(l.one)} once, per generator`],
-    ['Where', 'Nothing to buy', 'MakerWorld or Buy Me a Coffee', 'Buy Me a Coffee'],
+    ['Personal prints', 'Yes', 'Yes', 'Yes'],
+    ['Sell physical prints', 'No', 'Yes', 'Yes, forever'],
+    ['Sell digital 3MF & SVG', 'No', 'No', 'Yes'],
+    ['Offline HTML app', 'Free download', 'Free download', 'Included forever'],
+    ['Studio shop photos', 'No', 'Included', 'Included'],
+    ['Scope', 'All apps & models', `${stats.generators} apps + ${stats.makerworldModels}+ models`, 'One generator'],
+    ['Price', fmtPrice(0), `${fmtPrice(s.month)}/mo · ${fmtPrice(s.quarter)}/qtr · ${fmtPrice(s.year)}/yr`, `${fmtPrice(l.one)} once`],
+    ['Checkout', 'No sign-up', 'MakerWorld · Buy Me a Coffee', 'Buy Me a Coffee'],
   ];
   const head = el('tr', {}, ['', 'Free', 'Membership', 'Lifetime'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   return el('div', { className: 'hub-table-wrap' }, [
@@ -83,10 +83,9 @@ export function licencesPageContent(): HTMLElement[] {
   const lifetimeActions: HTMLElement[] = [];
   if (first && first.lifetimeLicence) {
     const cta = linkButton({
-      label: `Buy ${first.name} licence · ${fmtPrice(l.one)}`,
+      label: `Buy ${first.name} · ${fmtPrice(l.one)}`,
       href: BRAND.urls[first.lifetimeLicence],
       emphasis: 'primary',
-      block: true,
       external: true,
     });
     cta.setAttribute('data-lifetime-cta', '');
@@ -116,25 +115,26 @@ export function licencesPageContent(): HTMLElement[] {
     section({
       title: 'Licences',
       level: 'h1',
-      lead: 'Printing for yourself is free, with every feature. Selling physical prints or generated files needs a commercial licence.',
-      more: ['Full commercial licence terms →', terms],
+      lead: 'Free for personal prints. Get a licence to sell what you make.',
+      more: ['Licence terms →', terms],
     }, [
       el('div', { className: 'hub-plans' }, [
         plan({
           id: 'free',
           name: 'Free',
           price: fmtPrice(0),
-          note: 'For you, your friends, your home.',
+          note: 'Personal prints & gifts',
           slot: el('p', {
             className: 'hub-plan__slot-note',
-            text: 'Every web generator & MakerWorld print profile — no sign-up.',
+            text: 'All generators & models · No sign-up',
           }),
           points: [
-            'Every generator, every feature',
-            'No watermark, no account',
-            'Print as many as you like for personal use',
+            `All ${stats.generators}+ generators`,
+            `All ${stats.makerworldModels}+ models`,
+            'No account required',
+            'No watermark',
           ],
-          actions: [linkButton({ label: 'Browse generators', href: '/', emphasis: 'secondary', block: true })],
+          actions: [linkButton({ label: 'Browse generators', href: '/', emphasis: 'plain' })],
         }),
         plan({
           id: 'membership',
@@ -142,19 +142,21 @@ export function licencesPageContent(): HTMLElement[] {
           price: fmtPrice(s.month),
           per: '/month',
           highlight: true,
-          note: `${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year · Cancel any time`,
+          note: `${fmtPrice(s.quarter)}/quarter · ${fmtPrice(s.year)}/year · Cancel any time`,
           priceAttrs: { 'data-term-price': '' },
           noteAttrs: { 'data-term-note': '' },
           slot: el('div', { attrs: { 'data-term-switch': '' } }),
           points: [
-            `Sell physical prints from all ${stats.generators} web generators`,
-            `Sell prints across all ${stats.makerworldModels}+ MakerWorld models`,
-            'Official Vostok Labs studio photos & descriptions for your shop',
-            'New generators & models included automatically · Cancel any time',
+            'Sell physical prints',
+            `All ${stats.generators} web generators`,
+            `All ${stats.makerworldModels}+ MakerWorld models`,
+            'Studio shop photos',
+            'New releases included',
+            'No credit required',
           ],
           actions: [
-            linkButton({ label: 'Join on MakerWorld', href: BRAND.urls.mwCommercial, emphasis: 'cta', block: true, external: true }),
-            linkButton({ label: 'Join on Buy Me a Coffee', href: BRAND.urls.buyMeACoffeeMembership, emphasis: 'secondary', block: true, external: true }),
+            linkButton({ label: 'Join on MakerWorld', href: BRAND.urls.mwCommercial, emphasis: 'primary', external: true }),
+            linkButton({ label: 'Join on Buy Me a Coffee', href: BRAND.urls.buyMeACoffeeMembership, emphasis: 'plain', external: true }),
           ],
         }),
         plan({
@@ -162,14 +164,15 @@ export function licencesPageContent(): HTMLElement[] {
           name: 'Lifetime',
           price: fmtPrice(l.one),
           per: ' once',
-          note: 'Per generator, yours forever.',
+          note: 'One generator, forever',
           slot: el('div', { attrs: { 'data-lifetime-picker': '' } }),
           points: [
-            'Sell physical prints forever — one payment, no subscription',
-            'Sell the digital 3MF & SVG files you generate and export',
-            'Own offline single-file HTML copy of the generator included',
-            'Official studio listing photos + instant PDF licence document',
-            'No credit or attribution required',
+            'Sell physical prints',
+            'Sell digital 3MF & SVG',
+            'Offline HTML app included',
+            'Studio shop photos',
+            'No subscription',
+            'No credit required',
           ],
           actions: lifetimeActions,
         }),
@@ -181,7 +184,7 @@ export function licencesPageContent(): HTMLElement[] {
     section({ title: 'Side by side' }, [
       compareTable(),
       el('p', { className: 'hub-terms-foot' }, [
-        el('a', { className: 'hub-section__more', text: 'Read full commercial licence terms →', attrs: { href: terms } }),
+        el('a', { className: 'hub-section__more', text: 'Licence terms →', attrs: { href: terms } }),
       ]),
     ]),
     section({ title: 'Questions about licences', more: ['All questions', '/faq/'] }, [
@@ -200,68 +203,68 @@ export function licenceTermsPageContent(): HTMLElement[] {
     section({
       title: 'Commercial licence terms',
       level: 'h1',
-      lead: `Plain-English terms for the ${BRAND.name} Commercial Membership and Per-Generator Lifetime Commercial Licences.`,
+      lead: `Plain-English terms for ${BRAND.name} Commercial Membership and Per-Generator Lifetime Commercial Licences.`,
     }, [
       el('div', { className: 'hub-terms-stack' }, [
         panel('Commercial Membership', [
           el('div', { className: 'hub-prose' }, [
             el('p', {
-              text: `An active Commercial Membership (${fmtPrice(s.month)}/month, ${fmtPrice(s.quarter)}/quarter, or ${fmtPrice(s.year)}/year on MakerWorld or Buy Me a Coffee) grants you a non-exclusive worldwide licence to manufacture, advertise, and sell physical products made from all eligible original ${BRAND.name} MakerWorld models (${stats.makerworldModels}+ models) and all ${stats.generators} ${BRAND.name} web generators while your membership remains active.`,
+              text: `An active Commercial Membership (${fmtPrice(s.month)}/month, ${fmtPrice(s.quarter)}/quarter, or ${fmtPrice(s.year)}/year on MakerWorld or Buy Me a Coffee) grants a non-exclusive worldwide licence to make and sell physical prints from all ${stats.generators} ${BRAND.name} generators and ${stats.makerworldModels}+ MakerWorld models while active.`,
             }),
           ]),
           el('h3', { className: 'hub-terms-subhead', text: 'Permitted uses' }),
           el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'Sell unlimited physical 3D prints and laser-cut products across Etsy, eBay, Amazon Handmade, Shopify, craft fairs, local markets, retail stores, and your own website.' }),
-            el('li', { text: `Use official ${BRAND.name} product photos, studio renders, and adapted product descriptions in your shop listings.` }),
-            el('li', { text: 'Print or cut in any scale, material, filament colour, or customer-specific personalisation, with zero credit or attribution required.' }),
-            el('li', { text: 'New web generators and new MakerWorld releases are covered automatically as soon as they publish.' }),
+            el('li', { text: 'Sell unlimited physical 3D prints and laser-cut items online or in person.' }),
+            el('li', { text: `Use official ${BRAND.name} studio photos, renders, and adapted descriptions in your listings.` }),
+            el('li', { text: 'Customise scale, material, colour, or client personalisation with no credit required.' }),
+            el('li', { text: 'New generators and MakerWorld models are covered as soon as they launch.' }),
           ]),
           el('h3', { className: 'hub-terms-subhead', text: 'Restrictions' }),
           el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'Physical prints only: you may not sell, share, redistribute, or upload digital model or cut files (3MF, STL, STEP, SVG, DXF) or modified digital versions.' }),
-            el('li', { text: 'No mass-production molds, castings, injection molding, or crowdfunding campaigns without prior written permission.' }),
-            el('li', { text: 'Commercial manufacturing, advertising, and selling rights apply while your membership is active; you may cancel future renewals at any time.' }),
+            el('li', { text: 'Physical products only: never sell, share, or redistribute digital files (3MF, STL, STEP, SVG, DXF).' }),
+            el('li', { text: 'No injection molding, mass-production castings, or crowdfunding without written permission.' }),
+            el('li', { text: 'Selling rights apply while your membership is active. Cancel renewals any time.' }),
           ]),
         ], { id: 'membership-terms' }),
 
         panel('Per-Generator Lifetime Commercial Licence', [
           el('div', { className: 'hub-prose' }, [
             el('p', {
-              text: `A one-time payment of ${fmtPrice(l.one)} on Buy Me a Coffee grants you a perpetual, worldwide, non-exclusive commercial licence for the single named ${BRAND.name} generator you purchased, including future updates to that generator. These terms together with your Buy Me a Coffee receipt (and the included PDF licence document) serve as your permanent proof of licence.`,
+              text: `A one-time ${fmtPrice(l.one)} payment on Buy Me a Coffee grants a perpetual, worldwide, non-exclusive commercial licence for one chosen ${BRAND.name} generator, including future updates. Your receipt and PDF licence serve as permanent proof.`,
             }),
           ]),
           el('h3', { className: 'hub-terms-subhead', text: 'Permitted uses' }),
           el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'Manufacture and sell unlimited physical 3D prints or laser-cut products made with the licensed generator forever, with no subscription.' }),
-            el('li', { text: 'Sell the custom digital 3MF and SVG files that you generate and export with that generator (including bespoke client files and digital shop downloads).' }),
-            el('li', { text: `Use official ${BRAND.name} studio listing photos, renders, and adapted descriptions in your product listings.` }),
-            el('li', { text: 'Keep and use the standalone offline single-file HTML copy of the generator, with no credit or attribution required.' }),
+            el('li', { text: 'Sell unlimited physical prints or laser-cut items from that generator forever.' }),
+            el('li', { text: 'Sell custom digital 3MF and SVG files you export with that generator.' }),
+            el('li', { text: `Use official ${BRAND.name} studio photos, renders, and adapted descriptions.` }),
+            el('li', { text: 'Keep and use the offline single-file HTML generator app with no credit required.' }),
           ]),
           el('h3', { className: 'hub-terms-subhead', text: 'Restrictions' }),
           el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'Covers the single purchased generator only; it does not grant rights to resell, host, or redistribute the generator app itself or its source code.' }),
-            el('li', { text: 'You may not extract or repackage bundled templates, patterns, symbols, icons, or fonts as standalone digital asset packs.' }),
-            el('li', { text: 'No injection molding, mass-production castings, or crowdfunding campaigns without prior written permission.' }),
-            el('li', { text: 'Non-transferable and automatically void if the payment is refunded or charged back.' }),
+            el('li', { text: 'Covers the single purchased generator only. Do not resell, host, or redistribute the app or its code.' }),
+            el('li', { text: 'Do not extract bundled templates, patterns, icons, or fonts as standalone asset packs.' }),
+            el('li', { text: 'No injection molding, mass-production castings, or crowdfunding without written permission.' }),
+            el('li', { text: 'Non-transferable and void if refunded or charged back.' }),
           ]),
         ], { id: 'lifetime-terms' }),
 
         panel('Third-Party Content & Provenance Mark', [
           el('div', { className: 'hub-prose' }, [
             el('p', {
-              text: `Personal, non-commercial use of every ${BRAND.name} web generator and MakerWorld print profile is free under CC BY-NC-ND 4.0 with every feature unlocked. Commercial plans lift the NonCommercial restriction under the scope above and grant zero rights in third-party intellectual property.`,
+              text: `Personal prints are free under CC BY-NC-ND 4.0. Commercial plans lift the NonCommercial restriction above and grant no third-party IP rights.`,
             }),
           ]),
           el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'You are solely responsible for holding or clearing the rights to any text, logos, brand names, characters, trademarks, or artwork you supply to a generator or display in your shop.' }),
-            el('li', { text: 'Bundled symbols, icons, and fonts are provided as design conveniences inside the generators and do not grant third-party trademark rights.' }),
-            el('li', { text: 'Invisible geometry provenance mark: every exported 3MF and SVG file carries an invisible geometric provenance mark identifying the generator build. It never shows on a physical print, adds no visible watermark, and never locks or limits any feature.' }),
+            el('li', { text: 'You are responsible for clearing rights to any text, logos, trademarks, or artwork you use.' }),
+            el('li', { text: 'Bundled icons and fonts are design conveniences and grant no third-party trademark rights.' }),
+            el('li', { text: 'Every exported 3MF and SVG carries an invisible geometry provenance mark identifying the build. It never shows on prints or limits any feature.' }),
           ]),
         ], { id: 'content-and-provenance' }),
 
         el('div', { className: 'hub-actions hub-terms-actions' }, [
-          linkButton({ label: 'Choose a commercial plan', href: '/licences/', emphasis: 'primary' }),
-          linkButton({ label: 'Read common questions', href: '/faq/', emphasis: 'secondary' }),
+          linkButton({ label: 'Compare licences', href: '/licences/', emphasis: 'primary' }),
+          linkButton({ label: 'Common questions', href: '/faq/', emphasis: 'secondary' }),
         ]),
       ]),
     ]),

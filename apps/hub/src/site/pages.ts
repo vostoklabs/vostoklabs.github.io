@@ -2,10 +2,10 @@
 // built from. Adding a generator or a topic to the data adds its page here by itself.
 
 import { BRAND } from '@vostok/brand';
-import { el, ICONS, linkButton } from '@vostok/ui-kit';
+import { el, linkButton } from '@vostok/ui-kit';
 import type { Generator } from '../registry';
 import {
-  breadcrumb, cardGrid, faqList, featuredGrid, homeTopicOf, licenceBand, mobileActionBar,
+  breadcrumb, cardGrid, faqList, homeTopicOf, licenceBand, mobileActionBar,
   liveToolCard, productCard, productLayout, section, supportStrip, toolCard, topBar, topicTiles,
 } from './blocks';
 import { catalogueShowcase } from './catalogue-block';
@@ -40,11 +40,10 @@ function home(): Page {
     description: `Free browser generators and ${BRAND.stats.makerworldModels}+ MakerWorld models for keychains, boxes, signs, fidgets and laser cuts. Customise, download, print. Commercial licences for sellers.`,
     render: () => blocks([
       topBar(),
-      section({ id: 'featured', title: 'Featured generators', className: 'hub-section--tight' }, [featuredGrid()]),
       section({
         id: 'all-generators',
-        title: `All generators · ${allWebApps.length}`,
-        className: 'hub-shelf',
+        title: `Generators · ${allWebApps.length}`,
+        className: 'hub-section--tight hub-shelf',
         aside: el('div', { className: 'hub-controls', attrs: { 'data-home-controls': '' } }),
       }, [
         el('div', { attrs: { 'data-all-generators': '' } }, [
@@ -54,13 +53,10 @@ function home(): Page {
       ]),
       catalogueModels.length > 0 && section({
         id: 'catalogue',
-        eyebrow: 'MakerWorld Catalogue · @Vostok_Labs',
-        title: 'Best-performing models on MakerWorld',
-        lead: `Proven ready-to-print and parametric favourites across ${BRAND.stats.makerworldModels} published models. Free to download and print for yourself — and all cleared for commercial sale under Membership.`,
+        title: 'MakerWorld catalogue',
         aside: linkButton({
-          label: '@Vostok_Labs on MakerWorld',
+          label: '@Vostok_Labs on MakerWorld ↗',
           href: BRAND.urls.makerworld,
-          icon: ICONS.zap,
           emphasis: 'secondary',
           external: true,
         }),
@@ -80,24 +76,21 @@ function catalogue(): Page {
       section({
         title: 'Generators',
         level: 'h1',
-        lead: 'Free for personal use. Web apps run in your browser; MakerWorld models download and print straight from MakerWorld.',
+        lead: 'Free for personal prints.',
         aside: el('div', { className: 'hub-search', attrs: { 'data-catalogue-search': '' } }),
       }, [
         el('div', { className: 'hub-filter', attrs: { 'data-catalogue-filter': '' } }),
       ]),
-      section({ id: 'web-apps', title: `Web apps · ${webApps.length}`, lead: 'Run right here in your browser, with a live preview.', className: 'hub-shelf' }, [
+      section({ id: 'web-apps', title: `Web apps · ${webApps.length}`, className: 'hub-shelf' }, [
         cardGrid(webApps.map((g) => productCard(g))),
       ]),
       el('p', { className: 'hub-container hub-empty', text: 'Nothing matches that search.', attrs: { 'data-empty': '', hidden: '' } }),
       catalogueModels.length > 0 && section({
         id: 'catalogue',
-        eyebrow: 'MakerWorld Catalogue · @Vostok_Labs',
-        title: 'Best-performing models on MakerWorld',
-        lead: `Proven ready-to-print and parametric favourites across ${BRAND.stats.makerworldModels} published models.`,
+        title: 'MakerWorld catalogue',
         aside: linkButton({
-          label: '@Vostok_Labs on MakerWorld',
+          label: '@Vostok_Labs on MakerWorld ↗',
           href: BRAND.urls.makerworld,
-          icon: ICONS.zap,
           emphasis: 'secondary',
           external: true,
         }),
@@ -114,10 +107,10 @@ function tools(): Page {
     title: `Tools · ${BRAND.name}`,
     description: 'Free tools for people who make and sell prints: they run in your browser.',
     render: () => blocks([
-      section({ title: 'Tools', level: 'h1', lead: 'For making and selling what you print. They run in your browser.' }, [
+      section({ title: 'Tools', level: 'h1', lead: 'Free browser utilities for printing and selling.' }, [
         cardGrid(liveTools.map(liveToolCard)),
       ]),
-      soonTools.length > 0 && section({ id: 'coming-soon', title: `Coming soon · ${soonTools.length}`, lead: 'More tools, on the way.' }, [
+      soonTools.length > 0 && section({ id: 'coming-soon', title: `Coming soon · ${soonTools.length}` }, [
         cardGrid(soonTools.map(toolCard), 'hub-grid--compact'),
       ]),
       section({ title: 'Selling what you print?' }, [licenceBand()]),

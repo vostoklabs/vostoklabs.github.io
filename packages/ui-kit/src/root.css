@@ -30,6 +30,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+:root[data-theme-switching],
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition-duration: 0s !important;
+}
+
 /* `node.hidden = true` has to actually hide the node.
 
    The UA stylesheet's rule is a bare `[hidden] { display: none }` — specificity (0,1,0) —
