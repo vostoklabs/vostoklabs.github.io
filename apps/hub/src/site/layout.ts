@@ -31,7 +31,7 @@ export function rail(current: string): HTMLElement {
   ]);
   // A link whose address is still a placeholder in brand.ts is left out, as supportLinks() does.
   const away = [
-    { href: BRAND.urls.makerworld, label: 'MakerWorld', icon: ICONS.layers, title: `${BRAND.name} on MakerWorld`, external: true },
+    { href: BRAND.urls.makerworld, label: 'MakerWorld', icon: ICONS.makerworld, title: `${BRAND.name} on MakerWorld`, external: true },
     { href: BRAND.urls.buyMeACoffee, label: 'Coffee', icon: ICONS.coffee, title: 'Buy me a coffee', external: true },
   ].filter((item) => !item.href.startsWith('TODO'));
   const nav = navRail({

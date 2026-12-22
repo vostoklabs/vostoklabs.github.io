@@ -198,6 +198,15 @@ export const ICONS = {
   dice: stroke('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="16" cy="8" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="8" cy="16" r="1.1" fill="currentColor"/><circle cx="16" cy="16" r="1.1" fill="currentColor"/>', 18),
   // A circle with a slash: "None" option in a visual swatch grid. Lucide's `ban`.
   ban: stroke('<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>', 18),
+  // MakerWorld's ten-facet isometric folding cube. Our own drawing.
+  makerworld:
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+    '<path fill="currentColor" d="M2.5 4.8 7.25 2.8v7.35L2.5 12.15Z"/>' +
+    '<path fill="currentColor" d="M12 4.8 16.75 2.8v7.35L12 12.15Z"/>' +
+    '<path fill="currentColor" d="M7.25 13.85 12 11.85v7.35l-4.75 2Z"/>' +
+    '<path fill="currentColor" d="M16.75 13.85 21.5 11.85v7.35l-4.75 2Z"/>' +
+    '<path stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" d="M2.5 4.8 7.25 2.8 12 4.8l4.75-2 4.75 2v14.4l-4.75 2-4.75-2-4.75 2-4.75-2ZM2.5 12l4.75-1.85L12 12l4.75-1.85L21.5 12M2.5 12l4.75 1.85L12 12l4.75 1.85L21.5 12M7.25 2.8v7.35M12 4.8v14.4M16.75 2.8v7.35M7.25 13.85V21.2M16.75 13.85V21.2"/>' +
+    '</svg>',
 } as const;
 
 /** Parse a raw SVG string into an element. */

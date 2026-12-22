@@ -617,7 +617,7 @@ h1.hub-section__title { font-size: clamp(30px, 4vw, 40px); }
    below it uses the same size and spacing. */
 .hub-footer__cols {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1fr));
   gap: var(--space-5);
   align-items: start;
 }
@@ -631,8 +631,9 @@ h1.hub-section__title { font-size: clamp(30px, 4vw, 40px); }
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.hub-footer__line { max-width: 34ch; color: var(--muted); font-size: var(--fs-small); line-height: 1.5; }
+.hub-footer__line { color: var(--muted); font-size: var(--fs-small); line-height: 20px; }
 .hub-footer__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.hub-footer__list li { display: flex; align-items: center; line-height: 20px; }
 .hub-footer__list a { color: var(--muted); font-size: var(--fs-small); line-height: 20px; text-decoration: none; transition: color var(--hub-ease); }
 .hub-footer__list a:hover { color: var(--text); }
 .hub-footer__copy { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-small); }

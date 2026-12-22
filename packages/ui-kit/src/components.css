@@ -1163,6 +1163,8 @@
   color: var(--text);
   font-size: 14px;
   font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
   text-decoration: none;
   transition:
     border-color var(--dur-hover) var(--ease-standard),
