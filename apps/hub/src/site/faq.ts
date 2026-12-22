@@ -1,6 +1,7 @@
 // Questions and answers, grouped. The licences page shows the licence group; /faq/ shows all.
 
 import { BRAND } from '@vostok/brand';
+import { fmtPrice, live, webApps } from './content';
 
 export interface FaqGroup {
   id: string;
@@ -9,6 +10,14 @@ export interface FaqGroup {
 }
 
 const l = BRAND.pricing.lifetime;
+const stats = (BRAND as unknown as { stats?: { generators: number; makerworldModels: string } }).stats
+  ?? { generators: webApps.length, makerworldModels: '107' };
+
+function formatLifetimeNames(): string {
+  const names = live.filter((g) => g.lifetimeLicence).map((g) => g.name);
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 export const FAQ: FaqGroup[] = [
   {
@@ -16,8 +25,14 @@ export const FAQ: FaqGroup[] = [
     title: 'Licences',
     items: [
       ['Do I need a licence to print for myself?', 'No. Printing for yourself, friends and family is free, with every feature.'],
-      ['What does a licence let me do?', `A membership lets you sell physical prints from every generator while it is active. A lifetime licence lets you sell the prints and the digital files from one generator, forever, for $${l.one} once.`],
-      ['Which generators have a lifetime licence?', 'Image to Clicker, the Custom Keycap Generator and Laser Box, each sold on Buy Me a Coffee.'],
+      [
+        'What does a licence let me do?',
+        `A commercial membership lets you sell physical prints from all ${stats.generators} web generators and across the ${stats.makerworldModels}+ MakerWorld model catalogue — official studio listing photos and descriptions included — while your membership is active. A lifetime licence (${fmtPrice(l.one)} once) lets you sell physical prints and the digital 3MF or SVG files you generate and export from one chosen generator forever, with official studio photos and an offline single-file HTML generator copy included.`,
+      ],
+      [
+        'Which generators have a lifetime licence?',
+        `${formatLifetimeNames()} — each sold individually on Buy Me a Coffee as a one-time ${fmtPrice(l.one)} licence.`,
+      ],
       ['Where do I join the membership?', 'On MakerWorld or on Buy Me a Coffee.'],
       ['Is there a watermark?', 'No. Nothing is printed on your model. Every exported file carries an invisible provenance mark; it never shows on a print and never limits what you can do.'],
     ],

@@ -1,0 +1,113 @@
+/* ==========================================================================
+   Licences funnel (/licences/) & commercial terms (/licences/terms/)
+   ==========================================================================
+   Uses strictly .hub-* classes and ui-kit tokens. */
+
+.hub-plan__note {
+  min-height: 2.7em;
+  line-height: 1.35;
+}
+
+.hub-plan__slot {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 76px;
+  padding-block: var(--space-2);
+  border-block: 1px solid var(--line);
+}
+
+.hub-plan__slot > * {
+  width: 100%;
+}
+
+.hub-plan__slot-note {
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+}
+
+.hub-plan__all-links {
+  margin-top: var(--space-1);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.hub-plan__all-links[hidden] {
+  display: none;
+}
+
+.hub-plan__all-summary {
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hub-plan__all-links[open] .hub-plan__all-summary {
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+
+.hub-plan__link-list {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+
+.hub-plan__store-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-block: 2px;
+  color: var(--accent);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hub-plan__store-link:hover {
+  text-decoration: underline;
+}
+
+.hub-terms-foot {
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--fs-caption);
+}
+
+.hub-terms-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 860px;
+}
+
+.hub-terms-subhead {
+  margin-top: var(--space-1);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hub-terms-actions {
+  padding-top: var(--space-1);
+}
+
+@media (max-width: 900px) {
+  .hub-plan__note {
+    min-height: 0;
+  }
+
+  .hub-plan__slot {
+    min-height: 0;
+  }
+}

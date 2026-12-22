@@ -2,7 +2,7 @@
 
 import { BRAND } from '@vostok/brand';
 import registryData from '../../../../generators.json';
-import type { Generator, MakeProcess, Registry, SellerTool } from '../registry';
+import type { CatalogueModel, Generator, MakeProcess, Registry, SellerTool } from '../registry';
 import { largeFor, thumbFor } from './pictures';
 import { TOPICS, type Topic } from './topics';
 
@@ -80,6 +80,14 @@ export function moreLike(g: Generator, max = 8): Generator[] {
   const rest = [...webApps, ...mwOnly].filter((o) => !seen.has(o.id));
   return [...near, ...rest].slice(0, max);
 }
+
+export const catalogueModels: CatalogueModel[] = registry.catalogueModels ?? [];
+
+/** All live browser generators: featured flagships first, then newest chronological. */
+export const allWebApps: Generator[] = [...featured, ...chronoWebApps];
+
+export const catalogueHref = (m: CatalogueModel): string =>
+  m.mwId ? `${BRAND.urls.makerworldModel}${m.mwId}` : BRAND.urls.makerworld;
 
 export const fmtPrice = (n: number) => `$${n.toLocaleString('en-US')}`;
 

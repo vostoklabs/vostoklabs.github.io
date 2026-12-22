@@ -10,6 +10,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').repl
 
 function head(page: Page): string {
   const url = `${BRAND.urls.hub}${page.path}`;
+  const image = `${BRAND.urls.hub}${(page as { image?: string }).image ?? '/thumbs/box-generator.large.webp'}`;
   return [
     `<meta name="description" content="${esc(page.description)}" />`,
     `<link rel="canonical" href="${esc(url)}" />`,
@@ -17,6 +18,8 @@ function head(page: Page): string {
     `<meta property="og:title" content="${esc(page.title)}" />`,
     `<meta property="og:description" content="${esc(page.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
+    `<meta property="og:image" content="${esc(image)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
     ...(page.manifest ? [`<link rel="manifest" href="${esc(page.manifest)}" />`] : []),
   ].join('\n    ');
 }

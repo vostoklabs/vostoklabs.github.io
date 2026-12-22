@@ -18,14 +18,44 @@ const kids = (list: Child[]) => list.filter(Boolean) as HTMLElement[];
 const s = BRAND.pricing.subscription;
 const l = BRAND.pricing.lifetime;
 
-/** A page section: an optional heading row, then the content. */
+interface BrandStatsShape {
+  generators: number;
+  makerworldModels: string;
+  makerworldSplit: string;
+  printProfiles: string;
+  totalDownloads: string;
+  boxSeriesDownloads: string;
+}
+
+const FALLBACK_STATS: BrandStatsShape = {
+  generators: 15,
+  makerworldModels: '107',
+  makerworldSplit: '95 3D · 12 Laser',
+  printProfiles: '180',
+  totalDownloads: '100k+',
+  boxSeriesDownloads: '50k+',
+};
+
+function brandStats(): BrandStatsShape {
+  return (BRAND as unknown as { stats?: BrandStatsShape }).stats ?? FALLBACK_STATS;
+}
+
+interface GeneratorStatsShape {
+  exports?: string;
+  downloads?: string;
+  likes?: string;
+  highlight?: string;
+}
+
+/** A page section: an optional eyebrow and heading row, then the content. */
 export function section(opts: {
-  id?: string; title?: string; lead?: string; more?: [string, string]; className?: string; level?: 'h1' | 'h2'; aside?: HTMLElement;
+  id?: string; eyebrow?: string; title?: string; lead?: string; more?: [string, string]; className?: string; level?: 'h1' | 'h2'; aside?: HTMLElement;
 }, content: Child[]): HTMLElement {
-  const head = opts.title
+  const head = opts.title || opts.eyebrow
     ? el('div', { className: 'hub-section__head' }, kids([
         el('div', {}, kids([
-          el(opts.level ?? 'h2', { className: 'hub-section__title', text: opts.title }),
+          opts.eyebrow ? el('p', { className: 'vl-label hub-section__eyebrow', text: opts.eyebrow }) : null,
+          opts.title ? el(opts.level ?? 'h2', { className: 'hub-section__title', text: opts.title }) : null,
           opts.lead ? el('p', { className: 'hub-section__lead', text: opts.lead }) : null,
         ])),
         opts.more ? el('a', { className: 'hub-section__more', text: opts.more[0], attrs: { href: opts.more[1] } }) : null,
@@ -57,32 +87,58 @@ function thumb(g: Generator, alt: string): HTMLElement {
   return el('img', { className: 'hub-thumb', attrs: { src: thumbPath(g), alt, loading: 'lazy', width: '800', height: '600' } });
 }
 
+/** One quiet traction or capability line for a generator card, when recorded in the registry. */
+export function generatorProof(g: Generator): string | null {
+  const st = (g as Generator & { stats?: GeneratorStatsShape }).stats;
+  if (!st) return null;
+  if (st.exports && st.downloads) return `↗ ${st.exports} exports · ↓ ${st.downloads} MW`;
+  if (st.exports) return `↗ ${st.exports} MakerLab exports`;
+  if (st.downloads && st.likes) return `↓ ${st.downloads} MW · ♥ ${st.likes}`;
+  if (st.downloads) return `↓ ${st.downloads} MW`;
+  if (st.highlight) return st.highlight;
+  return null;
+}
+
 /** The catalogue card: the picture and the name go to the product page; the buttons are the
  *  app, when there is one, and the details. MakerWorld is on the product page. Its data-*
  *  attributes are what the catalogue filter reads. */
-export function productCard(g: Generator): HTMLElement {
+export function productCard(g: Generator, opts?: { allShelf?: boolean }): HTMLElement;
+export function productCard(g: Generator, index: number, array: Generator[]): HTMLElement;
+export function productCard(g: Generator, optsOrIndex?: { allShelf?: boolean } | number): HTMLElement {
+  const opts = typeof optsOrIndex === 'object' && optsOrIndex !== null ? optsOrIndex : {};
   const href = productPath(g);
   const app = appHref(g);
   const mw = mwHref(g);
+  const proof = generatorProof(g);
+  const processText = processesOf(g).map((p) => PROCESS_NAME[p]).join(' or ');
   return el('article', {
     className: 'hub-card',
     attrs: {
       'data-card': '',
+      ...(opts.allShelf ? { 'data-all-card': '' } : {}),
       'data-topics': g.topics.join(' '),
       'data-process': processesOf(g).join(' '),
-      'data-search': `${g.name} ${g.blurb} ${processesOf(g).map((p) => PROCESS_NAME[p]).join(' ')}`.toLowerCase(),
+      'data-search': `${g.name} ${g.blurb} ${processText}`.toLowerCase(),
     },
   }, [
     el('a', { className: 'hub-card__media', attrs: { href, tabindex: '-1', 'aria-hidden': 'true' } }, [thumb(g, '')]),
-    el('div', { className: 'hub-card__body' }, [
+    el('div', { className: 'hub-card__body' }, kids([
+      el('div', { className: 'hub-card__meta-row' }, [
+        el('span', { className: 'hub-card__meta', text: processText }),
+        el('span', {
+          className: g.lifetimeLicence ? 'hub-card__tier hub-card__tier--lifetime' : 'hub-card__tier',
+          text: g.lifetimeLicence ? `Membership · ${fmtPrice(l.one)} lifetime` : 'Included in Membership',
+        }),
+      ]),
       el('h3', { className: 'hub-card__name' }, [el('a', { text: g.name, attrs: { href } })]),
       el('p', { className: 'hub-card__blurb', text: g.blurb, attrs: { title: g.blurb } }),
+      proof ? el('p', { className: 'hub-card__proof', text: proof }) : null,
       el('div', { className: 'hub-card__actions' }, kids([
         app ? linkButton({ label: 'Open app', href: app, emphasis: 'primary' })
           : mw ? linkButton({ label: 'MakerWorld', href: mw, emphasis: 'primary', external: true }) : null,
         linkButton({ label: 'Details', href }),
       ])),
-    ]),
+    ])),
   ]);
 }
 
@@ -123,27 +179,38 @@ export function cardGrid(cards: HTMLElement[], className = ''): HTMLElement {
 // ---------------------------------------------------------------------------
 
 export function topBar(): HTMLElement {
+  const stats = brandStats();
   return el('section', { className: 'hub-top' }, [
     el('div', { className: 'hub-container' }, [
       el('div', { className: 'hub-top__row' }, [
         el('div', {}, [
-          el('h1', { className: 'hub-top__title', text: 'Make it yours, then print it.' }),
+          el('p', { className: 'vl-label hub-top__eyebrow', text: `${BRAND.name} · Generators & Print Catalogue` }),
+          el('h1', { className: 'hub-top__title', text: 'Custom generators in your browser. Proven models for your printers.' }),
           el('p', {
             className: 'hub-top__sub',
-            text: 'Free for personal use · Customise in your browser, download, print · No account, no watermark',
+            text: 'Free for personal use — customise, export 3MF or SVG, print with no account or watermark.',
           }),
+          el('ul', { className: 'hub-proof-strip', attrs: { 'aria-label': 'Studio totals' } }, [
+            el('li', {}, [el('strong', { text: String(stats.generators) }), ' browser generators']),
+            el('li', {}, [el('strong', { text: stats.makerworldModels }), ` MakerWorld models (${stats.makerworldSplit})`]),
+            el('li', {}, [el('strong', { text: stats.totalDownloads }), ' downloads & MakerLab exports']),
+          ]),
         ]),
         el('div', { className: 'hub-licence-bar' }, [
           el('div', { className: 'hub-licence-bar__copy' }, [
-            el('span', { className: 'hub-licence-bar__label', text: 'Selling prints?' }),
+            el('span', { className: 'hub-licence-bar__label', text: 'Selling physical prints?' }),
             el('p', { className: 'hub-licence-bar__line' }, [
-              'Whole catalogue from ',
+              'All generators + MakerWorld catalogue from ',
               el('strong', { text: `${fmtPrice(s.month)}/month` }),
-              ' · Lifetime ',
+              ' · Single generator ',
               el('strong', { text: fmtPrice(l.one) }),
+              ' once',
             ]),
           ]),
-          linkButton({ label: 'Licences', href: '/licences/', emphasis: 'tonal' }),
+          el('div', { className: 'hub-licence-bar__actions' }, [
+            linkButton({ label: 'Commercial plans', href: '/licences/', emphasis: 'tonal' }),
+            linkButton({ label: 'Catalogue ↓', href: '#catalogue', emphasis: 'secondary' }),
+          ]),
         ]),
       ]),
     ]),
@@ -151,7 +218,7 @@ export function topBar(): HTMLElement {
 }
 
 export function featuredGrid(): HTMLElement {
-  return cardGrid(featured.map(productCard), 'hub-grid--4');
+  return cardGrid(featured.map((g) => productCard(g)), 'hub-grid--4');
 }
 
 export function topicTiles(topics: Topic[] = TOPICS): HTMLElement {
@@ -173,6 +240,7 @@ export function topicTiles(topics: Topic[] = TOPICS): HTMLElement {
 
 /** Commercial membership vs lifetime licence, side by side in the hub's native flat panel style. */
 export function licenceBand(): HTMLElement {
+  const stats = brandStats();
   const side = (label: string, big: (string | HTMLElement)[], line: string, action?: HTMLElement) =>
     el('div', { className: 'hub-band__side' }, kids([
       el('h3', { className: 'vl-label', text: label }),
@@ -182,13 +250,13 @@ export function licenceBand(): HTMLElement {
     ]));
   return el('div', { className: 'hub-band' }, [
     side('Commercial membership', ['From ', fmtPrice(s.month), el('small', { text: '/month' })],
-      `Sell physical prints from every generator in the catalogue, new releases included. ${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year.`,
+      `Sell physical prints from all ${stats.generators} browser generators and the ${stats.makerworldModels}+ MakerWorld model catalogue, with official studio listing photos and new releases included. ${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year.`,
       el('div', { className: 'hub-actions' }, [
-        linkButton({ label: 'Join membership', href: '/licences/#membership', emphasis: 'primary' }),
+        linkButton({ label: 'Join on MakerWorld', href: BRAND.urls.mwCommercial, emphasis: 'primary', external: true }),
         linkButton({ label: 'Compare plans', href: '/licences/' }),
       ])),
     side('Lifetime licence', [fmtPrice(l.one), el('small', { text: ' once' })],
-      'Pay once for one generator, yours forever. Covers physical prints and digital files, with no subscription.',
+      'Pay once for one generator, yours forever. Covers physical prints, generated digital 3MF & SVG files, and includes an offline single-file HTML generator copy.',
       el('div', { className: 'hub-actions' }, [linkButton({ label: 'See lifetime licences', href: '/licences/#lifetime' })])),
   ]);
 }
@@ -272,8 +340,14 @@ export function buyBox(g: Generator): HTMLElement {
   const mw = mwHref(g);
   const formats = processesOf(g).map((p) => (p === 'laser' ? 'SVG cut file' : '3MF')).join(' or ');
   const lifetimeUrl = g.lifetimeLicence ? BRAND.urls[g.lifetimeLicence] : null;
-  const tile = (name: string, price: string, per: string, what: string, go: string, href: string) =>
-    el('a', { className: 'hub-plan-tile', attrs: { href } }, [
+  const tile = (name: string, price: string, per: string, what: string, go: string, href: string, external = false) =>
+    el('a', {
+      className: 'hub-plan-tile',
+      attrs: {
+        href,
+        ...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {}),
+      },
+    }, [
       el('span', { className: 'hub-plan-tile__name', text: name }),
       el('span', { className: 'hub-plan-tile__price' }, [price, el('small', { text: per })]),
       el('span', { className: 'hub-plan-tile__what', text: what }),
@@ -293,8 +367,8 @@ export function buyBox(g: Generator): HTMLElement {
     el('div', { className: 'hub-buy__part' }, [
       el('h2', { className: 'vl-label', text: 'Selling prints?' }),
       el('div', { className: 'hub-buy__plans' }, kids([
-        tile('Membership', fmtPrice(s.month), '/mo', lifetimeUrl ? 'Every generator' : 'Every generator, this one included', 'See membership', '/licences/#membership'),
-        lifetimeUrl ? tile('Lifetime', fmtPrice(l.one), ' once', 'Just this one, forever', 'Buy lifetime', lifetimeUrl) : null,
+        tile('Membership', fmtPrice(s.month), '/mo', 'All generators + MakerWorld catalogue', 'See membership', '/licences/#membership'),
+        lifetimeUrl ? tile('Lifetime', fmtPrice(l.one), ' once', 'Just this one, forever', 'Buy lifetime', lifetimeUrl, true) : null,
       ])),
       el('a', { className: 'hub-buy__link', text: 'Compare licences', attrs: { href: '/licences/' } }),
     ]),
@@ -320,10 +394,13 @@ export function featureList(g: Generator): HTMLElement | null {
 /** "Can I sell what I print?" in words, with the way to the licences. */
 export function licenceBox(g: Generator): HTMLElement {
   const lifetime = g.lifetimeLicence
-    ? ` A lifetime licence for ${g.name} covers this one forever, digital files included.`
-    : '';
+    ? ` A lifetime licence for ${g.name} covers physical prints, generated digital files, and an offline single-file HTML copy forever.`
+    : ' Lifetime licences on flagship generators also cover physical prints, generated digital files, and an offline single-file HTML copy forever.';
   return panel('Selling what you print', [
-    el('p', { className: 'hub-panel__text', text: `Personal use is free and fully functional. To sell prints you need a commercial licence: the membership covers this and every other generator.${lifetime}` }),
+    el('p', {
+      className: 'hub-panel__text',
+      text: `Personal use is free and fully functional. To sell prints you need a commercial licence: Membership covers every generator and the MakerWorld model catalogue, official studio listing photos included.${lifetime}`,
+    }),
     el('p', { className: 'hub-panel__note' }, [
       'Every export carries an invisible provenance mark. It does not show on the print and never locks a feature. ',
       el('a', { text: 'What is this?', attrs: { href: '/faq/#licences' } }),
@@ -410,3 +487,12 @@ export function mobileActionBar(g: Generator): HTMLElement {
     linkButton({ label: 'Licence', href: '/licences/' }),
   ]));
 }
+
+export {
+  catalogueCard,
+  catalogueHref,
+  catalogueShowcase,
+  membershipUnlockCard,
+  type CatalogueCategoryInput,
+  type CatalogueModelInput,
+} from './catalogue-block';

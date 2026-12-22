@@ -34,10 +34,11 @@ export function rail(current: string): HTMLElement {
     { href: BRAND.urls.makerworld, label: 'MakerWorld', icon: ICONS.zap, title: `${BRAND.name} on MakerWorld`, external: true },
     { href: BRAND.urls.buyMeACoffee, label: 'Coffee', icon: ICONS.coffee, title: 'Buy me a coffee', external: true },
   ].filter((item) => !item.href.startsWith('TODO'));
-  return navRail({
+  const nav = navRail({
     leading: [logo],
     items: [
       { href: '/', label: 'Generators', icon: ICONS.grid },
+      { href: '/#catalogue', label: 'Catalogue', icon: ICONS.box },
       { href: '/tools/', label: 'Tools', icon: ICONS.ruler },
       { href: '/licences/', label: 'Licences', icon: ICONS.license, divider: true },
       { href: '/faq/', label: 'FAQ', icon: ICONS.help },
@@ -47,6 +48,11 @@ export function rail(current: string): HTMLElement {
     size: 'large',
     className: 'hub-rail',
   });
+  const themeSlot = el('div', { className: 'hub-rail__theme', attrs: { 'data-rail-theme': '' } });
+  const gap = nav.querySelector('.vl-tool-rail__gap');
+  if (gap) nav.insertBefore(themeSlot, gap.nextSibling);
+  else nav.append(themeSlot);
+  return nav;
 }
 
 function footerColumn(title: string, items: [string, string][]): HTMLElement {
@@ -59,22 +65,24 @@ function footerColumn(title: string, items: [string, string][]): HTMLElement {
 
 export function footer(): HTMLElement {
   const year = new Date().getFullYear();
+  const licenseTermsPath = (BRAND.urls as Record<string, string>).licenseTermsPath ?? '/licences/terms/';
   return el('footer', { className: 'hub-footer' }, [
     el('div', { className: 'hub-container' }, [
       el('div', { className: 'hub-footer__cols' }, [
         el('div', { className: 'hub-footer__col hub-footer__about' }, [
           el('h2', { className: 'hub-footer__heading', text: BRAND.name }),
-          el('p', { className: 'hub-footer__line', text: 'Generators for things you print and cut. Free for personal use.' }),
+          el('p', { className: 'hub-footer__line', text: 'Browser generators and proven 3D-printable models. Free for personal use.' }),
           supportLinks(),
         ]),
         footerColumn('Generators', [
-          ['All generators', '/'],
-          ['On MakerWorld', '/#makerworld'],
-          ['Tools', '/tools/'],
+          ['All generators', '/#all-generators'],
+          ['MakerWorld catalogue', '/#catalogue'],
+          ['Seller tools', '/tools/'],
         ]),
         footerColumn('Make', TOPICS.map((t) => [t.name, topicPath(t)])),
         footerColumn('Info', [
           ['Licences', '/licences/'],
+          ['Licence terms', licenseTermsPath],
           ['Questions', '/faq/'],
         ]),
       ]),

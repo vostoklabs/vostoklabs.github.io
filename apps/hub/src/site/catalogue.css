@@ -1,0 +1,507 @@
+/* ==========================================================================
+   Vostok Labs Hub — Studio Header, Proof Metadata, Catalogue & Membership
+   ==========================================================================
+   Uses @vostok/ui-kit tokens exclusively and defines only .hub-* rules. */
+
+/* ---------- Rail theme slot ---------- */
+
+.hub-rail__theme { display: contents; }
+
+/* ---------- Eyebrows, proof strip & top callout actions ---------- */
+
+.hub-section__eyebrow {
+  margin-bottom: var(--space-2);
+  color: var(--accent);
+}
+
+.hub-top__eyebrow {
+  margin-bottom: var(--space-2);
+  color: var(--accent);
+}
+
+.hub-proof-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--fs-caption);
+}
+
+.hub-proof-strip li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.hub-proof-strip li + li::before {
+  content: "·";
+  margin-right: var(--space-2);
+  color: var(--muted);
+  opacity: 0.65;
+}
+
+.hub-proof-strip strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-licence-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .hub-licence-bar { flex-wrap: wrap; }
+  .hub-licence-bar__actions { width: 100%; }
+}
+
+/* ---------- Generator card metadata & proof line ---------- */
+
+.hub-card__meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  margin-bottom: 2px;
+}
+
+.hub-card__tier {
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.hub-card__tier--lifetime {
+  color: var(--accent);
+}
+
+.hub-card__proof {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 3-column catalogue grid & toolbar ---------- */
+
+.hub-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1024px) {
+  .hub-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .hub-grid--3 { grid-template-columns: minmax(0, 1fr); }
+}
+
+.hub-cat-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.hub-cat-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.hub-cat-toolbar__note {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- MakerWorld catalogue card ---------- */
+
+.hub-cat-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  transition: border-color var(--hub-ease);
+}
+
+.hub-cat-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.hub-cat-card[hidden] {
+  display: none;
+}
+
+.hub-cat-card__media {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.hub-cat-card__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.hub-cat-card__img--alt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--dur-in-sm) var(--ease-standard);
+}
+
+.hub-cat-card:hover .hub-cat-card__img--alt,
+.hub-cat-card:focus-within .hub-cat-card__img--alt {
+  opacity: 1;
+}
+
+.hub-cat-card__badge {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  padding: 4px 9px;
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  border-radius: var(--radius-s);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.hub-cat-card__ext {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: 1;
+  pointer-events: none;
+  transition: color var(--hub-ease), border-color var(--hub-ease);
+}
+
+.hub-cat-card:hover .hub-cat-card__ext {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+.hub-cat-card__stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: 8px var(--space-4);
+  background: color-mix(in srgb, var(--panel-2) 65%, var(--panel));
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-cat-card__stat {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.hub-cat-card__stat--primary {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hub-cat-card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.hub-cat-card__name {
+  font-size: var(--fs-subtitle);
+}
+
+.hub-cat-card__link {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hub-cat-card__link:hover {
+  text-decoration: underline;
+}
+
+.hub-cat-card__link:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: var(--radius-s);
+}
+
+.hub-cat-card__blurb {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-caption);
+}
+
+.hub-cat-card__bridge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  margin-top: 2px;
+  padding: 5px 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  border-radius: var(--radius-btn);
+  color: var(--accent);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: background var(--hub-ease), border-color var(--hub-ease);
+}
+
+.hub-cat-card__bridge:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  border-color: var(--accent);
+}
+
+.hub-cat-card__bridge:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.hub-cat-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.hub-cat-card__spec {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+.hub-cat-card__go {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.hub-cat-card__go:hover {
+  text-decoration: underline;
+}
+
+.hub-cat-card__go:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: var(--radius-s);
+}
+
+/* ---------- Commercial Membership unlock card ---------- */
+
+.hub-membership-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
+  border-radius: var(--radius-l);
+}
+
+.hub-membership-card__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.95fr);
+  gap: var(--space-5);
+  align-items: center;
+  padding: var(--space-5);
+}
+
+.hub-membership-card__copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.hub-membership-card__eyebrow {
+  margin-bottom: 0;
+  color: var(--accent);
+}
+
+.hub-membership-card__title {
+  max-width: 52ch;
+  font-size: clamp(20px, 2.2vw, 26px);
+  line-height: 1.25;
+}
+
+.hub-pillars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-1);
+}
+
+.hub-pillar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: var(--space-4);
+}
+
+.hub-pillar::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.52em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.hub-pillar__title {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--fs-medium);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.hub-pillar__text {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+}
+
+.hub-membership-card__checkout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.hub-membership-card__price {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-membership-card__price span {
+  color: var(--muted);
+  font-size: var(--fs-base);
+  font-weight: 500;
+}
+
+.hub-membership-card__note {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.hub-membership-card__actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.hub-membership-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  background: color-mix(in srgb, var(--panel-2) 55%, var(--panel));
+  border-top: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+}
+
+.hub-membership-card__lifetime {
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: var(--fs-caption);
+}
+
+.hub-membership-card__lifetime strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hub-membership-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
+@media (max-width: 960px) {
+  .hub-membership-card__main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-4);
+  }
+  .hub-membership-card__foot {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+@media (max-width: 640px) {
+  .hub-pillars {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
