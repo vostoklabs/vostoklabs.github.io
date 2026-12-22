@@ -4,24 +4,18 @@
 import { BRAND } from '@vostok/brand';
 import { el, linkButton } from '@vostok/ui-kit';
 import { breadcrumb, faqList, panel, section, supportStrip } from './blocks';
-import { fmtPrice, live, webApps } from './content';
+import { fmtPrice, live } from './content';
 import { FAQ } from './faq';
-
-interface StudioStats {
-  generators: number;
-  makerworldModels: string;
-}
 
 const s = BRAND.pricing.subscription;
 const l = BRAND.pricing.lifetime;
 
-function studioStats(): StudioStats {
-  const raw = (BRAND as unknown as { stats?: StudioStats }).stats;
-  return raw ?? { generators: webApps.length, makerworldModels: '107' };
+function studioStats() {
+  return BRAND.stats;
 }
 
 function termsPath(): string {
-  return (BRAND.urls as unknown as { licenseTermsPath?: string }).licenseTermsPath ?? '/licences/terms/';
+  return BRAND.urls.licenseTermsPath;
 }
 
 const lifetimeGenerators = () => live.filter((g) => g.lifetimeLicence);

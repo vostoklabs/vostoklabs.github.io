@@ -14,21 +14,15 @@ import {
   selectField,
   themeToggleButton,
 } from '@vostok/ui-kit';
-import { fmtPrice, live, TOPICS, webApps } from './site/content';
+import { fmtPrice, live, TOPICS } from './site/content';
 import { mediaNode } from './site/blocks';
 
 type Process = 'all' | '3d-print' | 'laser';
 type CatCategory = 'all' | 'boxes' | 'fidgets-gifts' | 'desk-home';
 type Term = 'month' | 'quarter' | 'year';
 
-interface StudioStats {
-  generators: number;
-  makerworldModels: string;
-}
-
-function studioStats(): StudioStats {
-  const raw = (BRAND as unknown as { stats?: StudioStats }).stats;
-  return raw ?? { generators: webApps.length, makerworldModels: '107' };
+function studioStats() {
+  return BRAND.stats;
 }
 
 function currentSearch(): string {
@@ -95,7 +89,7 @@ export function initRailThemeAndSpy(): void {
           setActive(entry.isIntersecting);
         }
       },
-      { rootMargin: '-15% 0px -45% 0px', threshold: 0.05 },
+      { rootMargin: '-15% 0px -45% 0px', threshold: 0 },
     );
     observer.observe(catalogue);
   }
@@ -253,10 +247,12 @@ export function termSwitch(): void {
     quarter: '/quarter',
     year: '/year',
   };
+  const quarterPct = Math.round((1 - s.quarter / (s.month * 3)) * 100);
+  const freeMonths = Math.round((s.month * 12 - s.year) / s.month);
   const notes: Record<Term, string> = {
     month: `${fmtPrice(s.quarter)}/quarter or ${fmtPrice(s.year)}/year · Cancel any time`,
-    quarter: 'Saves 11% vs monthly · Cancel any time',
-    year: '2 months free vs monthly · Cancel any time',
+    quarter: `Saves ${quarterPct}% vs monthly · Cancel any time`,
+    year: `${freeMonths} months free vs monthly · Cancel any time`,
   };
 
   const findContainer = (mount: HTMLElement): HTMLElement | null => {

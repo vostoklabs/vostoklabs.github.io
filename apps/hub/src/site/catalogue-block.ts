@@ -25,31 +25,12 @@ export interface CatalogueModelInput {
   generatorLabel?: string;
 }
 
-interface BrandStatsShape {
-  generators: number;
-  makerworldModels: string;
-  makerworldSplit: string;
-  printProfiles: string;
-  totalDownloads: string;
-  boxSeriesDownloads: string;
-}
-
-const FALLBACK_STATS: BrandStatsShape = {
-  generators: 15,
-  makerworldModels: '107',
-  makerworldSplit: '95 3D · 12 Laser',
-  printProfiles: '180',
-  totalDownloads: '100k+',
-  boxSeriesDownloads: '50k+',
-};
-
-function brandStats(): BrandStatsShape {
-  return (BRAND as unknown as { stats?: BrandStatsShape }).stats ?? FALLBACK_STATS;
+function brandStats() {
+  return BRAND.stats;
 }
 
 function makerworldModelBase(): string {
-  const urls = BRAND.urls as Record<string, string>;
-  return urls.makerworldModel ?? BRAND.urls.clickerListing.replace(/\d+$/, '');
+  return BRAND.urls.makerworldModel;
 }
 
 const defaultCatalogueModels = (): CatalogueModelInput[] =>
