@@ -194,79 +194,100 @@ export function licencesPageContent(): HTMLElement[] {
   ];
 }
 
+function termCard(opts: {
+  id: string;
+  title: string;
+  meta: string;
+  allowed: string[];
+  restricted: string[];
+}): HTMLElement {
+  return el('article', { className: 'hub-term-card', attrs: { id: opts.id } }, [
+    el('header', { className: 'hub-term-card__head' }, [
+      el('h2', { className: 'hub-term-card__title', text: opts.title }),
+      el('p', { className: 'hub-term-card__meta', text: opts.meta }),
+    ]),
+    el('div', { className: 'hub-term-card__group' }, [
+      el('h3', { className: 'vl-label hub-term-card__label', text: 'Allowed' }),
+      el('ul', { className: 'hub-points' }, opts.allowed.map((item) => el('li', { text: item }))),
+    ]),
+    el('div', { className: 'hub-term-card__group hub-term-card__group--ruled' }, [
+      el('h3', { className: 'vl-label hub-term-card__label', text: 'Not allowed' }),
+      el('ul', { className: 'hub-points' }, opts.restricted.map((item) => el('li', { text: item }))),
+    ]),
+  ]);
+}
+
 export function licenceTermsPageContent(): HTMLElement[] {
   const stats = studioStats();
+  const generalRows: [string, string][] = [
+    [
+      'Personal prints',
+      'Free under CC BY-NC-ND 4.0 for personal use and gifts. Commercial plans lift the NonCommercial restriction.',
+    ],
+    [
+      'Your content & IP',
+      'You are responsible for rights to any text, logos, or artwork you add. Bundled icons and fonts grant no trademark rights.',
+    ],
+    [
+      'Provenance mark',
+      'Exported 3MF and SVG files carry an invisible geometry provenance mark that never shows on prints or limits any feature.',
+    ],
+  ];
+
   return [
     section({ className: 'hub-section--crumbs' }, [
-      breadcrumb([['Licences', '/licences/'], ['Commercial licence terms']]),
+      breadcrumb([['Licences', '/licences/'], ['Licence terms']]),
     ]),
     section({
-      title: 'Commercial licence terms',
+      title: 'Licence terms',
       level: 'h1',
-      lead: `Plain-English terms for ${BRAND.name} Commercial Membership and Per-Generator Lifetime Commercial Licences.`,
+      lead: 'Plain-English rules for selling physical prints and digital files.',
+      more: ['Compare plans →', '/licences/'],
     }, [
-      el('div', { className: 'hub-terms-stack' }, [
-        panel('Commercial Membership', [
-          el('div', { className: 'hub-prose' }, [
-            el('p', {
-              text: `An active Commercial Membership (${fmtPrice(s.month)}/month, ${fmtPrice(s.quarter)}/quarter, or ${fmtPrice(s.year)}/year on MakerWorld or Buy Me a Coffee) grants a non-exclusive worldwide licence to make and sell physical prints from all ${stats.generators} ${BRAND.name} generators and ${stats.makerworldModels}+ MakerWorld models while active.`,
-            }),
-          ]),
-          el('h3', { className: 'hub-terms-subhead', text: 'Permitted uses' }),
-          el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'Sell unlimited physical 3D prints and laser-cut items online or in person.' }),
-            el('li', { text: `Use official ${BRAND.name} studio photos, renders, and adapted descriptions in your listings.` }),
-            el('li', { text: 'Customise scale, material, colour, or client personalisation with no credit required.' }),
-            el('li', { text: 'New generators and MakerWorld models are covered as soon as they launch.' }),
-          ]),
-          el('h3', { className: 'hub-terms-subhead', text: 'Restrictions' }),
-          el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'Physical products only: never sell, share, or redistribute digital files (3MF, STL, STEP, SVG, DXF).' }),
-            el('li', { text: 'No injection molding, mass-production castings, or crowdfunding without written permission.' }),
-            el('li', { text: 'Selling rights apply while your membership is active. Cancel renewals any time.' }),
-          ]),
-        ], { id: 'membership-terms' }),
-
-        panel('Per-Generator Lifetime Commercial Licence', [
-          el('div', { className: 'hub-prose' }, [
-            el('p', {
-              text: `A one-time ${fmtPrice(l.one)} payment on Buy Me a Coffee grants a perpetual, worldwide, non-exclusive commercial licence for one chosen ${BRAND.name} generator, including future updates. Your receipt and PDF licence serve as permanent proof.`,
-            }),
-          ]),
-          el('h3', { className: 'hub-terms-subhead', text: 'Permitted uses' }),
-          el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'Sell unlimited physical prints or laser-cut items from that generator forever.' }),
-            el('li', { text: 'Sell custom digital 3MF and SVG files you export with that generator.' }),
-            el('li', { text: `Use official ${BRAND.name} studio photos, renders, and adapted descriptions.` }),
-            el('li', { text: 'Keep and use the offline single-file HTML generator app with no credit required.' }),
-          ]),
-          el('h3', { className: 'hub-terms-subhead', text: 'Restrictions' }),
-          el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'Covers the single purchased generator only. Do not resell, host, or redistribute the app or its code.' }),
-            el('li', { text: 'Do not extract bundled templates, patterns, icons, or fonts as standalone asset packs.' }),
-            el('li', { text: 'No injection molding, mass-production castings, or crowdfunding without written permission.' }),
-            el('li', { text: 'Non-transferable and void if refunded or charged back.' }),
-          ]),
-        ], { id: 'lifetime-terms' }),
-
-        panel('Third-Party Content & Provenance Mark', [
-          el('div', { className: 'hub-prose' }, [
-            el('p', {
-              text: `Personal prints are free under CC BY-NC-ND 4.0. Commercial plans lift the NonCommercial restriction above and grant no third-party IP rights.`,
-            }),
-          ]),
-          el('ul', { className: 'hub-points' }, [
-            el('li', { text: 'You are responsible for clearing rights to any text, logos, trademarks, or artwork you use.' }),
-            el('li', { text: 'Bundled icons and fonts are design conveniences and grant no third-party trademark rights.' }),
-            el('li', { text: 'Every exported 3MF and SVG carries an invisible geometry provenance mark identifying the build. It never shows on prints or limits any feature.' }),
-          ]),
-        ], { id: 'content-and-provenance' }),
-
-        el('div', { className: 'hub-actions hub-terms-actions' }, [
-          linkButton({ label: 'Compare licences', href: '/licences/', emphasis: 'primary' }),
-          linkButton({ label: 'Common questions', href: '/faq/', emphasis: 'secondary' }),
-        ]),
+      el('div', { className: 'hub-terms-grid' }, [
+        termCard({
+          id: 'membership-terms',
+          title: 'Commercial Membership',
+          meta: `${fmtPrice(s.month)}/mo · ${fmtPrice(s.quarter)}/quarter · ${fmtPrice(s.year)}/year · All ${stats.generators} generators + ${stats.makerworldModels}+ models`,
+          allowed: [
+            'Sell unlimited physical 3D prints and laser-cut items',
+            `Use official ${BRAND.name} studio photos and descriptions`,
+            'Customise size, colour, material, and client personalisation',
+            'No credit required · Includes all new releases while active',
+          ],
+          restricted: [
+            'No selling or sharing digital files (3MF, STL, STEP, SVG, DXF)',
+            'No injection molding, mass-production castings, or crowdfunding',
+            'Selling rights apply while your membership is active',
+          ],
+        }),
+        termCard({
+          id: 'lifetime-terms',
+          title: 'Per-Generator Lifetime Commercial Licence',
+          meta: `${fmtPrice(l.one)} once · One chosen generator, forever`,
+          allowed: [
+            'Sell unlimited physical prints from that generator forever',
+            'Sell custom digital 3MF and SVG files you export',
+            'Keep and use the offline single-file HTML generator app',
+            `Use official ${BRAND.name} studio photos · No credit required`,
+          ],
+          restricted: [
+            'Covers the single purchased generator only',
+            'No reselling or redistributing the generator app, code, or bundled assets',
+            'No injection molding, mass-production castings, or crowdfunding',
+            'Non-transferable and void if refunded',
+          ],
+        }),
       ]),
+    ]),
+    section({}, [
+      panel('General rules', [
+        el('dl', { className: 'hub-specs' }, generalRows.map(([term, desc]) =>
+          el('div', { className: 'hub-specs__row' }, [
+            el('dt', { text: term }),
+            el('dd', { text: desc }),
+          ]))),
+      ], { id: 'content-and-provenance' }),
     ]),
     section({}, [supportStrip()]),
   ];

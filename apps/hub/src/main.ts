@@ -73,8 +73,31 @@ export function initRailThemeAndSpy(): void {
 
   setActive(currentHash() === '#catalogue');
 
+  const scrollToSection = (target: HTMLElement, hash: string) => {
+    if (typeof window === 'undefined' || typeof window.scrollTo !== 'function') return;
+    const strip = document.querySelector<HTMLElement>('.hub-licence-strip');
+    const stripBottom = strip ? Math.max(0, strip.getBoundingClientRect().bottom) : 0;
+    const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - stripBottom - 12);
+    if (window.history?.pushState) window.history.pushState(null, '', hash);
+    window.scrollTo({ top });
+  };
+
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href="/#catalogue"], a[href="#catalogue"]')) {
-    link.addEventListener('click', () => setActive(true));
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      setActive(true);
+      scrollToSection(catalogue, '#catalogue');
+    });
+  }
+  const allGen = document.querySelector<HTMLElement>('#all-generators');
+  if (allGen) {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href="/#all-generators"], a[href="#all-generators"]')) {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        setActive(false);
+        scrollToSection(allGen, '#all-generators');
+      });
+    }
   }
   genLink.addEventListener('click', () => setActive(false));
 

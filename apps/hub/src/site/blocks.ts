@@ -160,6 +160,24 @@ export function cardGrid(cards: HTMLElement[], className = ''): HTMLElement {
 // Home
 // ---------------------------------------------------------------------------
 
+export function stickyLicenceBar(): HTMLElement {
+  return el('aside', { className: 'hub-licence-strip', attrs: { 'aria-label': 'Commercial plans' } }, [
+    el('div', { className: 'hub-container hub-licence-strip__inner' }, [
+      el('div', { className: 'hub-licence-strip__copy' }, [
+        el('span', { className: 'hub-licence-strip__label', text: 'Selling prints?' }),
+        el('p', { className: 'hub-licence-strip__line' }, [
+          'From ',
+          el('strong', { text: `${fmtPrice(s.month)}/mo` }),
+          ' · ',
+          el('strong', { text: fmtPrice(l.one) }),
+          ' lifetime',
+        ]),
+      ]),
+      linkButton({ label: 'Commercial plans', href: '/licences/', emphasis: 'secondary' }),
+    ]),
+  ]);
+}
+
 export function topBar(): HTMLElement {
   const stats = brandStats();
   return el('section', { className: 'hub-top' }, [
@@ -176,19 +194,6 @@ export function topBar(): HTMLElement {
             el('li', {}, [el('strong', { text: stats.makerworldModels }), ' MakerWorld models']),
             el('li', {}, [el('strong', { text: stats.totalDownloads }), ' downloads']),
           ]),
-        ]),
-        el('aside', { className: 'hub-licence-bar', attrs: { 'aria-label': 'Commercial plans' } }, [
-          el('div', { className: 'hub-licence-bar__copy' }, [
-            el('span', { className: 'hub-licence-bar__label', text: 'Selling prints?' }),
-            el('p', { className: 'hub-licence-bar__line' }, [
-              'From ',
-              el('strong', { text: `${fmtPrice(s.month)}/mo` }),
-              ' · ',
-              el('strong', { text: fmtPrice(l.one) }),
-              ' lifetime',
-            ]),
-          ]),
-          linkButton({ label: 'Commercial plans', href: '/licences/', emphasis: 'secondary' }),
         ]),
       ]),
     ]),

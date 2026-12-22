@@ -47,10 +47,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 560px) {
-  .hub-licence-bar { flex-wrap: wrap; }
-}
-
 /* ---------- 3-column catalogue grid & toolbar ---------- */
 
 .hub-grid--3 {
@@ -145,23 +141,16 @@
   border-radius: var(--radius-s);
 }
 
-.hub-cat-card__stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.hub-cat-card__stat {
+.hub-cat-card__downloads {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .hub-cat-card__stat-num {
   color: var(--text);
   font-family: var(--font-display);
-  font-size: var(--fs-subtitle);
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -169,11 +158,9 @@
 
 .hub-cat-card__stat-label {
   color: var(--muted);
-  font-size: var(--fs-micro);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-caption);
+  font-weight: 500;
   line-height: 1.2;
-  text-transform: uppercase;
 }
 
 .hub-cat-card__foot {

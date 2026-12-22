@@ -6,7 +6,7 @@ import { el, linkButton } from '@vostok/ui-kit';
 import type { Generator } from '../registry';
 import {
   breadcrumb, cardGrid, faqList, homeTopicOf, licenceBand, mobileActionBar,
-  liveToolCard, productCard, productLayout, section, supportStrip, toolCard, topBar, topicTiles,
+  liveToolCard, productCard, productLayout, section, stickyLicenceBar, supportStrip, toolCard, topBar, topicTiles,
 } from './blocks';
 import { catalogueShowcase } from './catalogue-block';
 import {
@@ -39,6 +39,7 @@ function home(): Page {
     title: `${BRAND.name}: generators for things you print and cut`,
     description: `Free browser generators and ${BRAND.stats.makerworldModels}+ MakerWorld models for keychains, boxes, signs, fidgets and laser cuts. Customise, download, print. Commercial licences for sellers.`,
     render: () => blocks([
+      stickyLicenceBar(),
       topBar(),
       section({
         id: 'all-generators',
@@ -73,6 +74,7 @@ function catalogue(): Page {
     title: `Generators & Catalogue · ${BRAND.name}`,
     description: `Every ${BRAND.name} generator and top MakerWorld models: web apps that run in your browser, and proven ready-to-print designs.`,
     render: () => blocks([
+      stickyLicenceBar(),
       section({
         title: 'Generators',
         level: 'h1',
@@ -107,6 +109,7 @@ function tools(): Page {
     title: `Tools · ${BRAND.name}`,
     description: 'Free tools for people who make and sell prints: they run in your browser.',
     render: () => blocks([
+      stickyLicenceBar(),
       section({ title: 'Tools', level: 'h1', lead: 'Free browser utilities for printing and selling.' }, [
         cardGrid(liveTools.map(liveToolCard)),
       ]),
@@ -142,6 +145,7 @@ function productPage(g: Generator): Page {
     image: thumbLargePath(g),
     manifest: g.installable ? `${appHref(g)}manifest.webmanifest` : undefined,
     render: () => blocks([
+      stickyLicenceBar(),
       section({ className: 'hub-section--crumbs' }, [breadcrumb([['Generators', '/'], ...(topic ? [[topic.name, topicPath(topic)] as [string, string]] : []), [g.name]])]),
       section({ className: 'hub-product' }, [productLayout(g, moreLike(g))]),
       mobileActionBar(g),

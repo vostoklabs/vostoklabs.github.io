@@ -63,15 +63,11 @@ export function catalogueCard(m: CatalogueModelInput): HTMLElement {
     }),
   ];
 
-  const statCell = (value: string, label: string) =>
-    el('div', { className: 'hub-cat-card__stat' }, [
-      el('strong', { className: 'hub-cat-card__stat-num', text: value }),
-      el('span', { className: 'hub-cat-card__stat-label', text: label }),
-    ]);
-
-  const statItems: HTMLElement[] = [statCell(m.downloads, 'Downloads')];
-  if (m.prints) statItems.push(statCell(m.prints, 'Prints'));
-  if (m.likes) statItems.push(statCell(m.likes, 'Likes'));
+  const downloadsRow = el('p', { className: 'hub-cat-card__downloads' }, [
+    el('strong', { className: 'hub-cat-card__stat-num', text: m.downloads }),
+    ' ',
+    el('span', { className: 'hub-cat-card__stat-label', text: 'downloads' }),
+  ]);
 
   const footItems: HTMLElement[] = [];
   if (targetGen) {
@@ -107,7 +103,7 @@ export function catalogueCard(m: CatalogueModelInput): HTMLElement {
           attrs: { href, target: '_blank', rel: 'noopener noreferrer' },
         }),
       ]),
-      el('div', { className: 'hub-cat-card__stats' }, statItems),
+      downloadsRow,
       el('div', { className: 'hub-cat-card__foot' }, footItems),
     ]),
   ]);
