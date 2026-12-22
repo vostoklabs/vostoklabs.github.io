@@ -7,6 +7,41 @@ export type BrandUrlKey = keyof typeof BRAND.urls;
 
 export type MakeProcess = '3d-print' | 'laser';
 
+export interface GeneratorStats {
+  /** MakerLab / browser export count (e.g. '18.4k'), shown when recorded. */
+  exports?: string;
+  /** Verified MakerWorld listing download count (e.g. '5.3k'). */
+  downloads?: string;
+  /** Verified MakerWorld likes count (e.g. '4.6k'). */
+  likes?: string;
+  /** Concise capability or series proof when export/download counter is omitted. */
+  highlight?: string;
+}
+
+export type CatalogueCategory = 'boxes' | 'fidgets-gifts' | 'desk-home';
+
+export interface CatalogueModel {
+  id: string;
+  name: string;
+  category: CatalogueCategory;
+  blurb: string;
+  /** Cover file name in /thumbs/ (compiled to WebP by images-plugin.ts). */
+  thumb: string;
+  /** Optional second-angle cover file name in /thumbs/ shown on hover. */
+  hoverThumb?: string;
+  /** Numeric MakerWorld model id (appended to BRAND.urls.makerworldModel), or omitted for profile link. */
+  mwId?: string;
+  /** Short uppercase trait pill on the photo stage (e.g. 'Best seller', 'Print-in-place'). */
+  badge?: string;
+  downloads: string;
+  prints?: string;
+  likes?: string;
+  spec: string;
+  /** Optional live generator id (e.g. 'box-generator', 'keycap') for an interactive customiser bridge. */
+  generatorId?: string;
+  generatorLabel?: string;
+}
+
 export interface Generator {
   id: string;
   name: string;
@@ -44,6 +79,8 @@ export interface Generator {
   /** An installable app's own project file type, without the dot ('vlbox'): the installed app
    *  opens it on a double-click. The same as the app's ProjectShape.fileType. */
   projectFile?: string;
+  /** Real download, like, export, or capability proof shown on cards and product pages. */
+  stats?: GeneratorStats;
 }
 
 export interface Media {
@@ -69,4 +106,5 @@ export interface SellerTool {
 export interface Registry {
   generators: Generator[];
   sellerTools: SellerTool[];
+  catalogueModels: CatalogueModel[];
 }

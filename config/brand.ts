@@ -21,6 +21,7 @@ export const BRAND = {
     // Pegboard Studio's lifetime commercial licence, sold on Buy Me a Coffee.
     pegboardLifetimeLicence: 'https://buymeacoffee.com/vostoklabs/e/608485',
     makerworld: 'https://makerworld.com/en/@Vostok_Labs',
+    makerworldModel: 'https://makerworld.com/en/models/',
     // The same commercial membership, sold on Buy Me a Coffee as well as on MakerWorld.
     buyMeACoffeeMembership: 'https://buymeacoffee.com/vostoklabs/membership',
     // The "Get commercial license" target (from the live clicker topbar):
@@ -40,8 +41,8 @@ export const BRAND = {
     // printing instructions live. It was written into the app's markup by hand, which is
     // exactly what this file exists to stop.
     keycapListing: 'https://makerworld.com/en/models/2959969',
-    // TODO: license/terms page on the hub once it exists
-    licenseTerms: 'TODO_LICENSE_PAGE_URL',
+    licenseTerms: 'https://vostoklabs.github.io/licences/terms/',
+    licenseTermsPath: '/licences/terms/',
   },
   pricing: {
     currency: 'USD',
@@ -58,6 +59,14 @@ export const BRAND = {
       covers: 'one generator',
       note: 'one-time payment, yours forever',
     },
+  },
+  stats: {
+    generators: 15,
+    makerworldModels: '107',
+    makerworldSplit: '95 3D · 12 Laser',
+    printProfiles: '180',
+    totalDownloads: '100k+',
+    boxSeriesDownloads: '50k+',
   },
   freeTierLine:
     'Free for personal use. Selling prints requires a commercial license.',

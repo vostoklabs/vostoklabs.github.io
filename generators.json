@@ -17,6 +17,11 @@
       ],
       "process": "3d-print",
       "featured": 1,
+      "stats": {
+        "downloads": "5.3k",
+        "likes": "4.6k",
+        "highlight": "1,700+ icons · 257 fonts"
+      },
       "lifetimeLicence": "clickerLifetimeLicence",
       "intro": "Clicker Generator turns any image, icon, word or 3D model into a satisfying, print-ready clicker: a multicolor 3D-printed cap and body built around a Cherry MX mechanical keyboard switch.\n\nDrop in a PNG, pick from 1,700+ built-in vector icons, import your own SVG, or type a word in one of 257 bundled fonts, plus 1,500+ symbols. Or load an STL, 3MF or OBJ and cut it into a clicker: split it in two, cut a button into its top, or stand it on a plate.\n\nPaint each color region a different filament, raise parts of the design and chamfer their edges, swap the base shape, spell a word as snap-together letter blocks, add a keychain loop, and print a fit test for the switch pocket and stem.\n\nExport a 3MF with the multicolor data already baked in, and open it straight in Bambu Studio.",
       "features": [
@@ -98,6 +103,9 @@
         "desk-home"
       ],
       "process": "3d-print",
+      "stats": {
+        "highlight": "Magnet & clicking slider · 257 fonts"
+      },
       "intro": "Fridge Magnet and Fidget Slider turns any image, logo or word into a printable fridge magnet, or into a two-piece magnetic slider that clicks as it slides.\n\nUpload a PNG or an SVG, or type a word in one of 257 bundled fonts. Colors are carved into the front face as separate parts, over a flat back, with an optional beveled front edge. Follow the image outline, or use a circle, rounded square, rectangle, square or hexagon.\n\nTell it which magnet you own: pick from 13 stock disc and block sizes or type your own, then glue it on, embed it in a round or hex pocket with an adjustable press-fit gap, or use magnetic sheet instead. For the slider, choose 4, 6 or 8 magnets per half and the app works out the pitch and the number of clicks.\n\nExport a 3MF with one part per color.",
       "features": [
         [
@@ -172,6 +180,12 @@
         "desk-home"
       ],
       "process": "3d-print",
+      "featured": 4,
+      "stats": {
+        "downloads": "5.6k",
+        "likes": "4.1k",
+        "highlight": "4 profiles · 1u to 6.5u"
+      },
       "lifetimeLicence": "keycapLifetimeLicence",
       "media": [
         {
@@ -230,7 +244,7 @@
           "alt": "Keycaps from 1u to a spacebar"
         }
       ],
-      "intro": "Keycap Legend Generator turns any icon, logo, or letter into a print-ready mechanical keyboard keycap with a two-color legend.\n\nPick a profile and size: Standard, Low, Thocky or Choc v1, from 1u up to a 6.5u spacebar, then choose your legend: search 1,700+ built-in vector icons, upload your own SVG, or type a letter in one of 29 bundled fonts. Size, rotate, nudge and mirror it against a live 3D preview.\n\nPrint it the way you like: two filaments for a crisp colored legend, shine-through for a backlit board, or a single-color recessed engraving. A stem fit tolerance control dials the switch grip in to your own printer, and a homing bump can be added to Standard, Low and Thocky caps.\n\nExport a 3MF that opens as one object with two pre-colored parts, ready to slice and print face-down (Choc v1 caps print on their side). Everything above is free. The optional Pro Pack adds whole-keyboard sets and a second legend on the same cap.",
+      "intro": "Keycap Legend Generator turns any icon, logo, or letter into a print-ready mechanical keyboard keycap with a two-color legend.\n\nPick a profile and size: Standard, Low, Thocky or Choc v1, from 1u up to a 6.5u spacebar, then choose your legend: search 1,700+ built-in vector icons, upload your own SVG, or type a letter in one of 29 bundled fonts. Size, rotate, nudge and mirror it against a live 3D preview.\n\nPrint it the way you like: two filaments for a crisp colored legend, shine-through for a backlit board, or a single-color recessed engraving. A stem fit tolerance control dials the switch grip in to your own printer, and a homing bump can be added to Standard, Low and Thocky caps.\n\nExport a 3MF that opens as one object with two pre-colored parts, ready to slice and print face-down (Choc v1 caps print on their side). Everything above is free for personal prints, including full A-to-Z sets.",
       "features": [
         [
           "Four keycap profiles",
@@ -263,8 +277,12 @@
       "name": "Name Keychain Generator",
       "route": "both",
       "status": "live",
+      "appUrl": "/name-keychain/",
       "installable": true,
       "offlineFile": "name-keychain.html",
+      "stats": {
+        "highlight": "257 fonts · Multi-language · 3MF & SVG"
+      },
       "blurb": "Personalized plate-style name keychains with live font preview, pixel & script styles, multi-language, 1 to 3 colour layers, and AMS & no-AMS printing.",
       "topics": [
         "keychains"
@@ -339,6 +357,9 @@
       "appUrl": "/house-number/",
       "installable": true,
       "offlineFile": "house-number.html",
+      "stats": {
+        "highlight": "5 plate styles · Hidden keyhole fixings"
+      },
       "blurb": "Type a number, pick a plate, print a house or office sign that fits your door. Custom fonts, independent line sizes, and keyhole slots so no fixings show.",
       "topics": [
         "signs"
@@ -417,6 +438,9 @@
       "appUrl": "/pen-topper/",
       "installable": true,
       "offlineFile": "pen-topper.html",
+      "stats": {
+        "highlight": "9 pen presets · Batch up to 100 names"
+      },
       "blurb": "Personalised pen and pencil toppers: any name, 257 fonts, 1,487 symbols, and a socket sized to the pen you actually own.",
       "topics": [
         "desk-home"
@@ -500,6 +524,9 @@
       "appUrl": "/foldbox/",
       "installable": true,
       "offlineFile": "foldbox.html",
+      "stats": {
+        "highlight": "12 fold structures · SVG, DXF & 3MF"
+      },
       "blurb": "Set the size, pick a structure, then cut it from card on a laser or cutting machine, or print it flat as one thin grooved sheet, and fold it into a box. Twelve structures, from mailers and trays to a cake box and tuck cartons, with a live fold animation before you commit.",
       "topics": [
         "boxes"
@@ -580,6 +607,11 @@
       "appUrl": "/keychain-carabiner/",
       "installable": true,
       "offlineFile": "keychain-carabiner.html",
+      "stats": {
+        "downloads": "4.2k",
+        "likes": "2.3k",
+        "highlight": "23 hook shapes · Print-in-place chain"
+      },
       "blurb": "A snap-hook clip and a chain to hang your keys or a fidget on. Every part in any shape, a symbol you drag onto the clip and an optional charm, printed flat in one job, or a chain that prints already linked.",
       "topics": [
         "keychains"
@@ -668,6 +700,9 @@
       "appUrl": "/laser-studio/",
       "installable": true,
       "offlineFile": "laser-studio.html",
+      "stats": {
+        "highlight": "58 cut templates · 330 patterns"
+      },
       "blurb": "Pick a design, type your name, download the cut file. 58 laser templates (keychains, pet tags, ornaments, QR stands, coasters and signs) with 257 fonts, a symbol library and pattern fills, in millimetres for Bambu Suite or any laser software that reads SVG.",
       "topics": [
         "keychains",
@@ -757,6 +792,9 @@
       "appUrl": "/laser-box/",
       "installable": true,
       "offlineFile": "laser-box.html",
+      "stats": {
+        "highlight": "4 box types · Kerf-compensated joints"
+      },
       "blurb": "Pick a box, set its size and material, add a pattern, download a cut file that fits together. Lift-off lids, hinged lids with a latch, open trays and chests of drawers, with finger or flex joints.",
       "topics": [
         "boxes"
@@ -816,6 +854,9 @@
       "appUrl": "/photo-frame/",
       "installable": true,
       "offlineFile": "photo-frame.html",
+      "stats": {
+        "highlight": "27 frame & song-plaque designs"
+      },
       "blurb": "Frames, holders and music plaques for your prints, from Instant mini to A5. Pick one of 27 designs, type your words, then stand it on a base, stick it to the fridge with magnets or hang it from your keys.",
       "topics": [
         "desk-home"
@@ -904,6 +945,9 @@
       "appUrl": "/business-card/",
       "installable": true,
       "offlineFile": "business-card.html",
+      "stats": {
+        "highlight": "18 templates · Scannable QR & NFC slot"
+      },
       "blurb": "Pick a template, type your details, download a business card that prints in two or three colours. Eighteen templates, a QR code that opens your site or saves your contact, your own logo, and a pocket for an NFC tag.",
       "topics": [
         "signs"
@@ -984,10 +1028,12 @@
       "name": "Ornament Studio",
       "route": "app",
       "status": "live",
-      "featured": 2,
       "appUrl": "/ornament-studio/",
       "installable": true,
       "offlineFile": "ornament-studio.html",
+      "stats": {
+        "highlight": "11 bauble shapes · 27 flat outlines"
+      },
       "blurb": "Christmas baubles and ornaments with your names on them. Pick a shape and a pattern, type a name, and the hanger screws into the neck. Flat ornaments, a family tree and a family ring too.",
       "topics": [
         "desk-home"
@@ -1063,6 +1109,9 @@
       "appUrl": "/pegboard/",
       "installable": true,
       "offlineFile": "pegboard.html",
+      "stats": {
+        "highlight": "9 accessory types · STL hook-adder"
+      },
       "thumb": "pegboard.jpg",
       "blurb": "Hooks, bins, shelves and holders for your pegboard, sized to what hangs on them. Nine accessory types plus your own STL, 3MF or OBJ with hooks added.",
       "topics": [
@@ -1125,11 +1174,15 @@
       "name": "3D Box Generator",
       "route": "app",
       "status": "live",
-      "featured": 4,
+      "featured": 2,
       "appUrl": "/box-generator/",
       "installable": true,
       "projectFile": "vlbox",
       "offlineFile": "box-generator.html",
+      "stats": {
+        "downloads": "50k+ series",
+        "highlight": "10 mechanisms · 330+ patterns"
+      },
       "blurb": "Design custom 3D-printable boxes in 10 mechanisms — hinged, sliding, lift-off and open trays — with custom compartment layouts and lid decoration.",
       "topics": [
         "boxes",
@@ -1293,6 +1346,129 @@
       "name": "Review QR Cards",
       "status": "coming-soon",
       "blurb": "\"Scan to leave a review\" cards to include with shipments."
+    }
+  ],
+  "catalogueModels": [
+    {
+      "id": "rugged-print-in-place-box",
+      "name": "Large Rugged Print-in-Place Box",
+      "category": "boxes",
+      "blurb": "Heavy-duty latching storage case that prints in one piece on the bed with zero screws or hardware.",
+      "thumb": "cat-rugged-box.jpg",
+      "hoverThumb": "cat-rugged-box-alt.jpg",
+      "mwId": "1642041",
+      "badge": "Best seller",
+      "downloads": "16.0k",
+      "prints": "9.0k",
+      "likes": "3.7k",
+      "spec": "Print-in-place · 3 profiles",
+      "generatorId": "box-generator",
+      "generatorLabel": "50k+ box series · Customise any size in 3D Box Generator"
+    },
+    {
+      "id": "japanese-slide-and-pill-boxes",
+      "name": "Japanese Pattern Slide & Pocket Boxes",
+      "category": "boxes",
+      "blurb": "Kumiko-patterned sliding cases, travel pill organisers and pocket bandage tins built for fast no-support printing.",
+      "thumb": "cat-japanese-slide-box.jpg",
+      "hoverThumb": "cat-pill-organizers.jpg",
+      "badge": "Pattern series",
+      "downloads": "12.3k+",
+      "prints": "8.9k",
+      "likes": "4.7k",
+      "spec": "No supports · 18 profiles",
+      "generatorId": "box-generator",
+      "generatorLabel": "Customise patterns & sections in 3D Box Generator"
+    },
+    {
+      "id": "threaded-and-twist-containers",
+      "name": "Threaded & Twist-Lock Containers",
+      "category": "boxes",
+      "blurb": "Knurled and ribbed round jars with smooth multi-start printed threads for small parts and EDC carry.",
+      "thumb": "cat-threaded-container.jpg",
+      "hoverThumb": "cat-twist-container.jpg",
+      "badge": "Parametric",
+      "downloads": "3.0k",
+      "prints": "1.7k",
+      "likes": "730",
+      "spec": "Printed threads · 4 profiles"
+    },
+    {
+      "id": "retro-handheld-keychains",
+      "name": "Mini Retro Handheld Keychains",
+      "category": "fidgets-gifts",
+      "blurb": "Pocket-sized retro gaming console charms across seven classic handheld silhouettes — top craft-fair Impulse seller.",
+      "thumb": "cat-retro-handhelds.jpg",
+      "badge": "7 profiles",
+      "downloads": "5.1k",
+      "prints": "4.2k",
+      "likes": "5.7k",
+      "spec": "AMS & single-colour · 7 profiles"
+    },
+    {
+      "id": "mini-schnauzer-keychain",
+      "name": "Mini Schnauzer Sculpted Keychain",
+      "category": "fidgets-gifts",
+      "blurb": "Cleanly sculpted dog keychain engineered to print crisp fur detail in one filament with minimal print time.",
+      "thumb": "cat-mini-schnauzer.jpg",
+      "badge": "Fast print",
+      "downloads": "4.7k",
+      "prints": "3.7k",
+      "likes": "1.4k",
+      "spec": "Single-colour · 2 profiles"
+    },
+    {
+      "id": "folding-love-envelope",
+      "name": "Folding Message Gift Envelope",
+      "category": "fidgets-gifts",
+      "blurb": "Print-in-place hinged envelope card that snaps shut and opens to reveal a raised two-colour message inside.",
+      "thumb": "cat-folding-envelope.jpg",
+      "badge": "Print-in-place",
+      "downloads": "4.4k",
+      "prints": "3.8k",
+      "likes": "1.6k",
+      "spec": "Living hinge · Quick swap"
+    },
+    {
+      "id": "industrial-headphone-hook",
+      "name": "Industrial Clamp-On Headphone Hook",
+      "category": "desk-home",
+      "blurb": "Rigid under-desk headphone hanger and optional top tray with a printed screw clamp that fits any desk thickness.",
+      "thumb": "headphone-hook.png",
+      "hoverThumb": "cat-headphone-tray.jpg",
+      "mwId": "2483947",
+      "badge": "Best seller",
+      "downloads": "14.4k",
+      "prints": "12.0k",
+      "likes": "2.8k",
+      "spec": "Printed screw · 8 profiles"
+    },
+    {
+      "id": "shine-through-thocky-keycaps",
+      "name": "Shine-Through & Thocky Keycap Sets",
+      "category": "desk-home",
+      "blurb": "Deep-sound blank and backlit legend mechanical keycaps tuned for Cherry MX and Choc v1 stems.",
+      "thumb": "keycap.png",
+      "mwId": "2959969",
+      "badge": "Keyboard hit",
+      "downloads": "6.9k",
+      "prints": "1.5k",
+      "likes": "4.4k",
+      "spec": "MX & Choc v1 · 0.4 mm nozzle",
+      "generatorId": "keycap",
+      "generatorLabel": "Add custom icons or text in Keycap Generator"
+    },
+    {
+      "id": "designer-coffee-dispenser",
+      "name": "Designer Instant Coffee Dispenser",
+      "category": "desk-home",
+      "blurb": "Countertop single-serve coffee stick and sachet dispenser framed directly over a standard mug.",
+      "thumb": "cat-coffee-dispenser.jpg",
+      "badge": "Modern home",
+      "downloads": "1.9k",
+      "prints": "983",
+      "likes": "876",
+      "spec": "No supports · 4 profiles"
     }
   ]
 }
