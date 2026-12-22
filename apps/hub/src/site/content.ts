@@ -83,8 +83,22 @@ export function moreLike(g: Generator, max = 8): Generator[] {
 
 export const catalogueModels: CatalogueModel[] = registry.catalogueModels ?? [];
 
-/** All live browser generators: featured flagships first, then newest chronological. */
-export const allWebApps: Generator[] = [...featured, ...chronoWebApps];
+const parseCount = (raw?: string): number => {
+  if (!raw) return -1;
+  const m = /^(\d+(?:\.\d+)?)\s*(k)?/i.exec(raw.trim());
+  if (!m) return -1;
+  return Number(m[1]) * (m[2] ? 1000 : 1);
+};
+
+/** All live browser generators: featured flagships first, then verified highest-download apps, then newest chronological. */
+export const allWebApps: Generator[] = [
+  ...featured,
+  ...[...chronoWebApps].sort((a, b) => {
+    const da = parseCount(a.stats?.downloads ?? a.stats?.exports);
+    const db = parseCount(b.stats?.downloads ?? b.stats?.exports);
+    return db - da;
+  }),
+];
 
 export const catalogueHref = (m: CatalogueModel): string =>
   m.mwId ? `${BRAND.urls.makerworldModel}${m.mwId}` : BRAND.urls.makerworld;

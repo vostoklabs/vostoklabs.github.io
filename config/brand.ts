@@ -65,7 +65,7 @@ export const BRAND = {
     makerworldModels: '107',
     makerworldSplit: '95 3D · 12 Laser',
     printProfiles: '180',
-    totalDownloads: '100k+',
+    totalDownloads: '350k+',
     boxSeriesDownloads: '50k+',
   },
   freeTierLine:

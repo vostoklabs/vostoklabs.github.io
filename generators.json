@@ -18,9 +18,8 @@
       "process": "3d-print",
       "featured": 1,
       "stats": {
-        "downloads": "5.3k",
-        "likes": "4.6k",
-        "highlight": "1,700+ icons · 257 fonts"
+        "downloads": "220.4k",
+        "likes": "11k"
       },
       "lifetimeLicence": "clickerLifetimeLicence",
       "intro": "Clicker Generator turns any image, icon, word or 3D model into a satisfying, print-ready clicker: a multicolor 3D-printed cap and body built around a Cherry MX mechanical keyboard switch.\n\nDrop in a PNG, pick from 1,700+ built-in vector icons, import your own SVG, or type a word in one of 257 bundled fonts, plus 1,500+ symbols. Or load an STL, 3MF or OBJ and cut it into a clicker: split it in two, cut a button into its top, or stand it on a plate.\n\nPaint each color region a different filament, raise parts of the design and chamfer their edges, swap the base shape, spell a word as snap-together letter blocks, add a keychain loop, and print a fit test for the switch pocket and stem.\n\nExport a 3MF with the multicolor data already baked in, and open it straight in Bambu Studio.",
@@ -103,9 +102,6 @@
         "desk-home"
       ],
       "process": "3d-print",
-      "stats": {
-        "highlight": "Magnet & clicking slider · 257 fonts"
-      },
       "intro": "Fridge Magnet and Fidget Slider turns any image, logo or word into a printable fridge magnet, or into a two-piece magnetic slider that clicks as it slides.\n\nUpload a PNG or an SVG, or type a word in one of 257 bundled fonts. Colors are carved into the front face as separate parts, over a flat back, with an optional beveled front edge. Follow the image outline, or use a circle, rounded square, rectangle, square or hexagon.\n\nTell it which magnet you own: pick from 13 stock disc and block sizes or type your own, then glue it on, embed it in a round or hex pocket with an adjustable press-fit gap, or use magnetic sheet instead. For the slider, choose 4, 6 or 8 magnets per half and the app works out the pitch and the number of clicks.\n\nExport a 3MF with one part per color.",
       "features": [
         [
@@ -182,9 +178,8 @@
       "process": "3d-print",
       "featured": 4,
       "stats": {
-        "downloads": "5.6k",
-        "likes": "4.1k",
-        "highlight": "4 profiles · 1u to 6.5u"
+        "downloads": "20.3k",
+        "likes": "2.4k"
       },
       "lifetimeLicence": "keycapLifetimeLicence",
       "media": [
@@ -280,9 +275,6 @@
       "appUrl": "/name-keychain/",
       "installable": true,
       "offlineFile": "name-keychain.html",
-      "stats": {
-        "highlight": "257 fonts · Multi-language · 3MF & SVG"
-      },
       "blurb": "Custom name keychains in 257 fonts, up to 3 colours, AMS or manual swap.",
       "topics": [
         "keychains"
@@ -357,9 +349,6 @@
       "appUrl": "/house-number/",
       "installable": true,
       "offlineFile": "house-number.html",
-      "stats": {
-        "highlight": "5 plate styles · Hidden keyhole fixings"
-      },
       "blurb": "Custom door and wall signs with hidden keyhole fixings.",
       "topics": [
         "signs"
@@ -438,9 +427,6 @@
       "appUrl": "/pen-topper/",
       "installable": true,
       "offlineFile": "pen-topper.html",
-      "stats": {
-        "highlight": "9 pen presets · Batch up to 100 names"
-      },
       "blurb": "Custom name toppers sized to fit 9 pen and pencil presets.",
       "topics": [
         "desk-home"
@@ -525,7 +511,8 @@
       "installable": true,
       "offlineFile": "foldbox.html",
       "stats": {
-        "highlight": "12 fold structures · SVG, DXF & 3MF"
+        "downloads": "15.6k",
+        "likes": "1.5k"
       },
       "blurb": "12 fold-up box structures to laser-cut from card or 3D print flat.",
       "topics": [
@@ -608,9 +595,8 @@
       "installable": true,
       "offlineFile": "keychain-carabiner.html",
       "stats": {
-        "downloads": "4.2k",
-        "likes": "2.3k",
-        "highlight": "23 hook shapes · Print-in-place chain"
+        "downloads": "2.8k",
+        "likes": "2.3k"
       },
       "blurb": "Snap-hook clips, print-in-place chains, and custom charms.",
       "topics": [
@@ -701,7 +687,8 @@
       "installable": true,
       "offlineFile": "laser-studio.html",
       "stats": {
-        "highlight": "58 cut templates · 330 patterns"
+        "downloads": "2.4k",
+        "likes": "104"
       },
       "blurb": "58 laser-cut templates with custom text, symbols, and pattern fills.",
       "topics": [
@@ -793,7 +780,8 @@
       "installable": true,
       "offlineFile": "laser-box.html",
       "stats": {
-        "highlight": "4 box types · Kerf-compensated joints"
+        "downloads": "3k",
+        "likes": "103"
       },
       "blurb": "Kerf-compensated laser-cut boxes with lids, latches, trays, and drawers.",
       "topics": [
@@ -855,7 +843,8 @@
       "installable": true,
       "offlineFile": "photo-frame.html",
       "stats": {
-        "highlight": "27 frame & song-plaque designs"
+        "downloads": "2.8k",
+        "likes": "255"
       },
       "blurb": "27 photo frame, stand, magnet, and song-plaque designs up to A5.",
       "topics": [
@@ -945,9 +934,6 @@
       "appUrl": "/business-card/",
       "installable": true,
       "offlineFile": "business-card.html",
-      "stats": {
-        "highlight": "18 templates · Scannable QR & NFC slot"
-      },
       "blurb": "Two-sided 3D-printed business cards with scannable QR codes and NFC slots.",
       "topics": [
         "signs"
@@ -1032,7 +1018,8 @@
       "installable": true,
       "offlineFile": "ornament-studio.html",
       "stats": {
-        "highlight": "11 bauble shapes · 27 flat outlines"
+        "downloads": "5.9k",
+        "likes": "331"
       },
       "blurb": "Custom name baubles with screw-in hangers and 27 flat ornaments.",
       "topics": [
@@ -1110,7 +1097,8 @@
       "installable": true,
       "offlineFile": "pegboard.html",
       "stats": {
-        "highlight": "9 accessory types · STL hook-adder"
+        "downloads": "284",
+        "likes": "58"
       },
       "thumb": "pegboard.jpg",
       "blurb": "Custom bins, shelves, hooks, and tool holders for your pegboard.",
@@ -1180,8 +1168,8 @@
       "projectFile": "vlbox",
       "offlineFile": "box-generator.html",
       "stats": {
-        "downloads": "50k+ series",
-        "highlight": "10 mechanisms · 330+ patterns"
+        "downloads": "4.8k",
+        "likes": "468"
       },
       "blurb": "Custom 3D-printable boxes in 10 styles with dividers and patterned lids.",
       "topics": [
@@ -1351,36 +1339,66 @@
   "catalogueModels": [
     {
       "id": "rugged-print-in-place-box",
-      "name": "Large Rugged Print-in-Place Box",
+      "name": "Large Rugged Print in Place Box",
       "category": "boxes",
       "thumb": "cat-rugged-box.jpg",
-      "hoverThumb": "cat-rugged-box-alt.jpg",
-      "mwId": "1642041",
-      "downloads": "16.0k",
-      "prints": "9.0k",
+      "mwId": "922362-large-rugged-print-in-place-box-no-hardware",
+      "downloads": "16k",
+      "prints": "9k",
       "likes": "3.7k",
       "generatorId": "box-generator",
       "generatorLabel": "3D Box Generator"
+    },
+    {
+      "id": "industrial-headphone-hook",
+      "name": "Industrial Headphone Hook",
+      "category": "desk-home",
+      "thumb": "cat-industrial-headphone-hook.jpg",
+      "mwId": "849620-industrial-headphone-hook",
+      "downloads": "14.4k",
+      "prints": "12k",
+      "likes": "2.8k"
+    },
+    {
+      "id": "retro-handheld-keychains",
+      "name": "Mini Retro Handheld Keychains",
+      "category": "fidgets-gifts",
+      "thumb": "cat-retro-handhelds.jpg",
+      "mwId": "2937220-mini-retro-handheld-keychains",
+      "downloads": "5.1k",
+      "prints": "4.2k",
+      "likes": "5.7k"
     },
     {
       "id": "japanese-pattern-slide-box",
       "name": "Small Slide Box With Japanese Pattern",
       "category": "boxes",
       "thumb": "cat-japanese-slide-box.jpg",
-      "hoverThumb": "cat-japanese-pip-box.jpg",
-      "downloads": "5.0k",
-      "prints": "3.0k",
+      "mwId": "1049492-small-slide-box-with-japanese-pattern-no-support",
+      "downloads": "5k",
+      "prints": "3k",
       "likes": "1.6k",
       "generatorId": "box-generator",
       "generatorLabel": "3D Box Generator"
+    },
+    {
+      "id": "folding-love-envelope",
+      "name": "I Love You More Folding Envelope",
+      "category": "fidgets-gifts",
+      "thumb": "cat-folding-envelope.jpg",
+      "mwId": "1005771-i-love-you-more-folding-envelope",
+      "downloads": "4.4k",
+      "prints": "3.8k",
+      "likes": "1.6k"
     },
     {
       "id": "small-pill-box-pattern",
       "name": "Small Pill Box With Pattern",
       "category": "boxes",
       "thumb": "cat-pill-organizers.jpg",
+      "mwId": "1086331-small-pill-box-with-pattern-fast-print-no-support",
       "downloads": "3.9k",
-      "prints": "3.0k",
+      "prints": "3k",
       "likes": "1.6k",
       "generatorId": "box-generator",
       "generatorLabel": "3D Box Generator"
@@ -1390,6 +1408,7 @@
       "name": "Pocket Box for Band-Aids",
       "category": "boxes",
       "thumb": "cat-pocket-bandaid-box.jpg",
+      "mwId": "1161353-pocket-box-for-band-aids-no-supports-fast-print",
       "downloads": "3.4k",
       "prints": "2.9k",
       "likes": "1.5k",
@@ -1401,6 +1420,7 @@
       "name": "Stackable Small Parts Storage Box",
       "category": "boxes",
       "thumb": "cat-stackable-parts-box.jpg",
+      "mwId": "2528677-stackable-small-parts-storage-box-print-in-place",
       "downloads": "3.3k",
       "prints": "2.4k",
       "likes": "1.2k",
@@ -1408,75 +1428,48 @@
       "generatorLabel": "3D Box Generator"
     },
     {
-      "id": "threaded-and-twist-containers",
-      "name": "Threaded & Twist-Lock Containers",
-      "category": "boxes",
-      "thumb": "cat-threaded-container.jpg",
-      "hoverThumb": "cat-twist-container.jpg",
-      "downloads": "3.0k",
-      "prints": "1.7k",
-      "likes": "730"
-    },
-    {
-      "id": "retro-handheld-keychains",
-      "name": "Mini Retro Handheld Keychains",
-      "category": "fidgets-gifts",
-      "thumb": "cat-retro-handhelds.jpg",
-      "downloads": "5.1k",
-      "prints": "4.2k",
-      "likes": "5.7k"
-    },
-    {
-      "id": "folding-love-envelope",
-      "name": "I Love You More Folding Envelope",
-      "category": "fidgets-gifts",
-      "thumb": "cat-folding-envelope.jpg",
-      "downloads": "4.4k",
-      "prints": "3.8k",
-      "likes": "1.6k"
-    },
-    {
       "id": "keychain-carabiner-models",
-      "name": "Keychain Carabiner & Print-in-Place Chain",
+      "name": "3D Printed Keychain Carabiner Generator",
       "category": "fidgets-gifts",
-      "thumb": "keychain-carabiner.png",
-      "downloads": "4.2k",
-      "prints": "687",
+      "thumb": "cat-keychain-carabiner.jpg",
+      "mwId": "3492962-3d-printed-keychain-carabiner-generator-l-no-cad",
+      "downloads": "2.8k",
+      "prints": "692",
       "likes": "2.3k",
       "generatorId": "keychain-carabiner",
       "generatorLabel": "Carabiner Generator"
     },
     {
-      "id": "industrial-headphone-hook",
-      "name": "Industrial Clamp-On Headphone Hook",
-      "category": "desk-home",
-      "thumb": "headphone-hook.png",
-      "hoverThumb": "cat-headphone-tray.jpg",
-      "mwId": "2483947",
-      "downloads": "14.4k",
-      "prints": "12.0k",
-      "likes": "2.8k"
-    },
-    {
-      "id": "shine-through-thocky-keycaps",
-      "name": "Shine-Through & Thocky Keycap Sets",
-      "category": "desk-home",
-      "thumb": "keycap.png",
-      "mwId": "2959969",
-      "downloads": "6.9k",
-      "prints": "1.5k",
-      "likes": "4.4k",
-      "generatorId": "keycap",
-      "generatorLabel": "Keycap Generator"
+      "id": "parametric-round-threaded-container",
+      "name": "Parametric Round Threaded Container",
+      "category": "boxes",
+      "thumb": "cat-threaded-container.jpg",
+      "mwId": "899826-parametric-round-threaded-container",
+      "downloads": "2.1k",
+      "prints": "1.1k",
+      "likes": "407"
     },
     {
       "id": "designer-coffee-dispenser",
       "name": "Designer Instant Coffee Dispenser",
       "category": "desk-home",
       "thumb": "cat-coffee-dispenser.jpg",
+      "mwId": "910659-designer-instant-coffee-dispenser",
       "downloads": "1.9k",
       "prints": "983",
       "likes": "876"
+    },
+    {
+      "id": "thocky-blank-keycaps",
+      "name": "Thocky Blank Keycaps for Cherry Stem",
+      "category": "desk-home",
+      "thumb": "cat-thocky-blank-keycaps.jpg",
+      "mwId": "1803145-thocky-blank-keycaps-for-cherry-stem-no-supports",
+      "downloads": "1.3k",
+      "prints": "787",
+      "likes": "298",
+      "generatorId": "keycap",
+      "generatorLabel": "Keycap Generator"
     }
   ]
 }

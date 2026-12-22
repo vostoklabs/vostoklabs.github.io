@@ -66,17 +66,27 @@ export function metaLine(g: Generator): string {
 }
 
 function thumb(g: Generator, alt: string): HTMLElement {
-  return el('img', { className: 'hub-thumb', attrs: { src: thumbPath(g), alt, loading: 'lazy', width: '800', height: '600' } });
+  const small = thumbPath(g);
+  const large = thumbLargePath(g);
+  return el('img', {
+    className: 'hub-thumb',
+    attrs: {
+      src: small,
+      srcset: `${small} 800w, ${large} 1200w`,
+      sizes: '(max-width: 600px) 100vw, (max-width: 1100px) 50vw, 320px',
+      alt,
+      loading: 'lazy',
+      width: '800',
+      height: '600',
+    },
+  });
 }
 
-/** One quiet traction or capability line for a generator card, when recorded in the registry. */
+/** Verified MakerLab/MakerWorld download count for a generator card, formatted consistently as "<N> downloads". */
 export function generatorProof(g: Generator): string | null {
   const st = (g as Generator & { stats?: GeneratorStatsShape }).stats;
-  if (!st) return null;
-  if (st.exports) return `${st.exports} exports`;
-  if (st.downloads) return st.downloads.includes('series') ? st.downloads : `${st.downloads} downloads`;
-  if (st.highlight) return st.highlight;
-  return null;
+  const count = st?.downloads ?? st?.exports;
+  return count ? `${count} downloads` : null;
 }
 
 /** The catalogue card: the picture and the name go to the product page; the buttons are the

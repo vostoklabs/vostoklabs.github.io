@@ -27,10 +27,8 @@ export interface CatalogueModel {
   blurb?: string;
   /** Cover file name in /thumbs/ (compiled to WebP by images-plugin.ts). */
   thumb: string;
-  /** Optional second-angle cover file name in /thumbs/ shown on hover. */
-  hoverThumb?: string;
-  /** Numeric MakerWorld model id (appended to BRAND.urls.makerworldModel), or omitted for profile link. */
-  mwId?: string;
+  /** MakerWorld model path segment (e.g. '1049492-small-slide-box-with-japanese-pattern-no-support'), appended to BRAND.urls.makerworldModel. */
+  mwId: string;
   /** Short uppercase trait pill on the photo stage (e.g. 'Best seller', 'Print-in-place'). */
   badge?: string;
   downloads: string;

@@ -4,7 +4,7 @@
 import { BRAND } from '@vostok/brand';
 import { el, linkButton } from '@vostok/ui-kit';
 import { fmtPrice, live, productPath, registry } from './content';
-import { thumbFor } from './pictures';
+import { largeFor, thumbFor } from './pictures';
 
 export type CatalogueCategoryInput = 'boxes' | 'fidgets-gifts' | 'desk-home';
 
@@ -14,8 +14,7 @@ export interface CatalogueModelInput {
   category: CatalogueCategoryInput | string;
   blurb?: string;
   thumb: string;
-  hoverThumb?: string;
-  mwId?: string;
+  mwId: string;
   badge?: string;
   downloads: string;
   prints?: string;
@@ -47,18 +46,22 @@ export function catalogueCard(m: CatalogueModelInput): HTMLElement {
   const href = catalogueHref(m);
   const targetGen = m.generatorId ? live.find((g) => g.id === m.generatorId) : undefined;
 
+  const smallSrc = thumbFor(m.thumb);
+  const largeSrc = largeFor(m.thumb);
   const mediaChildren: HTMLElement[] = [
     el('img', {
       className: 'hub-thumb hub-cat-card__img',
-      attrs: { src: thumbFor(m.thumb), alt: '', loading: 'lazy', width: '800', height: '600' },
+      attrs: {
+        src: largeSrc,
+        srcset: `${smallSrc} 800w, ${largeSrc} 1200w`,
+        sizes: '(max-width: 600px) 100vw, (max-width: 1024px) 50vw, 480px',
+        alt: '',
+        loading: 'lazy',
+        width: '1000',
+        height: '750',
+      },
     }),
   ];
-  if (m.hoverThumb) {
-    mediaChildren.push(el('img', {
-      className: 'hub-thumb hub-cat-card__img hub-cat-card__img--alt',
-      attrs: { src: thumbFor(m.hoverThumb), alt: '', loading: 'lazy', width: '800', height: '600' },
-    }));
-  }
 
   const statCell = (value: string, label: string) =>
     el('div', { className: 'hub-cat-card__stat' }, [

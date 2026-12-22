@@ -115,18 +115,6 @@
   object-fit: cover;
 }
 
-.hub-cat-card__img--alt {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity var(--dur-in-sm) var(--ease-standard);
-}
-
-.hub-cat-card:hover .hub-cat-card__img--alt,
-.hub-cat-card:focus-within .hub-cat-card__img--alt {
-  opacity: 1;
-}
-
 .hub-cat-card__body {
   flex: 1;
   display: flex;
