@@ -120,7 +120,7 @@ for (const f of assetFiles) {
  *    fetch hook never sees them and every thumbnail would come up broken.
  *  - `Worker` — `new Worker(<path>)` cannot load from file://, so the one worker
  *    becomes a Blob built from its own source. Matched by filename, which the
- *    offline vite config pins so it is not a hash.
+ *    offline vite config pins so it is not a hash. What it fetches comes from the page.
  *
  *  Patching the prelude rather than the bundle is what keeps this from breaking the
  *  next time the minifier writes a worker URL differently. */
@@ -227,17 +227,37 @@ if (W_SRC) {
     // blob: address — and a blob: address is not a valid base, so every asset URL the worker
     // builds at start-up (its copy of the font map, 242 of them) throws "Invalid URL" and
     // the worker dies before the first job. A URL shim resolves those against the page's
-    // folder instead; the worker never fetches them, it only has to survive naming them.
+    // folder instead. A file the worker does fetch (a font, by the address the page gave it) is
+    // asked of the page, which has the map, through a port of its own: the first message, which
+    // the app's own listeners never see.
     var SHIM = '(function(){var DIR=' + JSON.stringify(DIR) + ';var U=self.URL;' +
       'function S(u,b){if(b!==undefined&&String(b).indexOf("blob:")===0)b=DIR;' +
       'return b===undefined?new U(u):new U(u,b);}S.prototype=U.prototype;' +
       'for(var k in U)try{S[k]=typeof U[k]==="function"?U[k].bind(U):U[k];}catch(e){}' +
       'S.createObjectURL=U.createObjectURL.bind(U);S.revokeObjectURL=U.revokeObjectURL.bind(U);' +
       'if(U.canParse)S.canParse=U.canParse.bind(U);if(U.parse)S.parse=U.parse.bind(U);' +
-      'self.URL=S;})();\\n';
+      'self.URL=S;' +
+      'var F=self.fetch.bind(self),P,Q=[],N=0,W={};' +
+      'self.addEventListener("message",function h(e){if(!e.data||!e.data.offlineFiles)return;' +
+      'e.stopImmediatePropagation();self.removeEventListener("message",h);P=e.data.offlineFiles;' +
+      'P.onmessage=function(m){var w=W[m.data.id];delete W[m.data.id];' +
+      'm.data.bytes?w[0](new Response(m.data.bytes)):w[1](new TypeError("Failed to fetch"));};' +
+      'Q.splice(0).forEach(function(q){P.postMessage(q);});});' +
+      'self.fetch=function(i,o){var u=String(i&&i.url||i);if(u.indexOf(DIR)!==0)return F(i,o);' +
+      'return new Promise(function(y,n){var q={id:++N,url:u};W[q.id]=[y,n];P?P.postMessage(q):Q.push(q);});};' +
+      '})();\\n';
     if (!blob) blob = URL.createObjectURL(new Blob([SHIM, W_SRC], { type: 'text/javascript' }));
     var o = {}; for (var p in opts) o[p] = opts[p]; o.type = 'classic';
-    return new _W(blob, o);
+    var w = new _W(blob, o);
+    var ch = new MessageChannel();
+    ch.port1.onmessage = function(m){
+      var k = key(m.data.url), id = m.data.id;
+      (k ? _fetch(A[k]).then(function(r){ return r.arrayBuffer(); }) : Promise.reject()).then(
+        function(b){ ch.port1.postMessage({ id: id, bytes: b }, [b]); },
+        function(){ ch.port1.postMessage({ id: id }); });
+    };
+    w.postMessage({ offlineFiles: ch.port2 }, [ch.port2]);
+    return w;
   };
   window.Worker.prototype = _W.prototype;
 }

@@ -235,7 +235,7 @@ function licenceOf(appDir, name, extraDirs = []) {
     const j = JSON.parse(readFileSync(c, 'utf8'));
     const license = typeof j.license === 'string' ? j.license : j.license?.type
       ?? (Array.isArray(j.licenses) ? j.licenses.map((l) => l.type ?? l).join(' OR ') : undefined);
-    if (license) return { version: j.version, license, text: licenceFileIn(join(c, '..')) };
+    if (license) return { version: j.version, license, text: licenceFileIn(join(c, '..')) ?? (license === 'MIT' ? mitTextFor(join(c, '..'), j) : null) };
   }
   return null;
 }
@@ -246,6 +246,31 @@ function licenceFileIn(dir) {
   const file = readdirSync(dir).find((f) => /^(licen[cs]e|copying)(\.(md|txt))?$/i.test(f));
   return file ? readFileSync(join(dir, file), 'utf8').split('\r\n').join('\n').trim() : null;
 }
+
+/** A package under the MIT licence with no licence file says who holds the copyright at the top of
+ *  its code (qrcode-generator does). The notice still has to travel, so it is written from that. */
+function mitTextFor(dir, pkg) {
+  const main = join(dir, pkg.main ?? 'index.js');
+  const holder = existsSync(main) ? /^\W*(Copyright \(c\) .+?)\s*$/im.exec(readFileSync(main, 'utf8').slice(0, 2000))?.[1] : null;
+  return holder ? `MIT License\n\n${holder}\n\n${MIT_TERMS}` : null;
+}
+const MIT_TERMS = `Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
 
 /** Runtime libraries worth naming: the ones whose code can be in the shipped bundle.
  *
