@@ -1,0 +1,37 @@
+{
+  "name": "love-gifts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "build:offline": "node ../../scripts/offline.mjs love-gifts",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node tools/test.mjs"
+  },
+  "dependencies": {
+    "@vostok/brand": "workspace:*",
+    "@vostok/clicker": "workspace:*",
+    "@vostok/export": "workspace:*",
+    "@vostok/fonts": "workspace:*",
+    "@vostok/laser": "workspace:*",
+    "@vostok/manifold": "workspace:*",
+    "@vostok/plates": "workspace:*",
+    "@vostok/qr": "workspace:*",
+    "@vostok/shapes": "workspace:*",
+    "@vostok/symbols": "workspace:*",
+    "@vostok/ui-kit": "workspace:*",
+    "@vostok/viewer": "workspace:*",
+    "@vostok/watermark": "workspace:*",
+    "manifold-3d": "^3.0.1",
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.171.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  },
+  "description": "Personal love and Valentine gifts to print: pick one, type your names, download."
+}

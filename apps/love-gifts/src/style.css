@@ -1,0 +1,29 @@
+/* App-specific styles only: the page frame, the panels and every control are the kit's. */
+
+/* The editor fills the window; its panels scroll, the page does not. Clipped, not hidden: a
+   hidden overflow is a scroll container, and Download would not stay at the foot of a phone. */
+.lg-editor { overflow: clip; }
+
+/* The viewer mounts its canvas here; it fills the stage behind the overlays. */
+.lg-stage-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.lg-stage-canvas canvas { display: block; }
+
+/* The gift's name under All gifts. */
+.lg-title { padding: 0 var(--space-1); }
+
+/* A field for words, and under it the size and turn of the symbol clicked in them. */
+.lg-words { display: grid; gap: var(--space-2); }
+
+/* A date in one row: the month is the longest word. */
+.lg-date { display: grid; grid-template-columns: 1fr 1.7fr 1.2fr; gap: var(--space-2); }
+.lg-date > * { min-width: 0; }
+.lg-nothing { margin: 0; color: var(--muted); }
+
+/* The ideas, one under the other; the lines of the help. */
+.lg-ideas { display: grid; gap: var(--space-2); }
+.lg-help { display: grid; gap: var(--space-3); }
+.lg-help p { margin: 0; }

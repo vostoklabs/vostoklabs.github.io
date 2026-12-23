@@ -1229,6 +1229,91 @@
       ]
     },
     {
+      "id": "love-gifts",
+      "name": "Love Gift Studio",
+      "route": "app",
+      "status": "live",
+      "appUrl": "/love-gifts/",
+      "installable": true,
+      "offlineFile": "love-gifts.html",
+      "blurb": "39 gifts with your names on them: keychains, boxes and clickers.",
+      "topics": [
+        "keychains",
+        "boxes",
+        "fidgets"
+      ],
+      "process": "3d-print",
+      "intro": "Love Gift Studio makes personal gifts for Valentine's Day, an anniversary or any other day, printed on a Bambu Lab printer. Pick a gift, type your names and download a 3MF.\n\nThere are 39 to pick from: keychains with a name, a date or a QR code that opens your song, and pairs that fit together, like a puzzle heart. Boxes for a ring, for chocolates or for a small present with a bow on top. Clickers with your name on the buttons, love coupons, cards for the whole class, a little sign, a cake topper and a ring dish.\n\nYour names come along from one gift to the next, so you can see them on everything before you choose. Change the font, the colors and the size, put symbols between your words, and look at the plate before you print. Need one for everybody? Paste a list of names.\n\nEvery gift prints without supports. The clickers also need an MX keyboard switch, which you push in after printing.",
+      "features": [
+        [
+          "39 gifts",
+          "Keychains, couple keychains, boxes, cards, clickers, games, signs and things for the home."
+        ],
+        [
+          "Names come along",
+          "Type them once and they are on every gift you open next."
+        ],
+        [
+          "Pairs that fit together",
+          "A puzzle heart, puzzle pieces, two halves and two tags, with a looser or a tighter fit."
+        ],
+        [
+          "Boxes that open",
+          "A ring box, a heart with two lids, a storybook, a matchbox and a gift box with a bow."
+        ],
+        [
+          "Fonts and symbols",
+          "Pick a font and add hearts, paws, stars and other symbols to your words."
+        ],
+        [
+          "With or without an AMS",
+          "The words in a second color, or most gifts in one color."
+        ]
+      ],
+      "media": [
+        {
+          "type": "image",
+          "src": "/media/love-gifts/keychains.jpg",
+          "alt": "Keychains: puzzle pieces, a broken heart in two halves, a low-poly heart, a song with its QR code, pixel hearts and a tag with two names"
+        },
+        {
+          "type": "image",
+          "src": "/media/love-gifts/boxes.jpg",
+          "alt": "Boxes, open: a gift box with a bow, a heart box with a message inside, a heart with two lids and a matchbox"
+        },
+        {
+          "type": "image",
+          "src": "/media/love-gifts/clickers.jpg",
+          "alt": "Clickers: a heart with its switch showing, I love you, a name in four keys and a candy heart"
+        },
+        {
+          "type": "image",
+          "src": "/media/love-gifts/letters-and-cards.jpg",
+          "alt": "A letter that opens, a card with a heart to keep, love coupons and cards for a class"
+        },
+        {
+          "type": "image",
+          "src": "/media/love-gifts/keepsakes.jpg",
+          "alt": "Two names that stand on a shelf, a storybook box, a ring dish and a little caution sign that says I love you"
+        },
+        {
+          "type": "image",
+          "src": "/media/love-gifts/app-1.jpg",
+          "alt": "The front page with all the gifts"
+        },
+        {
+          "type": "image",
+          "src": "/media/love-gifts/app-2.jpg",
+          "alt": "A puzzle heart with two names, its settings on the left"
+        },
+        {
+          "type": "image",
+          "src": "/media/love-gifts/app-3.jpg",
+          "alt": "A ring box, open, with a message in its lid"
+        }
+      ]
+    },
+    {
       "id": "large-box",
       "name": "Large Customizable Box",
       "route": "mw",

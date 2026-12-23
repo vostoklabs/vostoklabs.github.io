@@ -1,0 +1,65 @@
+{
+  "card": {
+    "bg": "#f1dfdc", "dir": [0, -1, 1.15], "fill": 0.9,
+    "table": [
+      ["bow-box", "closed", -90, 48, 22],
+      ["ring-box", "open", 2, 58, 0, "blush"],
+      ["heart-box", "closed", 92, 40, 8],
+      ["puzzle-heart", "together", -78, -40, 6],
+      ["heart-clicker", "together", -4, -30, -6, "blush"],
+      ["name-clicker", "together", 82, -38, 8, "night"]
+    ]
+  },
+  "icon": {
+    "bg": "#f1dfdc", "dir": [0, -1, 1.15], "fill": 0.84,
+    "table": [["bow-box", "closed", 0, 0, 22]]
+  },
+  "boxes": {
+    "bg": "#efe3dc", "dir": [0, -0.72, 1.3], "fill": 0.92,
+    "table": [
+      ["bow-box", "open", -84, 58, 0],
+      ["heart-box", "open", 88, 56, 0],
+      ["open-heart", "open", -84, -58, 0],
+      ["matchbox", "closed", 80, -50, 8, "blush"]
+    ]
+  },
+  "keychains": {
+    "bg": "#eadfe8", "dir": [0, -0.62, 1.3], "fill": 0.92,
+    "table": [
+      ["puzzle-pieces", "card", -68, 56, 8],
+      ["broken-heart", "card", 14, 50, -4],
+      ["low-poly", "card", 82, 46, 8],
+      ["our-song", "card", -88, -42, 10],
+      ["pixel-hearts", "card", -2, -26, 0],
+      ["two-names", "card", 82, -30, -12]
+    ]
+  },
+  "clickers": {
+    "bg": "#f1dfdc", "dir": [0, -1, 1.0], "fill": 0.86,
+    "table": [
+      ["heart-clicker", "apart", -52, 34, 0],
+      ["love-clicker", "together", 36, 36, -6],
+      ["name-clicker", "together", -34, -32, 6],
+      ["candy-clicker", "together", 48, -30, -8, "lilac"]
+    ]
+  },
+  "letters-and-cards": {
+    "bg": "#efe3dc", "dir": [0, -0.6, 1.3], "fill": 0.92,
+    "table": [
+      ["love-you-more", "open", -104, 44, 4],
+      ["naughty-pass", "closed", -102, -52, -4],
+      ["pocket-hug", "together", -10, 42, -4],
+      ["coupons", "closed", -4, -54, 4],
+      ["class-cards", "card", 118, -2, 0]
+    ]
+  },
+  "keepsakes": {
+    "bg": "#f1dfdc", "dir": [0, -1, 0.85], "fill": 0.9,
+    "table": [
+      ["names-heart", "standing", -58, 54, 0],
+      ["story-book", "closed", 62, 68, -18],
+      ["ring-dish", "rings", -52, -44, 0],
+      ["little-sign", "shown", 48, -48, -14]
+    ]
+  }
+}

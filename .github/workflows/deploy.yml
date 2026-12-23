@@ -190,6 +190,12 @@ jobs:
       - name: Copy 3D Box Generator to Hub Dist
         run: cp -r apps/box-generator/dist apps/hub/dist/box-generator
 
+      - name: Build Love Gift Studio
+        run: node scripts/site-app.mjs love-gifts
+
+      - name: Copy Love Gift Studio to Hub Dist
+        run: cp -r apps/love-gifts/dist apps/hub/dist/love-gifts
+
       # After every app is in place: each app's own copies of the fonts go, the ones the apps
       # were built to fetch (VITE_SITE_FONTS) are put there, and each app's stylesheet is pointed
       # at them. Checks first, and fails without changing anything if an app would lose a face.

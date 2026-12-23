@@ -61,7 +61,7 @@ export const BRAND = {
     },
   },
   stats: {
-    generators: 15,
+    generators: 16,
     makerworldModels: '107',
     makerworldSplit: '95 3D · 12 Laser',
     printProfiles: '180',

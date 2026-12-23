@@ -19,6 +19,7 @@ export const SUITES = [
   { name: 'photo-frame', dir: 'apps/photo-frame' },
   { name: 'pegboard', dir: 'apps/pegboard' },
   { name: 'box-generator', dir: 'apps/box-generator' },
+  { name: 'love-gifts', dir: 'apps/love-gifts' },
   { name: '@vostok/turned', dir: 'packages/turned' },
 ];
 
