@@ -1,18 +1,16 @@
 // Shared types: the walking-skeleton subset of the full data model.
 import type { CropBox, PaintLayer, PictureEdit } from '@vostok/trace';
+import type { BlockKeycap, BlockStyle, BlockTexture, Ring } from '@vostok/clicker/types';
 import type { LoopBase, ModelCutParams, ModelInfo, ModelMeta } from './model/types';
 import type { BottomPlace } from './geometry/bottomPlace';
 
-export type { PaintLayer, BottomPlace };
+export type { PaintLayer, BottomPlace, BlockKeycap, BlockStyle, BlockTexture, Ring };
 
 export type RGB = [number, number, number];
 
 /** The filament shelf the palette offers: the kit's ("Filament colours"), one list for every
  *  generator. Handed on from here so the files that read it need not know where it lives. */
 export { FILAMENTS } from '@vostok/ui-kit';
-
-/** A closed 2D ring (list of [x,y]); EvenOdd fill handles outer/hole nesting. */
-export type Ring = [number, number][];
 
 /** The bottom picture as the build takes it (`BuildParams.bottomArt`): traced regions and the
  *  picture's outline, normalised (longest side = 1, centred, Y-up). Of a region only
@@ -365,13 +363,6 @@ export type KeychainSide = 'left' | 'right' | 'top' | 'bottom';
 /** A row, a column, or a grid that wraps at `blockColumns`. A grid tiles cleanly in any shape
  *  now that the body is generated rather than assembled from CAD shells (geometry/keyBody.ts). */
 export type BlockOrientation = 'horizontal' | 'vertical' | 'grid';
-
-/** Letter blocks: walls between the keys, or none. */
-export type BlockStyle = 'walls' | 'open';
-/** Letter blocks: what the outside of the body looks like. */
-export type BlockTexture = 'smooth' | 'knurl' | 'ribs' | 'flutes' | 'dots' | 'chevron';
-/** Letter blocks: the keycap on every key, one of the Keycap generator's three MX 1u caps. */
-export type BlockKeycap = 'standard' | 'low' | 'thocky';
 
 /** Mesh payload (transferable). First 3 of each `numProp` stride are x,y,z. */
 export interface MeshData {

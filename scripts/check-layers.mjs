@@ -46,6 +46,7 @@ const LAYERS = [
   ['packages/patterns/', 'core'],
   ['packages/shapes/', 'core'], // shape maths: rings and islands in mm
   ['packages/keycaps/', 'core'], // how far a keycap can be cut shorter, and the cut
+  ['packages/clicker/', 'core'], // the parts a clicker is built from: pocket, post, key body
   ['packages/fonts/', 'core'],
   ['packages/manifold/', 'core'],
   ['packages/manifold-noeval/', 'core'],

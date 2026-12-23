@@ -2,10 +2,11 @@
 // All CSG happens here so the UI thread never blocks.
 import Module from 'manifold-3d';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
+import { placeSocket, placeStem, placeSwitch, toKeycapAsset } from '@vostok/clicker/load';
 import { readModel } from '@vostok/export/read';
 import { buildFitStrip } from '../geometry/fitStrip';
 import { buildClicker } from '../geometry/buildClicker';
-import { buildBlocks, type KeycapAsset, type KeycapSet } from '../geometry/buildBlocks';
+import { buildBlocks, type KeycapSet } from '../geometry/buildBlocks';
 import { BLOCK_KEYCAP_IDS, MX_SEAT } from '../geometry/blockKeycaps';
 import { prepareModel } from '../model/prepare';
 import { makeSwitchKit, seatPost } from '../model/switchKit';
@@ -60,18 +61,6 @@ function assetToSolid(wasm: any, buf: ArrayBuffer): { solid: any; info: string; 
   return { solid, info, xy: Math.max(size[0], size[1]) };
 }
 
-/** A keycap file (the keycap generator's own): shell mesh at the top level, the MX stem as its
- *  own body, and metadata describing its top and its stem. Authored in the same Z frame as the
- *  MX assets, so no re-anchoring is needed. */
-function toKeycapAsset(json: any): KeycapAsset | null {
-  if (!json?.positions || !json?.indices || !json?.meta) return null;
-  return {
-    shell: { positions: json.positions, indices: json.indices },
-    stem: json.stem ?? null,
-    meta: json.meta,
-  };
-}
-
 self.onmessage = async (e: MessageEvent<GeometryRequest>) => {
   const msg = e.data;
   try {
@@ -82,23 +71,11 @@ self.onmessage = async (e: MessageEvent<GeometryRequest>) => {
       stem?.delete?.();
       const a = assetToSolid(wasm, msg.socket);
       const b = assetToSolid(wasm, msg.stem);
-      // The socket and stem are authored in independent local frames (separate
-      // exports), so normalize each into the shared assembly frame — Z = 0 is the
-      // switch-plate top (where the switch latches), switch axis at the XY origin:
-      //  • Socket: center on its own bbox (the ~14 mm cutout is symmetric about the
-      //    axis) and drop its TOP face to Z = 0 — the updated socket has its flat
-      //    top at the plate/latch plane; it cuts downward (−Z) into the body.
-      //  • Stem: center on its own bbox (symmetric keycap mount). Keep its authored
-      //    Z — the stem top is the cap-underside rest height above the plate, which
-      //    is what makes the cap float proud of the body border.
-      const sbb = a.solid.boundingBox();
-      const scx = (sbb.min[0] + sbb.max[0]) / 2;
-      const scy = (sbb.min[1] + sbb.max[1]) / 2;
-      socket = a.solid.translate([-scx, -scy, -sbb.max[2]]);
-      const tbb = b.solid.boundingBox();
-      const tcx = (tbb.min[0] + tbb.max[0]) / 2;
-      const tcy = (tbb.min[1] + tbb.max[1]) / 2;
-      stem = b.solid.translate([-tcx, -tcy, 0]);
+      // The socket and stem are authored in independent local frames (separate exports), so each
+      // is normalized into the shared assembly frame (@vostok/clicker/load).
+      socket = placeSocket(a.solid);
+      const placed = placeStem(b.solid);
+      stem = placed.solid;
       a.solid.delete();
       b.solid.delete();
       modelStem?.delete?.();
@@ -110,39 +87,12 @@ self.onmessage = async (e: MessageEvent<GeometryRequest>) => {
         if (asset) keycapAssets[id] = asset;
       }
 
-      // The switch is DISPLAY-ONLY (a preview toggle) — no CSG, and nothing the build uses is
-      // measured off it (its sizes are written down: MX_SEAT, MX_BANDS). Parse it raw and place
-      // it in the assembly frame:
-      //  • XY: shift by the SAME amount as the stem so it stays coaxial with cap/socket.
-      //  • Z: AUTO-SEAT — drop the bottom of its widest section (the top-housing
-      //    shoulder that rests on the plate) to Z = 0 (the socket top / plate plane).
-      //    This is robust to the asset's authored Z, and lands the plunger at the cap
-      //    underside (the stem top), so the switch seats in the socket and meets the cap.
+      // The switch is DISPLAY-ONLY (a preview toggle): parsed raw and placed in the assembly frame.
       const sw = readModel(msg.switch, 'switch.3mf');
       const v = sw.positions;
-      let maxExtent = 0;
-      for (let i = 0; i < v.length; i += 3) {
-        v[i] -= tcx;
-        v[i + 1] -= tcy;
-        const e = Math.max(Math.abs(v[i]), Math.abs(v[i + 1]));
-        if (e > maxExtent) maxExtent = e;
-      }
-      const wide = maxExtent * 0.96; // the top housing is the single widest feature
-      let seatZ = Infinity;
-      for (let i = 0; i < v.length; i += 3) {
-        if (Math.max(Math.abs(v[i]), Math.abs(v[i + 1])) >= wide && v[i + 2] < seatZ) {
-          seatZ = v[i + 2];
-        }
-      }
-      let zmin = Infinity;
-      let zmax = -Infinity;
-      for (let i = 0; i < v.length; i += 3) {
-        v[i + 2] -= seatZ; // raise so the seating shoulder sits at Z = 0
-        if (v[i + 2] < zmin) zmin = v[i + 2];
-        if (v[i + 2] > zmax) zmax = v[i + 2];
-      }
+      const { lift, zmin, zmax } = placeSwitch(v, placed.x, placed.y);
       const switchMesh = { vertProperties: v, triVerts: sw.indices, numProp: 3 as const };
-      const switchInfo = `${(sw.indices.length / 3) | 0} tris, seated +${(-seatZ).toFixed(
+      const switchInfo = `${(sw.indices.length / 3) | 0} tris, seated +${lift.toFixed(
         2,
       )}mm, Z[${zmin.toFixed(2)},${zmax.toFixed(2)}]`;
       /* The clear column an MX switch needs, in millimetres, measured off the socket asset

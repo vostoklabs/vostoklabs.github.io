@@ -1,0 +1,39 @@
+{
+  "name": "@vostok/clicker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The parts every clicker is built from: the MX switch's pocket, the keycap post and its cross fit, the underside of a head and the slot in its base, the room a pressed button needs, the body round a row of keys, its keycaps, and the tunnel a key ring goes through. Solids in millimetres (manifold-3d), no DOM.",
+  "exports": {
+    "./load": "./src/load.ts",
+    "./switch-kit": "./src/switch-kit.ts",
+    "./stem-fit": "./src/stem-fit.ts",
+    "./fit": "./src/fit.ts",
+    "./head": "./src/head.ts",
+    "./ring-hole": "./src/ring-hole.ts",
+    "./key-body": "./src/key-body.ts",
+    "./key-caps": "./src/key-caps.ts",
+    "./key-parts": "./src/key-parts.ts",
+    "./cap-resize": "./src/cap-resize.ts",
+    "./skin": "./src/skin.ts",
+    "./types": "./src/types.ts",
+    "./assets/*": "./assets/*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "esbuild tests/parts.test.ts --bundle --platform=node --format=esm --external:manifold-3d --outfile=node_modules/.cache/parts.test.mjs --log-level=error && node node_modules/.cache/parts.test.mjs"
+  },
+  "dependencies": {
+    "@vostok/keycaps": "workspace:*",
+    "@vostok/manifold": "workspace:*",
+    "@vostok/shapes": "workspace:*",
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.171.0",
+    "@vostok/export": "workspace:*",
+    "esbuild": "^0.24.2",
+    "manifold-3d": "^3.0.1",
+    "typescript": "^5.7.2"
+  }
+}

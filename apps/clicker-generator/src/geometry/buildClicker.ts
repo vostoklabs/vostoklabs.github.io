@@ -19,6 +19,8 @@
 // Frame: Z = 0 is the switch plate top. socket cuts downward; stem rises to +Z.
 import { chamferCutter, csOf, ringsOf, extrude, revolve, withScope, type Keep } from '@vostok/manifold';
 import { placeShapes, ringBox } from '@vostok/shapes';
+import { cutSlots, hollowHead } from '@vostok/clicker/head';
+import { socketCutter } from '@vostok/clicker/switch-kit';
 import type { BuildParams, BuildRegion, ClickerPart, DesignLayout, EdgeSetting, EdgeStyle, PartGroup, Ring, RGB, SwitchPlacement } from '../types';
 import { getMarkSeed, markVoids, hardcodedVoids, type MarkVoid } from './identityMark';
 import { HOLE, findHoleBearing, planHole, snapToEdge, type HoleVoid } from './keychainHole';
@@ -159,11 +161,7 @@ function buildTracked(
   // IS scaling the pocket. The worker hands it to us already centred on its own XY bbox, so
   // scaling about the origin scales about its own centre. Z is never touched: the socket's top
   // face sits at Z 0 and the whole switch stack is hung off that.
-  const socketFit = params.socketFitPct ?? 0;
-  const socketSized: Solid =
-    Math.abs(socketFit) > 0.01
-      ? track(socket.scale([1 + socketFit / 100, 1 + socketFit / 100, 1]))
-      : socket;
+  const socketSized: Solid = socketCutter({ keep: track }, { socket }, params.socketFitPct ?? 0);
 
   const socketBB = socketSized.boundingBox();
   /** Half-extent of the switch pocket in XY — the radius inside which nothing can be buried. */
@@ -973,17 +971,6 @@ function buildTracked(
   const stemSized: Solid = track(stemFit.solid);
   if (!stemFit.applied) warnings.push('Switch stem fit could not be applied. The stem prints as designed.');
 
-  // The cached socket/stem solids are owned by the worker — rotate/translate into
-  // tracked copies rather than mutating or freeing them. Rotation spins the whole
-  // switch assembly (socket + stem + its clear column) about the axis, so the socket
-  // cut and the cap's stem stay mutually aligned at any angle.
-  const placeSolidAt = (s: Solid, sw: SwitchPlacement): Solid => {
-    const r = Math.abs(sw.rotation) > 0.001 ? track(s.rotate([0, 0, sw.rotation])) : s;
-    return Math.abs(sw.x) > 0.001 || Math.abs(sw.y) > 0.001 ? track(r.translate([sw.x, sw.y, 0])) : r;
-  };
-  const socketAts: Solid[] = applied.map((sw) => placeSolidAt(socketSized, sw));
-  const stemAts: Solid[] = applied.map((sw) => placeSolidAt(stemSized, sw));
-
   // Well = cap footprint (slip-fit) UNIONED with a guaranteed clear column over EACH
   // switch, so a concave outline or small cap can never wall off a socket. The body
   // border then wraps whatever shape the well becomes — it bulges out only where a
@@ -1076,9 +1063,7 @@ function buildTracked(
   // Cap skirt: a thin wall hanging from the cap perimeter down into the well.
   // The bottom of the skirt (the border of the top part) aligns exactly with the bottom
   // of the stem so that the top part can stand completely flat on a table.
-  const skirtThickness = 1.4;
   const skirtBottomZ = stemBB.min[2];
-  const skirtLen = slabBottomZ - skirtBottomZ;
 
   // The skirt is deliberately a PLAIN full-height wall: constant outer profile from the
   // cap plate to its bottom face, so the top part has one clean silhouette with no step
@@ -1330,53 +1315,20 @@ function buildTracked(
     const holePrism = extrudeAt(hole2D, slabTopZ - bottomZ + 0.02, bottomZ - 0.01);
     base = track(base.subtract(holePrism));
   }
-  for (const st of stemAts) base = track(base.add(st));
-  if (skirtLen > 0.4) {
-    // Root issue: any 2-D ring-minus-stemZone is algebraically identical to
-    // punching a notch in the border. The only notch-free approach is to ensure
-    // the skirt base plate's outer edge is already OUTSIDE the stem zone, so no
-    // material ever needs to be removed.
-    //
-    // Strategy: expand the skirt plate outward by unioning it with a rounded rect
-    // that is (12 + 2×skirtThickness) wide — guaranteeing the ring's INNER edge
-    // sits exactly at the 12 mm stem-clear boundary. The ring outer edge is wherever
-    // the original plate or this guard square is larger (whichever is further out).
-    // No subtraction → no notch → continuous border.
-    //
-    // Z flush: where skirtBasePlate exceeds the original cap plate we add a thin
-    // backing fill so the skirt top has something solid above it (no ledge/gap).
-    const stemGuard = 12 + 2 * skirtThickness; // inner edge lands exactly at ±6 mm around each stem
-    let skirtBasePlate: Section = plate;
-    for (const sw of applied) {
-      const stemGuardCs = track(track(CrossSection.square([stemGuard, stemGuard], true)).translate([sw.x, sw.y]));
-      skirtBasePlate = track(skirtBasePlate.add(stemGuardCs));
-    }
-    const skirtInner = track(skirtBasePlate.offset(-skirtThickness, 'Miter', 2.0));
-    if (!sectionIsEmpty(skirtInner)) {
-      const skirtRing = track(skirtBasePlate.subtract(skirtInner));
-      // +0.3 overlaps up into the plate so the union is volumetric (no coplanar seam).
-      const skirt = extrudeAt(skirtRing, skirtLen + 0.3, skirtBottomZ);
-      base = track(base.add(skirt));
-      // Fill any area where skirtBasePlate extends beyond the original cap plate,
-      // at the cap-underside level, so the skirt top is flush (no Z gap or step).
-      const skirtExtension = track(skirtBasePlate.subtract(plate));
-      if (!sectionIsEmpty(skirtExtension)) {
-        // Extend the fill all the way from the skirt bottom to the cap top face
-        // so the expanded area is level with the top surface — no step, no ledge.
-        const capFill = extrudeAt(skirtExtension, slabTopZ - skirtBottomZ, skirtBottomZ);
-        base = track(base.add(capFill));
-        // Running the fill to `slabTopZ` puts it on the PRINTED FACE: a blank base-colour lobe
-        // appended to the user's artwork. It is load-bearing (the skirt needs something solid
-        // above it) so it is not simply removable here, but it is the thing people screenshot,
-        // and silently altering someone's picture is worse than explaining it. A blank has no
-        // picture for the patch to show on: the whole top is that colour.
-        if (!params.blank && sectionArea(skirtExtension) > 2) {
-          warnings.push(
-            'The top was widened around the switch, so a plain patch shows on the design. Increase Size, or move the switch, to clear it.',
-          );
-        }
-      }
-    }
+  const head = hollowHead(wasm, track, {
+    face: base, plate, post: stemSized, switches: applied,
+    bottomZ: skirtBottomZ, undersideZ: slabBottomZ, topZ: slabTopZ,
+  });
+  base = head.solid;
+  // Where the outline runs too near a stem the head is wider than the plate, right up to the
+  // PRINTED FACE: a blank base-colour lobe appended to the user's artwork. It is load-bearing (the
+  // skirt needs something solid above it) so it is not simply removable here, but it is the thing
+  // people screenshot, and silently altering someone's picture is worse than explaining it. A blank
+  // has no picture for the patch to show on: the whole top is that colour.
+  if (!params.blank && head.widenedMm2 > 2) {
+    warnings.push(
+      'The top was widened around the switch, so a plain patch shows on the design. Increase Size, or move the switch, to clear it.',
+    );
   }
   parts.unshift(toPart(base, 'cap', 'top', params.baseFilamentRgb, 'top-base'));
 
@@ -1603,7 +1555,7 @@ function buildTracked(
 
   // Subtract the well and every socket afterwards to ensure the interior cavity is clean
   body = track(body.subtract(well));
-  for (const sk of socketAts) body = track(body.subtract(sk));
+  body = cutSlots(track, body, socketSized, applied);
 
   /* Hollow the underside.
 

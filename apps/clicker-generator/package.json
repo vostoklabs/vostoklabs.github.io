@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@vostok/brand": "workspace:*",
+    "@vostok/clicker": "workspace:*",
     "@vostok/export": "workspace:*",
     "@vostok/fonts": "workspace:*",
     "@vostok/keycaps": "workspace:*",

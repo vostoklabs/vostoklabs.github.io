@@ -9,14 +9,11 @@
   steppers' own grids, so a stepper shows them exactly.
 */
 
+import { POCKET_FIT_PCT, TOP_FIT_MM, type FitTable } from '@vostok/clicker/fit';
+
+export { POCKET_FIT_PCT, TOP_FIT_MM, type FitTable };
+
 export type FitChoice = 'looser' | 'standard' | 'snugger' | 'custom';
-export type FitTable = Readonly<Record<Exclude<FitChoice, 'custom'>, number>>;
-
-/** Switch stem fit (`stemFitMm`), in millimetres. */
-export const TOP_FIT_MM: FitTable = { looser: 0.2, standard: 0, snugger: -0.2 };
-
-/** Switch pocket fit (`socketFitPct`), in percent. */
-export const POCKET_FIT_PCT: FitTable = { looser: 2, standard: 0, snugger: -2 };
 
 /** The rows that stay live while the fit test shows, by the id they are found by: what the test
  *  tiles answer to (the top part's choice, Switch stem fit, Stem thickness), the "By hand" caption

@@ -52,6 +52,7 @@ apps/*/
 
 # Packages are private by default too.
 packages/*/
+!packages/clicker/
 !packages/export/
 !packages/fonts/
 !packages/keycaps/
@@ -153,6 +154,8 @@ apps/foldbox/tests/*
 !packages/patterns/tests/**
 !packages/shapes/tests/
 !packages/shapes/tests/**
+!packages/clicker/tests/
+!packages/clicker/tests/**
 !packages/keycaps/tests/
 !packages/keycaps/tests/**
 !packages/laser/tests/
@@ -183,11 +186,12 @@ packages/laser/tests/silhouettes.test.mjs
 # What the suites write while they run
 **/tests/.*
 
-# 3MF files: only app public assets are tracked
+# 3MF files: only app public assets and the clicker parts' own are tracked
 **/blocks/**/*.3mf
 **/blocks.3mf
 *.3mf
 !apps/*/public/**/*.3mf
+!packages/clicker/assets/*.3mf
 
 # Generated files
 result.json
