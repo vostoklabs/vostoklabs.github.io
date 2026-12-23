@@ -5,6 +5,7 @@
 
   Christmas opens on the sheet of silhouettes drawn for the `vostok:` set, in the sheet's order
   (SHEET in scripts/vostok-art.mjs), then the earlier members nothing on the sheet stands in for.
+  Love is what goes beside a heart: flowers, animals, sweets and small things. It holds no hearts.
   Every member is chosen to print: it reads as a filled silhouette raised on a curved or a flat
   surface, and the package's test holds each to the print rule at 12 mm, or at its own smallest
   size where it has one (tests/print-rule.mjs).
@@ -16,7 +17,10 @@ export interface SymbolCollection {
 }
 
 /** Every collection, in the order a picker would list them. */
-export const SYMBOL_COLLECTIONS: readonly SymbolCollection[] = [{ id: 'christmas', label: 'Christmas' }];
+export const SYMBOL_COLLECTIONS: readonly SymbolCollection[] = [
+  { id: 'christmas', label: 'Christmas' },
+  { id: 'love', label: 'Love' },
+];
 
 /** Each collection's members, best first. Ids, so a member can come from any set. */
 export const COLLECTION_MEMBERS: Readonly<Record<string, readonly string[]>> = {
@@ -47,5 +51,17 @@ export const COLLECTION_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'vostok:snow-burst', 'vostok:starry-sky', 'vostok:fairy-lights', 'material:cookie',
     'vostok:christmas-pudding', 'vostok:candy', 'vostok:teddy-bear', 'vostok:dove',
     'material:fireplace',
+  ],
+  love: [
+    'fluent:rose', 'vostok:ribbon-bow', 'vostok:teddy-bear', 'tabler:butterfly', 'tabler:cherry',
+    'vostok:dove', 'material:crown', 'tabler:diamond', 'material:local_florist', 'fluent:sparkles',
+    'tabler:moon', 'material:heart_smile', 'material:lock', 'material:key', 'material:mail',
+    'tabler:gift', 'material:music_note', 'tabler:puzzle', 'vostok:bow', 'material:family_home',
+    'vostok:rabbit', 'vostok:penguin', 'vostok:fox', 'vostok:owl', 'vostok:walking-polar-bear',
+    'tabler:ghost', 'material:cake', 'material:icecream', 'material:cookie', 'vostok:candy',
+    'vostok:hot-cocoa', 'material:wine_bar', 'material:spa', 'material:anchor', 'material:sailing',
+    'material:flight', 'fluent:rocket', 'material:sports_esports', 'material:sports_soccer',
+    'material:headphones', 'material:photo_camera', 'material:motorcycle', 'material:directions_car',
+    'material:local_fire_department', 'tabler:bolt', 'tabler:leaf', 'material:cloud', 'material:loyalty',
   ],
 };

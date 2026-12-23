@@ -468,7 +468,7 @@
 .ls-icon-library__search { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 12px; }
 .ls-icon-library__body { display: grid; grid-template-columns: 155px minmax(0,1fr); height: min(470px,55vh); }
 .ls-icon-categories { display: flex; flex-direction: column; overflow-y: auto; border-right: 1px solid var(--line); padding-right: 10px; gap: 2px; }
-.ls-icon-categories button { justify-content: flex-start; text-align: left; }
+.ls-icon-categories button { justify-content: flex-start; text-align: left; border-color: transparent; font-weight: inherit; }
 .ls-icon-categories button[aria-pressed="true"] { color: var(--accent); background: var(--panel-2); }
 .ls-icon-results { padding-left: 18px; min-width: 0; overflow-y: auto; }
 .ls-icon-results > p { margin: 0 0 12px; }

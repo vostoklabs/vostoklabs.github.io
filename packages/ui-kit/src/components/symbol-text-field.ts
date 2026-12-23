@@ -7,11 +7,12 @@ import {
   moveSymbol,
   removeSymbolAt,
   snapOffset,
+  textHistory,
 } from '../symbols/rules';
-import { textField } from './elements';
+import { textField, textareaField } from './elements';
 
 /*
-  One line of text with symbols in it.
+  A text with symbols in it: one line, or with `rows` several.
 
   The value is a plain string; a symbol is one private-use code point inside it (see
   `symbols/rules.ts`), and the app says what each one looks like through `renderSymbol`. While
@@ -19,7 +20,7 @@ import { textField } from './elements';
   undo. The first symbol swaps in a contenteditable line that draws each symbol as a token —
   click or Enter selects it, Delete or Backspace removes it, dragging moves it — and the input
   comes back when the last symbol goes. Both sit in one box that carries the field's border, so
-  the swap does not move a pixel.
+  the swap does not move a pixel. With `rows` the plain field is the kit's textarea instead.
 
   The field never learns where symbols are stored or how they are traced. It reports every
   edit through `onInput`, a selected token through `onSelectSymbol`, and takes new symbols
@@ -31,7 +32,7 @@ import { textField } from './elements';
   - `maxLength` counts code points, so a symbol is one character, and it is enforced on every
     path in: typing, pasting, dropping and `insertAtCaret`.
   - Pasted and dropped text arrives as plain text with each line break turned into a space;
-    Enter does nothing. It is one line.
+    Enter does nothing. It is one line. With `rows` line breaks stay, and Enter makes one.
   - The value is read from the editor's own structure, never from `textContent`, so a drawing
     that carries text of its own (an SVG `<title>`) cannot leak into it.
 */
@@ -44,6 +45,13 @@ export interface SymbolTextFieldOptions {
   /** Text; symbols are code points U+F0000–U+10FFFD. */
   value: string;
   placeholder?: string;
+  /** A "?" beside the label. */
+  help?: string;
+  /** Several lines, this many of them showing: a textarea in place of the input, its line breaks
+   *  in the value as "\n". Default: one line. */
+  rows?: number;
+  /** With `rows`: a few words rather than a list, as `textareaField({ compact })`. */
+  compact?: boolean;
   /** In code points. */
   maxLength?: number;
   /** A slot per character, such as a key per character on a row of keys: when the field is
@@ -54,6 +62,20 @@ export interface SymbolTextFieldOptions {
   hint?: string;
   /** A control beside the field, outside its box: the field's own "Add symbol" button. */
   action?: HTMLElement;
+  /** Where the action stands: level with the box, taking its width from it, or at the end of the
+   *  label's line, small, where it is in one place for a field of any height. Default 'side'. */
+  actionAt?: 'side' | 'label';
+  /** Undo, redo, copy and cut of the field's own from the first symbol on: the browser's loses its
+   *  steps when the field draws a token, and copies the text without the symbols. Default: on with
+   *  `rows`, else off. */
+  undo?: boolean;
+  /** The text as the app keeps it, asked after every edit and before it is stored: a symbol that was
+   *  copied can be given a character of its own. Character for character as long as it was, so the
+   *  caret and the steps to undo stay. Default: as it was typed. */
+  rewrite?(value: string): string;
+  /** Whether the text is only a sample: entering the field then selects all of it, so the first
+   *  key replaces it. Default never. */
+  isSample?(): boolean;
   /** The drawing for one symbol, about 24 px square. Null draws an empty dashed square, so a
    *  symbol the app no longer knows can still be seen and removed. */
   renderSymbol(char: string): Element | null;
@@ -61,6 +83,9 @@ export interface SymbolTextFieldOptions {
   symbolLabel?(char: string): string;
   /** Every edit the person makes, and every `insertAtCaret` that went in. Never `setValue`. */
   onInput(value: string): void;
+  /** The field was left with another text than it was entered with, or a symbol went in while the
+   *  focus was elsewhere: one step to undo. */
+  onCommit?(value: string): void;
   /** A token was selected (click, Enter, a drop, an insert), or the selected symbol left the
    *  text (null). */
   onSelectSymbol?(char: string | null): void;
@@ -76,9 +101,9 @@ export type SymbolTextFieldHandle = HTMLElement & {
    * Insert at the caret the field last had, replacing the text it had selected, cut to fit
    * `maxLength` (or, with `overwrite`, in place of the character at the caret). Fires
    * `onInput`, then — when `text` is one symbol — selects it and fires `onSelectSymbol`. False
-   * when nothing fitted.
+   * when nothing fitted. With `keep` the selected text stays, and the insert goes after it.
    */
-  insertAtCaret(text: string): boolean;
+  insertAtCaret(text: string, keep?: boolean): boolean;
   setHint(text: string): void;
   /** Takes effect on the next edit; text already over the new limit is left as it is. */
   setMaxLength(n: number | undefined): void;
@@ -95,6 +120,9 @@ const LINE_BREAKS = /\r\n?|\n/g;
 
 /** A text field that holds symbols as inline tokens. */
 export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHandle {
+  const multi = opts.rows !== undefined;
+  /** Text from outside, as a field of this many lines takes it. */
+  const plain = (text: string) => text.replace(LINE_BREAKS, multi ? '\n' : ' ');
   let value = opts.value;
   let max = opts.maxLength;
   let selected: string | null = null;
@@ -108,16 +136,24 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
   let composing = false;
   /** The value when an IME composition began: `maxLength` is held against it at the end. */
   let composedFrom: string | null = null;
+  /** The field's own steps, and whether they are in use yet: until the first token the plain field
+   *  has the browser's. */
+  const steps = opts.undo ?? multi ? textHistory(value) : null;
+  let ownUndo = false;
+  /** The text when the field was entered, or last reported to `onCommit`. */
+  let committed = value;
 
-  const field = textField({ label: opts.label, value, placeholder: opts.placeholder, onInput: () => plainInput() });
-  const input = field.field;
+  const common = { label: opts.label, value, placeholder: opts.placeholder, help: opts.help, onInput: () => plainInput() };
+  const field = multi ? textareaField({ ...common, rows: opts.rows, compact: opts.compact }) : textField(common);
+  const input: HTMLInputElement | HTMLTextAreaElement = field.field;
   input.autocomplete = 'off';
   input.spellcheck = false;
 
   const editor = el('div', {
-    className: 'vl-symbol-field__rich',
-    attrs: { contenteditable: 'true', role: 'textbox', 'aria-multiline': 'false', spellcheck: 'false' },
+    className: `vl-symbol-field__rich${multi ? ` vl-symbol-field__rich--lines${opts.compact ? ' vl-textarea--compact' : ''}` : ''}`,
+    attrs: { contenteditable: 'true', role: 'textbox', 'aria-multiline': String(multi), spellcheck: 'false' },
   });
+  if (multi) editor.style.setProperty('--rows', String(opts.rows));
   const label = field.querySelector('label');
   if (label) {
     label.id = uid('vl-symbol-label');
@@ -134,25 +170,36 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
   const root = el('div', {
     className: `vl-symbol-field${opts.inlineLabel ? ' vl-symbol-field--inline' : ''}`,
   }, [field]) as unknown as SymbolTextFieldHandle;
-  if (opts.action) root.append(opts.action);
+  if (opts.action && opts.actionAt === 'label') {
+    field.classList.add('vl-symbol-field__headed');
+    opts.action.classList.add('vl-symbol-field__corner');
+    field.append(opts.action);
+  } else if (opts.action) root.append(opts.action);
 
   /* ------------------------------------------------ reading the token editor */
 
   const isToken = (node: Node): node is HTMLElement => node instanceof HTMLElement && node.classList.contains(TOKEN);
+  /** The line breaks a node stands for by itself. The editor holds them as "\n"; a phone's keyboard
+   *  may still leave a <br>, or a <div> to a line. The last <br> only holds the last line open. */
+  const breakAt = (node: Node): number => {
+    if (!multi) return 0;
+    if (node.nodeName === 'BR') return node.nextSibling ? 1 : 0;
+    return node.nodeName === 'DIV' && node !== editor && node.previousSibling ? 1 : 0;
+  };
 
   /** How much of the value a node stands for: its text, with a token as its one symbol and
    *  nothing else — whatever text the drawing inside it holds. */
   const lengthOf = (node: Node): number => {
     if (node.nodeType === Node.TEXT_NODE) return (node as Text).data.length;
     if (isToken(node)) return (node.dataset.char ?? '').length;
-    let n = 0;
+    let n = breakAt(node);
     for (const child of Array.from(node.childNodes)) n += lengthOf(child);
     return n;
   };
   const textOf = (node: Node): string => {
     if (node.nodeType === Node.TEXT_NODE) return (node as Text).data;
     if (isToken(node)) return node.dataset.char ?? '';
-    let s = '';
+    let s = '\n'.repeat(breakAt(node));
     for (const child of Array.from(node.childNodes)) s += textOf(child);
     return s;
   };
@@ -166,6 +213,7 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
     else for (let i = 0; i < offset && i < node.childNodes.length; i++) at += lengthOf(node.childNodes[i]!);
     while (node !== editor) {
       if (isToken(node)) at = at > 0 ? lengthOf(node) : 0;
+      else at += breakAt(node);
       for (let s = node.previousSibling; s; s = s.previousSibling) at += lengthOf(s);
       const parent = node.parentNode;
       if (!parent) return value.length;
@@ -272,7 +320,11 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
 
   /** Show the right editor for the value, and redraw the tokens. */
   function paint() {
+    const was = rich;
     rich = hasSymbol(value);
+    ownUndo ||= rich;
+    // A textarea dragged taller stays as tall in the other editor.
+    if (multi && was !== rich) (rich ? editor : input).style.height = (rich ? input : editor).style.height;
     input.hidden = rich;
     editor.hidden = !rich;
     if (input.value !== value) input.value = value;
@@ -293,6 +345,8 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
       run = '';
     }
     nodes.push(document.createTextNode(run));
+    // A line break with nothing after it draws no line: this is what the caret stands on there.
+    if (multi) nodes.push(el('br'));
     editor.replaceChildren(...nodes);
   }
 
@@ -310,11 +364,13 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
 
   /* -------------------------------------------------------------- editing */
 
+  const kept = (next: string) => opts.rewrite?.(next) ?? next;
+
   /** An edit the person made: store it, report it, and let go of a selected symbol that is no
    *  longer in the text. */
   function edited(next: string) {
     if (next === value) return;
-    value = next;
+    value = kept(next);
     opts.onInput(value);
     if (selected !== null && !value.includes(selected)) {
       selected = null;
@@ -326,6 +382,7 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
    *  and put the caret after it if focus was in the field. */
   function commit(next: string, at: number, focus = hasFocus()) {
     edited(next);
+    steps?.note(value, at);
     caret = { start: at, end: at };
     paint();
     if (focus) focusAt(at);
@@ -348,8 +405,10 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
     }
     edited(next);
     const end = at ?? next.length;
+    steps?.note(value, end);
     caret = { start: end, end };
-    if (hasSymbol(value) !== rich) {
+    // Lines a keyboard made its own way are drawn again as this field keeps them.
+    if (value !== next || hasSymbol(value) !== rich || (multi && rich && Array.from(editor.children).some((n) => !isToken(n) && n !== editor.lastChild))) {
       paint();
       focusAt(end);
     }
@@ -378,9 +437,55 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
   editor.addEventListener('input', richInput);
   for (const type of ['keyup', 'mouseup', 'blur'] as const) editor.addEventListener(type, remember);
 
+  /** Text put in by the field itself, where the caret or the selection is. */
+  function put(text: string) {
+    const at = richSelection() ?? caret;
+    const edit = insertText(value, at.start, at.end, text, max);
+    if (edit) commit(edit.value, edit.caret, true);
+  }
+
+  /** One step back or forward in the field's own history. */
+  function step(back: boolean) {
+    const to = back ? steps?.undo() : steps?.redo();
+    if (!to) return;
+    const text = kept(to.value);
+    steps!.amend(text);
+    commit(text, to.caret, true);
+  }
+  if (steps) {
+    box.addEventListener('keydown', (e) => {
+      if (!ownUndo || composing || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key !== 'z' && key !== 'y') return;
+      e.preventDefault();
+      // On a symbol the page's own undo would take a step as well: it only leaves text alone.
+      e.stopPropagation();
+      step(key === 'z' && !e.shiftKey);
+    });
+    // The same from a phone's keyboard or a menu.
+    box.addEventListener('beforeinput', (e) => {
+      const type = (e as InputEvent).inputType;
+      if (!ownUndo || (type !== 'historyUndo' && type !== 'historyRedo')) return;
+      e.preventDefault();
+      step(type === 'historyUndo');
+    });
+    for (const type of ['copy', 'cut'] as const) {
+      editor.addEventListener(type, (e) => {
+        const at = richSelection();
+        if (!at || at.start === at.end) return;
+        e.preventDefault();
+        e.clipboardData?.setData('text/plain', value.slice(at.start, at.end));
+        if (type === 'cut') put('');
+      });
+    }
+  }
+
   editor.addEventListener('beforeinput', (e) => {
     const type = e.inputType;
-    if (type === 'insertParagraph' || type === 'insertLineBreak' || type.startsWith('format')) e.preventDefault();
+    if (multi && (type === 'insertParagraph' || type === 'insertLineBreak')) {
+      e.preventDefault();
+      put('\n');
+    } else if (type === 'insertParagraph' || type === 'insertLineBreak' || type.startsWith('format')) e.preventDefault();
   });
 
   const tokenOf = (target: EventTarget | null): HTMLElement | null => {
@@ -396,7 +501,7 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
   editor.addEventListener('keydown', (e) => {
     const t = tokenOf(e.target);
     if (!t) {
-      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Enter' && !multi) e.preventDefault();
       return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
@@ -411,10 +516,7 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
 
   editor.addEventListener('paste', (e) => {
     e.preventDefault();
-    const text = (e.clipboardData?.getData('text/plain') ?? '').replace(LINE_BREAKS, ' ');
-    const at = richSelection() ?? caret;
-    const edit = insertText(value, at.start, at.end, text, max);
-    if (edit) commit(edit.value, edit.caret, true);
+    put(plain(e.clipboardData?.getData('text/plain') ?? ''));
   });
 
   /* ---------------------------------------------------------- drag to move */
@@ -473,7 +575,7 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
     endDrag();
     const at = pointOffset(e.clientX, e.clientY) ?? value.length;
     if (from === null) {
-      const text = (e.dataTransfer?.getData('text/plain') ?? '').replace(LINE_BREAKS, ' ');
+      const text = plain(e.dataTransfer?.getData('text/plain') ?? '');
       const edit = text ? insertText(value, at, at, text, max) : null;
       if (edit) commit(edit.value, edit.caret);
       return;
@@ -488,6 +590,36 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
   /* ------------------------------------------------------------- the box */
 
   box.addEventListener('focusin', () => opts.onFocus?.());
+  if (opts.onCommit) {
+    // Read after the focus has settled: one editor taking over from the other is not leaving.
+    box.addEventListener('focusout', () => queueMicrotask(() => { if (!hasFocus()) report(); }));
+  }
+  if (opts.isSample) {
+    let entering = false;
+    for (const target of [input, editor]) {
+      target.addEventListener('mousedown', () => {
+        entering = !hasFocus();
+      });
+      target.addEventListener('focus', () => {
+        if (opts.isSample!()) selectAll();
+      });
+      // The click that enters the field would put the caret in it and drop the selection; the next
+      // one may.
+      target.addEventListener('mouseup', (e) => {
+        if (entering && opts.isSample!() && !tokenOf(e.target)) e.preventDefault();
+        entering = false;
+      });
+    }
+  }
+  function selectAll() {
+    if (rich) window.getSelection()?.selectAllChildren(editor);
+    else input.select();
+  }
+  function report() {
+    if (value === committed) return;
+    committed = value;
+    opts.onCommit?.(value);
+  }
   // The padding and the hint are part of the field: a press there focuses it.
   box.addEventListener('mousedown', (e) => {
     if (e.target !== box && e.target !== hint) return;
@@ -508,16 +640,18 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
     if (next === value) return;
     const focused = hasFocus();
     const at = focused ? caretNow() : next.length;
-    value = next;
+    value = committed = next;
     composedFrom = null;
+    steps?.reset(next);
     if (selected !== null && !value.includes(selected)) selected = null;
     caret = { start: snapOffset(value, at), end: snapOffset(value, at) };
     paint();
     if (focused) focusAt(at);
   };
-  root.insertAtCaret = (text) => {
-    const clean = text.replace(LINE_BREAKS, ' ');
-    const range = insertRange();
+  root.insertAtCaret = (text, keep = false) => {
+    const clean = plain(text);
+    const { start, end } = insertRange();
+    const range = keep ? { start: Math.max(start, end), end: Math.max(start, end) } : { start, end };
     let edit = insertText(value, range.start, range.end, clean, max);
     if (!edit && opts.overwrite && range.start === range.end && value) {
       // Full: the character after the caret gives up its slot, or the last one at the end.
@@ -528,7 +662,8 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
     }
     if (!edit) return false;
     commit(edit.value, edit.caret);
-    if (isSymbolChar(clean)) choose(clean);
+    if (!hasFocus()) report();
+    if (isSymbolChar(clean)) choose(Array.from(value.slice(0, edit.caret)).pop()!);
     return true;
   };
   root.setHint = (text) => {
@@ -548,7 +683,10 @@ export function symbolTextField(opts: SymbolTextFieldOptions): SymbolTextFieldHa
     paint();
     if (focused) focusAt(at);
   };
-  root.focus = () => focusAt(rich ? caret.end : (input.selectionEnd ?? value.length));
+  root.focus = () => {
+    focusAt(rich ? caret.end : (input.selectionEnd ?? value.length));
+    if (opts.isSample?.()) selectAll();
+  };
 
   root.setHint(opts.hint ?? '');
   paint();

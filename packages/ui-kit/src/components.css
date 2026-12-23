@@ -1454,7 +1454,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  margin-bottom: 6px;
 }
+.vl-swatches__head > .vl-swatches__label { margin-bottom: 0; }
 
 /* The picker chip: a colour wheel, not a swatch. It has to say "something else" at a glance
    rather than repeat whichever chip is already selected, so it paints the wheel until it is

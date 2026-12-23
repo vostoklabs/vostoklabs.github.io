@@ -100,7 +100,7 @@ export function openSymbolLibrary(opts: SymbolLibraryOptions): SymbolLibraryHand
   const categories = opts.categories.map((c) => {
     const b = button({
       label: c.label,
-      emphasis: 'ghost',
+      emphasis: 'secondary',
       onClick: () => {
         // Picking a category is a request to browse it, so a leftover search must not keep
         // overriding the choice.
@@ -207,7 +207,7 @@ export function openSymbolLibrary(opts: SymbolLibraryOptions): SymbolLibraryHand
     for (const entry of entries.slice(0, SHOWN)) {
       const tile = button({
         label: '',
-        emphasis: 'ghost',
+        emphasis: 'secondary',
         title: entry.source ? `${entry.label} · ${entry.source}` : entry.label,
         className: 'vl-symbol-library__tile',
         onClick: () => pick(entry),

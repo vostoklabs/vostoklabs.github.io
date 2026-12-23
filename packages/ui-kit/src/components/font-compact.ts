@@ -46,8 +46,8 @@ export interface CompactFontChooserOptions {
   featuredLabel?: string;
   /** Whole rows visible in the box; half of the next one shows under them. Default 5. */
   rows?: number;
-  /** How "All fonts" looks: `'tonal'` makes it a clear accent button. Default `'ghost'`. */
-  allButton?: 'ghost' | 'tonal';
+  /** How "All fonts" looks. Default `'tonal'`, a clear accent button. */
+  allButton?: 'secondary' | 'tonal';
 }
 
 export type CompactFontChooserHandle = HTMLElement & {
@@ -169,7 +169,7 @@ export function compactFontChooser(opts: CompactFontChooserOptions): CompactFont
   });
 
   const accept = opts.importAccept ?? '.ttf,.otf,.woff,.zip';
-  const all = button({ label: 'All fonts', icon: ICONS.search, emphasis: opts.allButton ?? 'ghost', onClick: openLibrary });
+  const all = button({ label: 'All fonts', icon: ICONS.search, emphasis: opts.allButton ?? 'tonal', onClick: openLibrary });
   root.append(pickSection(opts.caption ?? 'Font', captionId, box, all));
   if (opts.onImport) {
     const input = el('input', { attrs: { type: 'file', accept, hidden: '' } }) as HTMLInputElement;
@@ -180,7 +180,7 @@ export function compactFontChooser(opts: CompactFontChooserOptions): CompactFont
     });
     root.append(
       el('div', { className: 'vl-pick-scroll__actions' }, [
-        button({ label: 'Use your own font', icon: ICONS.upload, emphasis: 'ghost', onClick: () => input.click() }),
+        button({ label: 'Use your own font', icon: ICONS.upload, emphasis: 'secondary', onClick: () => input.click() }),
         input,
       ]),
     );

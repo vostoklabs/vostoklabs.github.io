@@ -11,6 +11,7 @@
     "./icons": "./src/icons.ts",
     "./symbol-groups": "./src/symbolGroups.ts",
     "./registry": "./src/registry.ts",
+    "./parse": "./src/parse.ts",
     "./weights": "./src/weights.ts",
     "./icon-font": "./src/iconFont.ts",
     "./vite": "./vite.js"

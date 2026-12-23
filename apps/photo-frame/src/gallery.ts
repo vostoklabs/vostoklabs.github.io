@@ -174,7 +174,7 @@ export function createGallery(opts: GalleryOptions): Gallery {
     answersRow.replaceChildren(
       ...chips,
       el('span', { className: 'pf-gallery__found', text: `${shown} ${shown === 1 ? 'design' : 'designs'}` }),
-      button({ label: 'Clear', emphasis: 'ghost', onClick: () => opts.setAnswers({ place: null, photo: null }) }),
+      button({ label: 'Clear', emphasis: 'secondary', onClick: () => opts.setAnswers({ place: null, photo: null }) }),
     );
   }
 

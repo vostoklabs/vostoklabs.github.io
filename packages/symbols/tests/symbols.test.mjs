@@ -364,9 +364,13 @@ check('every Material symbol is the glyph as the font fills it, to a thousandth'
     own.filter((e) => e.set !== 'vostok' || !(e.smallest > PRINT_SIZE)).map((e) => e.id).join(' '),
   );
 
+  const loveIds = S.COLLECTION_MEMBERS.love;
+  const love = S.listSymbols('love');
+  check(`Love lists every member, in its order, each once (${love.length})`, love.map((e) => e.id).join() === loveIds.join() && new Set(loveIds).size === loveIds.length, loveIds.filter((id) => !S.symbolById(id)).join(' '));
+
   const failing = [];
   const islands = [];
-  for (const e of [...list, ...all.filter((x) => x.set === 'vostok' && !ids.includes(x.id))]) {
+  for (const e of new Set([...list, ...love, ...all.filter((x) => x.set === 'vostok')])) {
     const size = e.smallest ?? PRINT_SIZE;
     const report = printReport(manifold, S.csOf, await S.symbolShapes(e.id, size));
     if (report.problems.length) failing.push(`${e.id} at ${size} mm: ${report.problems.join(', ')}`);

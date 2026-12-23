@@ -199,9 +199,7 @@ export function panelCredit(opts: PanelCreditOptions): HTMLElement {
     const updates = opts.updates;
     children.push(button({
       label: 'Updates',
-      // Secondary, not ghost. Ghost is borderless and reads as a caption sitting next to a
-      // byline that is also muted text — reported, twice, as "that is not a button". Secondary
-      // is the hairline-bordered rung, which is unmistakably one without out-shouting Export.
+      // The hairline-bordered rung: unmistakably a button without out-shouting Export.
       emphasis: 'secondary',
       icon: ICONS.history,
       className: 'vl-panel-credit__updates',

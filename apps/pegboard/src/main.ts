@@ -745,7 +745,7 @@ const header = generatorHeader({ title: 'Pegboard Studio', hideCredit: true });
 const reset = button({
   label: 'Reset this bin',
   icon: ICONS.rotateLeft,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     const keeps = Object.fromEntries((acc().resetKeeps ?? []).map((k) => [k, state()[k]]));
     states[accessoryId] = { ...acc().defaults, ...keeps };

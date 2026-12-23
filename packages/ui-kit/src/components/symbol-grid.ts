@@ -30,14 +30,23 @@ export interface CompactSymbolChooserOptions extends SymbolFilter {
   /** A pick, here or in "All icons": the same choice `openSymbolChooser`'s `onPick` hands back.
    *  A rejection is reported as a toast. */
   onChange(choice: SymbolChoice): void | Promise<void>;
+  /** Tiles of the app's own ahead of the library's, in this order: "None", or a shape the app draws
+   *  itself. A pick calls `onOwn` with its id, and `setValue` takes that id too. */
+  own?: { id: string; label: string; draw(): SVGElement | HTMLElement }[];
+  onOwn?(id: string): void;
+  /** A collection of the symbol library (its id, e.g. 'love') listed next, ahead of the popular
+   *  icons, and featured in "All icons". */
+  featured?: string;
   /** Whole rows visible in the box; half of the next one shows under them. Default 5. */
   rows?: number;
   /** The heading over the grid. Default "Icon". */
   caption?: string;
   /** The title of the "All icons" window. Default 'Symbols & icons'. */
   title?: string;
-  /** How "All icons" looks: `'tonal'` makes it a clear accent button. Default `'ghost'`. */
-  allButton?: 'ghost' | 'tonal';
+  /** What the button to the whole library says. Default "All icons". */
+  allLabel?: string;
+  /** How "All icons" looks. Default `'tonal'`, a clear accent button. */
+  allButton?: 'secondary' | 'tonal';
 }
 
 export type CompactSymbolChooserHandle = HTMLElement & {
@@ -93,8 +102,15 @@ export function compactSymbolGrid(opts: CompactSymbolChooserOptions, lib: Symbol
     return made;
   }
 
-  // Popular first, with no heading; then each category under its name, without repeats.
+  // The app's own first, then its collection and the popular ones, all with no heading; then each
+  // category under its name, without repeats.
   const parts: HTMLElement[] = [];
+  const own = new Set((opts.own ?? []).map((o) => o.id));
+  for (const o of opts.own ?? []) {
+    const t = tile(o.id, o.label, async () => o.draw() as SVGSVGElement);
+    order.push(t);
+    parts.push(t.tile);
+  }
   const add = (entries: SymbolEntry[]) => {
     for (const e of entries) {
       if (tiles.has(e.id)) continue;
@@ -103,6 +119,7 @@ export function compactSymbolGrid(opts: CompactSymbolChooserOptions, lib: Symbol
       parts.push(t.tile);
     }
   };
+  if (opts.featured) add(lib.list(opts.featured, filter));
   add(lib.list('popular', filter));
   for (const cat of lib.categories) {
     if (cat.id === 'popular' || cat.id === 'all') continue;
@@ -114,7 +131,7 @@ export function compactSymbolGrid(opts: CompactSymbolChooserOptions, lib: Symbol
   box.replaceChildren(...parts);
 
   /** A choice the grid does not hold (a pick from My icons, or a symbol in no category) takes
-   *  the first place, ahead of Popular, until another one replaces it. */
+   *  the first place, after the app's own and ahead of Popular, until another one replaces it. */
   let extra: Tile | null = null;
   /** The pick from "All icons" the extra place shows, handed back again when it is clicked. */
   let held: SymbolChoice | null = null;
@@ -123,11 +140,11 @@ export function compactSymbolGrid(opts: CompactSymbolChooserOptions, lib: Symbol
     if (extra) {
       extra.tile.remove();
       tiles.delete(extra.id);
-      order.shift();
+      order.splice(own.size, 1);
     }
     extra = tile(choice.id, choice.label, choice.draw);
-    order.unshift(extra);
-    box.prepend(extra.tile);
+    order.splice(own.size, 0, extra);
+    box.insertBefore(extra.tile, box.children[own.size] ?? null);
   }
 
   /** The selection and the one tab stop, in place. */
@@ -161,6 +178,7 @@ export function compactSymbolGrid(opts: CompactSymbolChooserOptions, lib: Symbol
   /** A tile of the grid chosen: marked at once, handed to the app with its shapes. */
   async function pick(id: string) {
     show(id);
+    if (own.has(id)) return opts.onOwn?.(id);
     const e = lib.byId(id);
     try {
       if (!e) {
@@ -209,13 +227,14 @@ export function compactSymbolGrid(opts: CompactSymbolChooserOptions, lib: Symbol
   }
 
   const all = button({
-    label: 'All icons',
+    label: opts.allLabel ?? 'All icons',
     icon: ICONS.search,
-    emphasis: opts.allButton ?? 'ghost',
+    emphasis: opts.allButton ?? 'tonal',
     onClick: () => {
       lib.open({
         ...filter,
         ...(opts.title ? { title: opts.title } : {}),
+        ...(opts.featured ? { featured: opts.featured } : {}),
         anchor: all,
         onPick: (choice) => {
           held = choice;

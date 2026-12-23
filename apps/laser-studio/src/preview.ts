@@ -217,7 +217,7 @@ export function createPreview(host: HTMLElement, opts: PreviewOptions = {}): Pre
   };
   const materialBar = el('div', { className: 'ls-material-bar' }, [
     sliderRow({ label: 'Thickness', value: 3, min: 1, max: 10, step: 0.5, unit: 'mm', help: 'Your sheet, for this preview only.', onInput: v => { thickness = v; if(last)materialPreview?.render(solidOf(last), thickness); } }),
-    button({ label: 'Reset view', emphasis: 'ghost', onClick: () => { materialPreview?.reset(); if(last)materialPreview?.render(solidOf(last), thickness); } }),
+    button({ label: 'Reset view', emphasis: 'secondary', onClick: () => { materialPreview?.reset(); if(last)materialPreview?.render(solidOf(last), thickness); } }),
   ]); materialBar.hidden = true;
   const note = el('p', { className: 'vl-hint' }); note.hidden = true;
   const legend = el('div', { className: 'ls-export-legend' }, [

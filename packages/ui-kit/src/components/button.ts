@@ -3,7 +3,7 @@ import { svgEl } from '../icons';
 
 /* The button, as a component rather than as a class name.
 
-   `.vl-btn` and its whole ladder — primary, secondary, ghost, icon, block, busy —
+   `.vl-btn` and its whole ladder — primary, secondary, icon, block, busy —
    have been in base.css since the kit shipped, and every app still built its own
    `<button>` and tried to remember the class. Mostly they did not: the clicker has
    `class="tab"`, `class="primary"` and `class="switch-pad-btn"`, and none of the
@@ -15,7 +15,6 @@ import { svgEl } from '../icons';
    adopting one is a one-line change and never a redesign. A component cannot be
    forgotten and cannot be half-applied. */
 
-/** Where the button sits on the emphasis ladder. One primary per view, at most. */
 /** Where the button sits on the emphasis ladder. One primary per view, at most.
  *
  *  `cta` is the rung ABOVE primary, and there is at most one in the whole app: the button
@@ -23,15 +22,17 @@ import { svgEl } from '../icons';
  *  exists to produce. The clicker's licence dialog is what forced it — its buy button was a
  *  `primary` sitting beside a `plain` "Not now", and next to the app's other primaries it read
  *  as one more blue button rather than as the offer. Widened here rather than restyled at the
- *  call site on purpose: a local class is how `.vl-btn` grew 163 impostors. */
-export type ButtonEmphasis = 'cta' | 'primary' | 'secondary' | 'tonal' | 'ghost' | 'plain';
+ *  call site on purpose: a local class is how `.vl-btn` grew 163 impostors.
+ *
+ *  Every rung looks like a button before the pointer reaches it. There used to be a `ghost`, gray
+ *  text with no edge until it was hovered; people read it as a caption and never pressed it. */
+export type ButtonEmphasis = 'cta' | 'primary' | 'secondary' | 'tonal' | 'plain';
 
 const EMPHASIS: Record<ButtonEmphasis, string> = {
   cta: 'vl-btn vl-btn--primary vl-btn--cta',
   primary: 'vl-btn vl-btn--primary',
   secondary: 'vl-btn vl-btn--secondary',
   tonal: 'vl-btn vl-btn--tonal',
-  ghost: 'vl-btn vl-btn--ghost',
   plain: 'vl-btn',
 };
 
@@ -112,7 +113,7 @@ export type ButtonHandle = HTMLButtonElement & {
 
 /** The standard button. `button({ label: 'Export', emphasis: 'primary' })`. */
 export function button(opts: ButtonOptions): ButtonHandle {
-  const classes = [EMPHASIS[opts.emphasis ?? 'plain']];
+  const classes = [EMPHASIS[opts.emphasis ?? 'plain'] ?? EMPHASIS.secondary];
   if (opts.block) classes.push('vl-btn--block');
   if (opts.className) classes.push(opts.className);
 
@@ -234,7 +235,7 @@ export interface LinkButtonOptions {
  * pattern this file exists to end.
  */
 export function linkButton(opts: LinkButtonOptions): HTMLAnchorElement {
-  const classes = [EMPHASIS[opts.emphasis ?? 'plain']];
+  const classes = [EMPHASIS[opts.emphasis ?? 'plain'] ?? EMPHASIS.secondary];
   if (opts.block) classes.push('vl-btn--block');
   if (opts.className) classes.push(opts.className);
   const node = el('a', {

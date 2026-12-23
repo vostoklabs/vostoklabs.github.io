@@ -207,9 +207,9 @@ export function createEditor(opts: EditorOptions): HTMLElement {
    *  unit switch after the gallery is back re-formats controls nobody can see, and a build still
    *  queued would draw into a stage nobody can see. */
   const leave = () => { stopUnits(); form.dispose(); loop.dispose(); };
-  const back = button({ label: 'All templates', icon: ICONS.arrowLeft, emphasis: 'ghost', title: 'Back to the gallery', onClick: () => { leave(); opts.onBack(); } });
+  const back = button({ label: 'All templates', icon: ICONS.arrowLeft, emphasis: 'secondary', title: 'Back to the gallery', onClick: () => { leave(); opts.onBack(); } });
   const reset = button({
-    label: 'Reset this design', icon: ICONS.rotateLeft, emphasis: 'ghost',
+    label: 'Reset this design', icon: ICONS.rotateLeft, emphasis: 'secondary',
     onClick: () => { Object.assign(values, defaultsOf(t)); form.sync(); rebuild(true); },
   });
 

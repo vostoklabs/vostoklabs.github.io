@@ -303,7 +303,7 @@ const header = generatorHeader({
 const reset = button({
   label: 'Reset all settings',
   icon: ICONS.rotateLeft,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     settings = { ...DEFAULT_SETTINGS, text: settings.text };
     showSettings();

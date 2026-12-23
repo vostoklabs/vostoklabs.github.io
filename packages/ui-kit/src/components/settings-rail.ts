@@ -106,7 +106,7 @@ export function settingsRail(opts: SettingsRailOptions): SettingsRailHandle {
     // After the body, not in it: `shown()` counts the body's rows, and a Reset is not one.
     if (item.reset) {
       const { label, onReset } = item.reset;
-      panel.append(el('div', { className: 'vl-settings-rail__reset' }, [button({ label, icon: ICONS.rotateLeft, emphasis: 'ghost', onClick: () => onReset() })]));
+      panel.append(el('div', { className: 'vl-settings-rail__reset' }, [button({ label, icon: ICONS.rotateLeft, emphasis: 'secondary', onClick: () => onReset() })]));
     }
     panels.append(panel);
     return { item, panel, body: panel.querySelector('.vl-section__body') as HTMLElement };

@@ -53,7 +53,7 @@ export function openWalkthrough(opts: WalkthroughOptions): void {
     body.replaceChildren(
       head(1, 'Where will it go?'),
       galleryGrid({ cards, minPx: 150, dense: true, aspect: '1 / 1' }),
-      foot(null, button({ label: 'Skip', emphasis: 'ghost', onClick: () => { answers = { ...answers, place: null }; photo(); } })),
+      foot(null, button({ label: 'Skip', emphasis: 'secondary', onClick: () => { answers = { ...answers, place: null }; photo(); } })),
     );
   }
 
@@ -69,10 +69,10 @@ export function openWalkthrough(opts: WalkthroughOptions): void {
       head(2, 'Which photo will go in?'),
       galleryGrid({ cards, minPx: 130, dense: true, aspect: '6 / 5' }),
       foot(
-        button({ label: 'Back', icon: ICONS.arrowLeft, emphasis: 'ghost', onClick: place }),
+        button({ label: 'Back', icon: ICONS.arrowLeft, emphasis: 'secondary', onClick: place }),
         button({
           label: 'Skip',
-          emphasis: 'ghost',
+          emphasis: 'secondary',
           onClick: () => {
             answers = { ...answers, photo: null };
             // Nothing answered: back to the gallery as it was.
@@ -101,7 +101,7 @@ export function openWalkthrough(opts: WalkthroughOptions): void {
       head(3, 'Pick a design', said),
       galleryGrid({ cards, minPx: 150, dense: true, aspect: '4 / 5' }),
       foot(
-        button({ label: 'Back', icon: ICONS.arrowLeft, emphasis: 'ghost', onClick: photo }),
+        button({ label: 'Back', icon: ICONS.arrowLeft, emphasis: 'secondary', onClick: photo }),
         button({
           label: `See all ${all.length} ${all.length === 1 ? 'design' : 'designs'}`,
           emphasis: 'secondary',

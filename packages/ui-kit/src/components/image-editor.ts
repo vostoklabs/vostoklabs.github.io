@@ -272,7 +272,7 @@ export function openImageEditor(opts: ImageEditorOptions): Promise<ImageEditorRe
     // ---- Stage top bar: view switch + contextual tools ----
     const resetCropBtn = button({
       label: 'Reset crop',
-      emphasis: 'ghost',
+      emphasis: 'secondary',
       onClick: () => {
         state.crop = null;
         crop.setValue(null);
@@ -479,7 +479,7 @@ export function openImageEditor(opts: ImageEditorOptions): Promise<ImageEditorRe
     });
     const resetToneBtn = button({
       label: 'Reset adjustments',
-      emphasis: 'ghost',
+      emphasis: 'secondary',
       onClick: () => {
         state.tone = { contrast: 0, exposure: 0, saturation: 0, brightness: 0 };
         contrastSlider.setValue(0);

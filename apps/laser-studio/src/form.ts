@@ -304,7 +304,7 @@ export function renderForm(opts: FormOptions): Form {
         // so, or it opens empty — a card's logo, a stand's symbol — which had the same trap: once
         // picked, nothing took it away. Hidden while there is nothing to remove.
         const clear = (f.clearable ?? f.value === '')
-          ? button({ label: 'Remove', icon: UI_ICONS.trash, emphasis: 'ghost', onClick: () => { set(''); change(f.key, ''); } })
+          ? button({ label: 'Remove', icon: UI_ICONS.trash, emphasis: 'secondary', onClick: () => { set(''); change(f.key, ''); } })
           : null;
         const set = (v: string | number | boolean) => {
           const item = readSymbols(values)[String(v)];
@@ -352,7 +352,7 @@ export function renderForm(opts: FormOptions): Form {
           onClick: () => openPatternGallery(String(values[f.key]), (id) => { show(id); change(f.key, id); }),
         });
         const surprise = button({
-          label: 'Surprise me', icon: UI_ICONS.zap, emphasis: 'ghost', title: 'A random tile, wearing a random look — the site calls it Inspire me',
+          label: 'Surprise me', icon: UI_ICONS.zap, emphasis: 'secondary', title: 'A random tile, wearing a random look — the site calls it Inspire me',
           onClick: async () => {
             const lib = await loadPatternLibrary();
             // (Never a tile the picker hides.)

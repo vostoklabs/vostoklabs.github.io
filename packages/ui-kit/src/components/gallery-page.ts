@@ -71,6 +71,8 @@ export interface GalleryPage {
   setGroup(id: string): void;
   /** Re-read which cards are hidden: the counts, the headings and the empty state follow. */
   refresh(): void;
+  /** Say something else in the line under the title. A page made without one gains it. */
+  setDescription(text: string): void;
 }
 
 /** The box the page scrolls in: the nearest ancestor that scrolls, or the window. */
@@ -108,10 +110,12 @@ export function galleryPage(opts: GalleryPageOptions): GalleryPage {
   const headSlot = el('div', { className: 'vl-gallery-page__head-slot' }, opts.headSlot ?? []);
   const railFoot = el('div', { className: 'vl-gallery-page__rail-foot' });
   const rail = el('aside', { className: 'vl-gallery-page__rail' }, [nav, railFoot]);
+  const headerOf = (description?: string) => generatorHeader({ title: opts.title, description, hostOwnsLinks: opts.hostOwnsLinks });
+  let header = headerOf(opts.description);
   const body = el('div', { className: 'vl-gallery-page__body' }, [
     el('header', { className: 'vl-gallery-page__header' }, [
       el('div', { className: 'vl-gallery-page__heading' }, [
-        generatorHeader({ title: opts.title, description: opts.description, hostOwnsLinks: opts.hostOwnsLinks }),
+        header,
         headSlot,
       ]),
       el('div', { className: 'vl-gallery-page__tools' }, opts.tools ?? []),
@@ -156,7 +160,7 @@ export function galleryPage(opts: GalleryPageOptions): GalleryPage {
       group && total > 0
         ? emptyState({
             title: `Nothing in ${group.label} matches`,
-            action: button({ label: `Show all ${total}`, emphasis: 'secondary', onClick: () => setGroup('all') }),
+            action: button({ label: `Show all ${total}`, emphasis: 'tonal', onClick: () => setGroup('all') }),
           })
         : (opts.empty?.() ?? emptyState({ title: 'Nothing to show' })),
     );
@@ -181,6 +185,12 @@ export function galleryPage(opts: GalleryPageOptions): GalleryPage {
     backToList();
   }
 
+  function setDescription(text: string) {
+    const next = headerOf(text);
+    header.replaceWith(next);
+    header = next;
+  }
+
   refresh();
-  return { root, setGroup, refresh };
+  return { root, setGroup, refresh, setDescription };
 }

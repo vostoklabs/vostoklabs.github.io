@@ -271,6 +271,10 @@ export interface Viewer {
   /** Show or hide the build plate. A hidden plate stays hidden through `setPlate` and theme
    *  changes, until it is shown again. */
   setPlateVisible(on: boolean): void;
+  /** Several build plates, by their centres in the model's coordinates, for a job that takes more
+   *  than one: give `setParts` the anchor `[0, 0, z]` with it, so the model stays on them. Default
+   *  one, at the origin. */
+  setPlateSpots(spots: readonly (readonly [number, number])[]): void;
   /** Start or stop the snow (`ViewerOptions.snow`). */
   setSnow(on: boolean): void;
   /** Draw a frame at the next chance, with `onDemand`: after changing the scene, the camera or
@@ -1524,6 +1528,10 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     setPartOffset(index, offset) {
       const m = partMeshes[index];
       if (m) m.position.set(offset[0], offset[1], offset[2]);
+      wantFrame();
+    },
+    setPlateSpots(spots) {
+      buildPlate.setSpots(spots);
       wantFrame();
     },
     setPlateVisible(on) {

@@ -89,7 +89,7 @@ function controls(host: Host<ModelSettings>) {
   const choose = button({
     label: 'Choose the side for the board',
     icon: ICONS.target,
-    emphasis: 'ghost',
+    emphasis: 'secondary',
     onClick: () => {
       if (choosing) return host.cancelPick();
       choosing = true;

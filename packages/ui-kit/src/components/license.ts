@@ -139,7 +139,7 @@ export function openLicenseModal(opts: LicenseModalOptions = {}): { close(): voi
   const closeIcon = iconButton({
     icon: ICONS.close,
     label: 'Close',
-    emphasis: 'ghost',
+    emphasis: 'secondary',
     className: 'vl-license-close',
     onClick: () => handle.close(),
   });

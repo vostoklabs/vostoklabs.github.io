@@ -826,7 +826,7 @@ const detailsSection = section({
 // ---------------------------------------------------------------------------
 // 5. CHROME — the header, Reset, the credit strip, and the export/save/load/help footer.
 // ---------------------------------------------------------------------------
-const back = button({ label: 'All templates', icon: ICONS.arrowLeft, emphasis: 'ghost', onClick: () => { location.hash = '#/'; } });
+const back = button({ label: 'All templates', icon: ICONS.arrowLeft, emphasis: 'secondary', onClick: () => { location.hash = '#/'; } });
 /** The open template's name and its line, under the way back. */
 const titleSlot = el('div');
 
@@ -834,7 +834,7 @@ const titleSlot = el('div');
 const reset = button({
   label: 'Reset all settings',
   icon: ICONS.rotateLeft,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     const { name, title, company, phone, email, website, qr, qrKind, qrLink, logo, logoMode, template, customColors } = settings;
     settings = { ...DEFAULT_SETTINGS, colors: {}, name, title, company, phone, email, website, qr, qrKind, qrLink, logo, logoMode, template, customColors };

@@ -272,9 +272,8 @@
 .vl-settings-rail__panels { min-width: 0; min-height: 0; overflow-y: auto; padding: var(--space-4); scrollbar-width: thin; }
 .vl-settings-rail__panels > .vl-section { border-top: 0; padding-top: 0; }
 .vl-settings-rail__panels .vl-section__body { gap: 18px; }
-/* A category's own Reset (`SettingsRailItem.reset`): at its foot, set apart from the last row, its
-   ghost button's padding pulled back so its icon lines up with the rows' left edge. */
-.vl-settings-rail__reset { margin-top: var(--space-4); margin-inline-start: calc(-1 * var(--control-pad-x)); }
+/* A category's own Reset (`SettingsRailItem.reset`): at its foot, set apart from the last row. */
+.vl-settings-rail__reset { margin-top: var(--space-4); }
 /* A `fill` category is open: it takes the panel's height and scrolls inside itself. */
 .vl-settings-rail__panels:has(> .vl-section--fill:not([hidden])) { display: flex; flex-direction: column; overflow-y: hidden; }
 /* Font cards in a category: two a row in the rail's panel (below), where the panel's usual
@@ -286,6 +285,15 @@
   .vl-app:has(> .vl-panel--left .vl-settings-rail) {
     grid-template-columns: minmax(352px, 25vw) minmax(0, 1fr) minmax(320px, 24.2vw);
   }
+}
+/* The wider left panel leaves a stage too narrow for the status line and the mouse hint side by
+   side: at 1280 the status line gives way a little, below that the hint goes. */
+@media (min-width: 1280px) and (max-width: 1360px) {
+  .vl-app:has(> .vl-panel--left .vl-settings-rail) .vl-stage-status { max-width: 36%; }
+}
+@media (min-width: 901px) and (max-width: 1279px) {
+  .vl-app:has(> .vl-panel--left .vl-settings-rail) .vl-stage:not(:has(> .vl-stage-status--folded)) > .vl-stage__hint { display: none; }
+  .vl-app:has(> .vl-panel--left .vl-settings-rail) .vl-stage-status { max-width: calc(100% - 2 * var(--space-4)); }
 }
 /* `settingsRail({ flush: true })`: the rail takes the panel's scroll from edge to edge and the open
    category scrolls instead of the panel, so the rail stays put. On a phone the panels stack: the

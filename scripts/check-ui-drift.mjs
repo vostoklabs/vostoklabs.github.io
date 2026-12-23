@@ -8,7 +8,7 @@
 
   `@vostok/ui-kit` has looked like a design system since it shipped, and for the chrome it
   is one. For the single most common control in the product it was a **stylesheet**:
-  `.vl-btn` and its whole ladder — primary, secondary, ghost, icon, block, busy — lived in
+  `.vl-btn` and its whole ladder — primary, secondary, icon, block, busy — lived in
   `base.css` with no `button()` anywhere, so every app built its own `<button>` and tried
   to remember the class by hand.
 
@@ -428,7 +428,7 @@ function stripInterpolations(value) {
 /*
   A class the code only ever looks up is a JS hook, not a style hook, and it is correct
   for no stylesheet to define it. `.reset-part-colors` is a real one: it sits beside
-  `vl-btn vl-btn--ghost vl-btn--block`, which carry all the styling, and exists purely so
+  `vl-btn vl-btn--secondary vl-btn--block`, which carry all the styling, and exists purely so
   the clicker can find that button again.
 */
 const queryHooks = new Set();

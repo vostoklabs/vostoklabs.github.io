@@ -176,7 +176,7 @@ export function startSimpleTour(steps: TourStep[], label = 'Quick tour'): () => 
 
   const skipBtn = button({
     label: 'Skip',
-    emphasis: 'ghost',
+    emphasis: 'secondary',
     onClick: () => cleanup(),
   });
   const backBtn = button({
@@ -369,7 +369,7 @@ export function openOnboarding(host: OnboardingHost): void {
 
   const closeWelcomeBtn = button({
     label: 'Close',
-    emphasis: 'ghost',
+    emphasis: 'secondary',
     onClick: () => {
       setOnboardingDismissed(dontShowAgain);
       modal.close();

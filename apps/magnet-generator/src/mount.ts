@@ -1895,7 +1895,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       if (overrides > 0) {
         const reset = button({
           label: `Reset ${overrides} recoloured shape${overrides === 1 ? '' : 's'}`,
-          emphasis: 'ghost',
+          emphasis: 'secondary',
           block: true,
           title: 'Put every individually recoloured shape back on its palette row',
           onClick: () => patch({ componentColors: {} }),
@@ -2014,7 +2014,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
 
       const setupBtn = button({
         label: 'Not sure? Walk me through it',
-        emphasis: 'ghost',
+        emphasis: 'secondary',
         block: true,
         onClick: () => void runWizard(),
       });

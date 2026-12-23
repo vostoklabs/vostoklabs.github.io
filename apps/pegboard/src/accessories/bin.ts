@@ -149,7 +149,7 @@ function layoutRow(): ValueRow<Layout> {
   const makeGridButton = button({ label: 'Make it a grid', icon: ICONS.grid, emphasis: 'secondary', onClick: () => setLayout(nearestGrid(current), true) });
   const edit = button({ label: 'Edit layout', icon: ICONS.layout, emphasis: 'secondary', onClick: () => host.showView('inside') });
   const resetLayout = button({
-    label: 'Reset layout', icon: ICONS.rotateLeft, emphasis: 'ghost',
+    label: 'Reset layout', icon: ICONS.rotateLeft, emphasis: 'secondary',
     onClick: () => {
       pick(null);
       setLayout(DEFAULT_LAYOUT, true);

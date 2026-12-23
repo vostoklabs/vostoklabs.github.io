@@ -1696,10 +1696,16 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
 /* Templates, presets, designs: a picture, a name, a line, a click. See gallery.ts. */
 .vl-gallery {
   --vl-gallery-min: 220px;
+  --vl-gallery-min-phone: var(--vl-gallery-min);
   --vl-gallery-aspect: 4 / 3;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--vl-gallery-min), 1fr));
   gap: var(--space-4);
+}
+/* `galleryGrid({ phoneMinPx })`: the smallest card on a phone, at the width where the gallery page
+   goes to one column. */
+@media (max-width: 760px) {
+  .vl-gallery { grid-template-columns: repeat(auto-fill, minmax(var(--vl-gallery-min-phone), 1fr)); }
 }
 
 .vl-gallery-card {
@@ -1856,6 +1862,9 @@ details.vl-section--collapsible > summary:hover > .vl-section__detail { color: v
     border-color var(--dur-hover) var(--ease-standard),
     box-shadow var(--dur-hover) var(--ease-standard);
 }
+/* `galleryCard({ photo: true })`: a picture with its own background goes to the tile's edges. */
+.vl-gallery-card--photo .vl-gallery-card__thumb { padding: 0; }
+.vl-gallery-card--photo .vl-gallery-card__thumb > img { object-fit: cover; }
 .vl-gallery-card--compact .vl-gallery-card__body { gap: 1px; padding: 0 2px; }
 .vl-gallery-card--compact .vl-gallery-card__name,
 .vl-gallery-card--compact .vl-gallery-card__blurb {

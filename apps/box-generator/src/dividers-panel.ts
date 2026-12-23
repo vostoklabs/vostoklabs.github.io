@@ -165,7 +165,7 @@ export function createDividersPanel(opts: DividersPanelOptions): DividersPanel {
   const backToSimpleBtn = button({
     label: 'Simple grid',
     icon: ICONS.grid,
-    emphasis: 'ghost',
+    emphasis: 'secondary',
     onClick: () => {
       const s = opts.getSettings();
       if (s.dividerLayout) {

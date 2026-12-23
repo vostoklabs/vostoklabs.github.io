@@ -73,11 +73,8 @@ export const getFontUrl = (fontId: string): string | undefined => fontUrlById[fo
 /** Fonts imported by the user at runtime, parsed and held in memory. */
 const customFonts = new Map<string, any>();
 
-/** Parse a .ttf/.otf the user supplied. Kept here so apps never need to depend
- *  on opentype directly — the package owns the one copy. */
-export function parseFont(buffer: ArrayBuffer): any {
-  return opentype.parse(buffer);
-}
+// Parse a .ttf/.otf the user supplied (see parse.ts, also a door of its own for a worker).
+export { parseFont } from './parse';
 
 /** Register a font the user imported from a .ttf/.otf, so `getFont` can find it. */
 export function registerCustomFont(fontId: string, parsed: any): void {

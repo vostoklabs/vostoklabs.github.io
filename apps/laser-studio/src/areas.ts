@@ -264,7 +264,7 @@ export function openAreaPicker(opts: AreaPickerOptions) {
   const hint = el('p', { className: 'ls-area-picker__count', attrs: { 'aria-live': 'polite' } });
   const problem = el('p', { className: 'vl-hint ls-area-picker__problem' });
   const restore = button({
-    label: 'Bring every shape back', emphasis: 'ghost',
+    label: 'Bring every shape back', emphasis: 'secondary',
     onClick: () => { removed.clear(); paint(); },
   });
 
@@ -343,10 +343,10 @@ export function openAreaPicker(opts: AreaPickerOptions) {
   paint();
 
   const all = button({
-    label: 'Pattern all', emphasis: 'ghost',
+    label: 'Pattern all', emphasis: 'secondary',
     onClick: () => { picked = new Set(faces.map((_, i) => i).filter((i) => !removed.has(i))); paint(); },
   });
-  const none = button({ label: 'Clear', emphasis: 'ghost', onClick: () => { picked.clear(); paint(); } });
+  const none = button({ label: 'Clear', emphasis: 'secondary', onClick: () => { picked.clear(); paint(); } });
 
   const controls = el('div', { className: 'ls-area-controls' }, [
     el('p', { className: 'vl-label', text: 'Shapes' }),

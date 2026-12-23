@@ -40,6 +40,7 @@ import {
   readProjectFile,
   markProject,
   ICONS,
+  PASTELS,
   el,
   svgNode,
   type Diagnostic,
@@ -55,7 +56,7 @@ import { FONTS, toPickerFont, fontSupportsText, importFontFiles, iconByChar } fr
 import { outlinePath, symbolPath } from '@vostok/symbols';
 import { FIT, type Border, type Corners, type HolderKind, type Outline, type Profile, type StandKind } from './geometry/layout';
 import type { BuildRequest, BuildResult } from './geometry/build';
-import { DESIGNS, PASTELS, designById, designOf, kickstandsFor, kindOf, settingsOf, type Design } from './designs';
+import { DESIGNS, designById, designOf, kickstandsFor, kindOf, settingsOf, type Design } from './designs';
 import { cloneSettings, coerceSettings, WORD_ROLES, type FrameSettings, type WordRole, type Words } from './state';
 import {
   HOLE_DIA,
@@ -774,7 +775,7 @@ let textSection!: HTMLElement;
 const addWords = button({
   label: 'Add words',
   icon: ICONS.plus,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     settings.wordsAt = 'bottom';
     showSettings();
@@ -820,13 +821,13 @@ function paintTiles() {
 // ---------------------------------------------------------------------------
 // 6. CHROME
 // ---------------------------------------------------------------------------
-const back = button({ label: 'All designs', icon: ICONS.arrowLeft, emphasis: 'ghost', onClick: () => { location.hash = '#/'; } });
+const back = button({ label: 'All designs', icon: ICONS.arrowLeft, emphasis: 'secondary', onClick: () => { location.hash = '#/'; } });
 const titleSlot = el('div', { className: 'pf-design-title' });
 
 const reset = button({
   label: 'Reset this design',
   icon: ICONS.rotateLeft,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     // Back to how the design opened; the words are the customer's and stay.
     const words = { ...settings.words };

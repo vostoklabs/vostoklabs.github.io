@@ -229,7 +229,7 @@ const RAIL = () => [
   const foot = shapePanel.querySelector('.vl-settings-rail__reset');
   const btn = foot?.querySelector('button');
   check('settingsRail reset: a kit button saying what it resets, after the rows',
-    !!btn && btn.textContent?.trim() === 'Reset shape' && btn.classList.contains('vl-btn--ghost')
+    !!btn && btn.textContent?.trim() === 'Reset shape' && btn.classList.contains('vl-btn--secondary')
       && !shapePanel.querySelector('.vl-section__body .vl-settings-rail__reset')
       && (shapePanel.children[shapePanel.children.length - 1] as unknown) === (foot as unknown));
   btn?.click();

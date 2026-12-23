@@ -42,7 +42,7 @@ export interface Design {
 /** The Material heart, as the words fields hold it. */
 export const HEART = tokenOf('\u{e87d}');
 
-/** The kit's filament colours this file uses, and the pastels this app adds. */
+/** The kit's filament colours and pastels this file uses. */
 export const C = {
   white: '#f7f7f5',
   black: '#161616',
@@ -63,17 +63,6 @@ export const C = {
   sage: '#a7bc9c',
   wood: '#c39a6b',
 } as const;
-
-/** The pastels, as the colour rows offer them after the kit's own. */
-export const PASTELS: readonly (readonly [string, string])[] = [
-  ['Blush', C.blush],
-  ['Sky', C.sky],
-  ['Lilac', C.lilac],
-  ['Mint', C.mint],
-  ['Peach', C.peach],
-  ['Sage', C.sage],
-  ['Wood', C.wood],
-];
 
 /** A frame with no words: an even border all round. */
 const bare = { wordsAt: 'none' } as const;

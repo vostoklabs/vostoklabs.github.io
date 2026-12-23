@@ -45,8 +45,8 @@ export interface PatternChooserOptions {
    *  window (`openPatternLibrary`) under it. `curated` is its "Popular" category, default the
    *  chooser's own `curated`; `title` is the window's title. */
   library?: { label?: string; title?: string; curated?: readonly string[] };
-  /** How "All patterns" looks: `'tonal'` makes it a clear accent button. Default `'ghost'`. */
-  allButton?: 'ghost' | 'tonal';
+  /** How "All patterns" looks. Default `'tonal'`, a clear accent button. */
+  allButton?: 'secondary' | 'tonal';
 }
 
 export type PatternChooserHandle = HTMLElement & {
@@ -97,7 +97,7 @@ function heading(box: HTMLElement, opts: PatternChooserOptions, value: () => str
     const open = button({
       label: library.label ?? 'All patterns',
       icon: ICONS.search,
-      emphasis: opts.allButton ?? 'ghost',
+      emphasis: opts.allButton ?? 'tonal',
       onClick: () =>
         openPatternLibrary({
           value: value(),

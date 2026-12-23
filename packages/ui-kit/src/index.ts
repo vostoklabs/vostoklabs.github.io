@@ -83,6 +83,7 @@ export { exportPanel, setExportNote, setExportLabel, buildExportMetadata, type E
 export { captureCover, type RendererLike, type CaptureCoverOptions } from './components/cover-image';
 export {
   FILAMENTS,
+  PASTELS,
   filamentRow,
   type FilamentRow,
   paletteRow,

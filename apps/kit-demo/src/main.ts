@@ -200,7 +200,7 @@ const shapePicture = (d: string) =>
 /* ---------- Masthead ---------- */
 const themeToggle = button({
   label: 'Toggle theme',
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     const root = document.documentElement;
     root.setAttribute(
@@ -365,11 +365,11 @@ app.append(
   entry(
     '.vl-btn',
     'Buttons',
-    'Primary, default, ghost, and disabled, all from the button base. .vl-row keeps a cluster aligned and evenly spaced.',
+    'Primary, default, secondary, and disabled, all from the button base. .vl-row keeps a cluster aligned and evenly spaced.',
     row(
       button({ label: 'Primary', emphasis: 'primary' }),
       button({ label: 'Default' }),
-      button({ label: 'Ghost', emphasis: 'ghost' }),
+      button({ label: 'Secondary', emphasis: 'secondary' }),
       button({ label: 'Disabled', disabled: true }),
       linkButton({ label: 'Link', href: '#buttons', emphasis: 'secondary' }),
     ),
@@ -395,7 +395,7 @@ const cornerRadius = sliderRow({
 });
 
 /* The emphasis ladder, live. One primary per view is the rule; the rest carry the
-   secondary and ghost weights so a panel has somewhere to put a lesser action other
+   secondary and tonal weights so a panel has somewhere to put a lesser action other
    than inventing a class for it. */
 const busyDemo = button({
   label: 'Run something slow',
@@ -633,14 +633,14 @@ app.append(
   entry(
     'button() · iconButton() · buttonRow()',
     'Buttons',
-    'The emphasis ladder — primary, secondary, ghost, plain — plus block, icon-only and the ' +
+    'The emphasis ladder — primary, secondary, tonal, plain — plus block, icon-only and the ' +
       'busy state. Never hand-write a button element: the class ladder existed long before ' +
       'the component did, and every app that had to remember it got it wrong.',
     panel(
       buttonRow(
         button({ label: 'Export', emphasis: 'primary', icon: ICONS.download, onClick: () => toast('Primary') }),
         button({ label: 'Save', emphasis: 'secondary', onClick: () => toast('Secondary') }),
-        button({ label: 'Cancel', emphasis: 'ghost', onClick: () => toast('Ghost') }),
+        button({ label: 'Cancel', emphasis: 'secondary', onClick: () => toast('Cancel') }),
       ),
       row(
         busyDemo,
@@ -977,7 +977,7 @@ app.append(
       row(
         button({ label: '-10%', onClick: () => { progVal = Math.max(0, progVal - 0.1); prog.setValue(progVal); } }),
         button({ label: '+10%', onClick: () => { progVal = Math.min(1, progVal + 0.1); prog.setValue(progVal); } }),
-        button({ label: 'Indeterminate', emphasis: 'ghost', onClick: () => prog.setValue(null) }),
+        button({ label: 'Indeterminate', emphasis: 'secondary', onClick: () => prog.setValue(null) }),
       ),
       skeleton({ height: '14px', width: '70%' }),
       skeleton({ height: '14px', width: '45%' }),
@@ -1136,7 +1136,7 @@ function showLoaded(file: File): void {
   dropSlot.replaceChildren(
     el('p', { className: 'vl-hint', text: `${file.name}, ${Math.max(1, Math.round(file.size / 1024))} KB. It stays on this page.` }),
     uploadCta({ label: 'Replace the image', icon: ICONS.upload, accept: 'image/*', onFiles: ([next]) => next && showLoaded(next) }),
-    button({ label: 'Start again', emphasis: 'ghost', onClick: showDropZone }),
+    button({ label: 'Start again', emphasis: 'secondary', onClick: showDropZone }),
   );
 }
 showDropZone();
@@ -1535,6 +1535,50 @@ function inspectSymbol(ch: string | null): void {
 }
 drawLine();
 
+/* The same field over several lines, its button on the label's line, and the short inspector. */
+const noteSlot = el('div');
+const addToNote = iconButton({
+  icon: ICONS.smilePlus,
+  label: 'Add a symbol',
+  onClick: () => chooseSymbol((s) => note.insertAtCaret(holdSymbol(s), true), addToNote),
+});
+const noteStar = SYMBOLS_BY_ID.get('tabler-star');
+const note = symbolTextField({
+  label: 'Note',
+  rows: 3,
+  compact: true,
+  value: `Happy birthday${noteStar ? ` ${holdSymbol(noteStar)}` : ''}\nfrom all of us`,
+  action: addToNote,
+  actionAt: 'label',
+  renderSymbol: (ch) => {
+    const p = placed.get(ch);
+    return p ? symbolArt(p.art) : null;
+  },
+  symbolLabel: (ch) => placed.get(ch)?.art.label ?? 'Symbol',
+  onInput: () => {},
+  onSelectSymbol: (ch) => {
+    const p = ch ? placed.get(ch) : undefined;
+    noteSlot.replaceChildren(
+      ...(ch && p
+        ? [
+            symbolInspector({
+              label: p.art.label,
+              values: p.look,
+              turn: true,
+              offset: false,
+              flip: false,
+              onChange: (patch) => Object.assign(p.look, patch),
+              onRemove: () => {
+                note.setValue(note.getValue().replace(ch, ''));
+                noteSlot.replaceChildren();
+              },
+            }),
+          ]
+        : []),
+    );
+  },
+});
+
 app.append(
   group('Type & symbols'),
   entry(
@@ -1571,11 +1615,12 @@ app.append(
     'Three blocks that work as one. The field holds each symbol as a single character drawn as a ' +
       'token: click to select it, drag to move it, Backspace to remove it. "Add symbol" opens the ' +
       'library over the bundled Tabler and Fluent sets, hanging under the button. A selected token ' +
-      'opens its inspector: size, offset, turn, flip, move, swap, remove. The large line is the ' +
+      'opens its inspector: size, offset, turn, flip, move, swap, remove; or, as under the note, ' +
+      'only Size and Turn. With rows the field takes several lines. The large line is the ' +
       'page’s own drawing of the result, the part an app owns. The rules under all three (which ' +
       'characters are symbols, lengths in code points, every edit) load alone from ' +
       '@vostok/ui-kit/symbol-rules, with no DOM, as this page takes them.',
-    panel(engraving, symbolLine, inspectorSlot),
+    panel(engraving, symbolLine, inspectorSlot, note, noteSlot),
   ),
 );
 
@@ -2659,11 +2704,11 @@ const railShell = appShell({
   left: {
     compact: true,
     header: [
-      button({ label: 'All designs', icon: ICONS.chevronLeft, emphasis: 'ghost', onClick: () => toast('Back to the gallery') }),
+      button({ label: 'All designs', icon: ICONS.chevronLeft, emphasis: 'secondary', onClick: () => toast('Back to the gallery') }),
       generatorHeader({ title: 'Name Keychain', hideCredit: true }),
     ],
     scroll: [flushRail],
-    footer: [button({ label: 'Reset', icon: ICONS.rotateLeft, emphasis: 'ghost', onClick: () => toast('Reset') })],
+    footer: [button({ label: 'Reset', icon: ICONS.rotateLeft, emphasis: 'secondary', onClick: () => toast('Reset') })],
     credit: panelCredit({ title: 'Laser Studio' }),
   },
   stage: [stagePlaceholder(ICONS.box, 'The preview mounts here', 'The left panel is the rail: pick a category, and only that category scrolls.')],
@@ -2692,7 +2737,7 @@ const phoneShell = appShell({
         ],
       }),
     ],
-    footer: [buttonRow(button({ label: 'Reset', icon: ICONS.rotateLeft, emphasis: 'ghost', onClick: () => toast('Reset') }))],
+    footer: [buttonRow(button({ label: 'Reset', icon: ICONS.rotateLeft, emphasis: 'secondary', onClick: () => toast('Reset') }))],
     credit: panelCredit({ title: 'Name Keychain' }),
   },
   stage: [stagePlaceholder(ICONS.box, 'The preview comes first', 'Narrow the window below 900 px: one column, this picture, then the panel on the right.')],
@@ -2779,7 +2824,7 @@ const design = designBody({
       [contextAction(ICONS.alignLeft, 'Align left'), contextAction(ICONS.alignCenter, 'Align centre'), contextAction(ICONS.alignRight, 'Align right')],
       [contextAction(ICONS.flipH, 'Flip horizontally'), contextAction(ICONS.flipV, 'Flip vertically')],
     ],
-    trailing: [button({ label: 'Duplicate', emphasis: 'ghost', onClick: () => toast('Duplicate') })],
+    trailing: [button({ label: 'Duplicate', emphasis: 'secondary', onClick: () => toast('Duplicate') })],
   }).root,
   rail: editorRail.root,
   canvas: [selection.root],

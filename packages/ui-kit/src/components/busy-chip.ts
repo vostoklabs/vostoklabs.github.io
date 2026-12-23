@@ -84,7 +84,7 @@ export function busyChip(opts: BusyChipOptions = {}): BusyChipHandle {
       cancelSlot.replaceChildren();
       const btn = button({
         label: 'Cancel',
-        emphasis: 'ghost',
+        emphasis: 'secondary',
         className: 'vl-busy__cancel-btn',
         onClick: () => {
           cancelling = true;

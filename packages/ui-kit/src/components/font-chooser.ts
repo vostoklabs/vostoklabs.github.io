@@ -157,7 +157,7 @@ export function fontChooser(opts: FontChooserOptions): FontChooserHandle {
 
   const browse = button({
     label: `Browse all ${fonts.length} fonts`,
-    emphasis: 'secondary',
+    emphasis: 'tonal',
     block: true,
     onClick: openLibrary,
   });

@@ -173,7 +173,7 @@ export function textsUi(o: TextsUiOptions): TextsUi {
     o.typed();
   }
 
-  const addButton = button({ label: 'Add text', icon: ICONS.plus, emphasis: 'ghost', onClick: () => void add() });
+  const addButton = button({ label: 'Add text', icon: ICONS.plus, emphasis: 'secondary', onClick: () => void add() });
 
   // ---- its rows: which text, its size, its turn, and on a bauble where it is ------------------
   const pick = segmentedControl<Pick3>({

@@ -117,6 +117,17 @@ const withLayer = (markup: string, inner: string) => markup.replace(BADGE, `${LA
   check('setThumb when the first picture comes after the second: it goes first, the layer stays', html(mini(slow)).includes(`__thumb">${IMG('front.png')}${LAYER(IMG('both.png'))}</div>`), html(mini(slow)));
 }
 
+/* ------------------------------------------------------------- a photo to the edges */
+
+{
+  const card = galleryCard({ ...OPTS.compact, photo: true });
+  check('card, photo: one class more and nothing else', html(mini(card)) === BEFORE.compact.replace('--compact"', '--compact vl-gallery-card--photo"'), html(mini(card)));
+  mount(galleryGrid({ cards: [card] }));
+  const thumb = mini(card).querySelector('.vl-gallery-card__thumb')!;
+  check('card, photo: the picture meets the edge of the tile', cssValue(thumb, 'padding-top', rules, 1280) === '0', cssValue(thumb, 'padding-top', rules, 1280));
+  check('card, photo: and fills it', cssValue(thumb.children[0]!, 'object-fit', rules, 1280) === 'cover', cssValue(thumb.children[0]!, 'object-fit', rules, 1280));
+}
+
 /* --------------------------------------------------------- the second picture's CSS */
 
 for (const compact of [false, true]) {
@@ -180,6 +191,11 @@ for (const compact of [false, true]) {
   check('grid, dense, no aspect: as before', html(mini(dense)) === '<div class="vl-gallery vl-gallery--dense" style="--vl-gallery-min: 150px;"></div>', html(mini(dense)));
   const shaped = galleryGrid({ cards: [], aspect: '6 / 5' });
   check('grid, aspect: one custom property more and nothing else', html(mini(shaped)) === '<div class="vl-gallery" style="--vl-gallery-min: 220px; --vl-gallery-aspect: 6 / 5;"></div>', html(mini(shaped)));
+  const phone = galleryGrid({ cards: [], minPx: 200, phoneMinPx: 150 });
+  check('grid, phoneMinPx: one custom property more and nothing else', html(mini(phone)) === '<div class="vl-gallery" style="--vl-gallery-min: 200px; --vl-gallery-min-phone: 150px;"></div>', html(mini(phone)));
+  const smallest = (grid: HTMLElement, width: number) => (cssValue(mount(grid), 'grid-template-columns', rules, width) ?? '').match(/\d+px/)?.[0];
+  check('grid, phoneMinPx: a phone takes it, a wide screen does not', smallest(phone, 390) === '150px' && smallest(phone, 1280) === '200px');
+  check('grid, no phoneMinPx: one width on every screen, as before', smallest(plain, 390) === '220px' && smallest(plain, 1280) === '220px');
 
   const thumbOf = (aspect?: string) => {
     const card = galleryCard({ name: 'Tag', onClick: noop });
@@ -351,6 +367,19 @@ const ALL_SIX = 'All 6 | Keychains 2 | Tags 3 | Ornaments 1';
   const css = readFileSync(join(process.cwd(), 'src', 'gallery-page.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.trim()).filter((s) => !s.startsWith('@'));
   check('its stylesheet never restates the page frame (no body, html or :root rule)', selectors.length > 0 && !selectors.some((s) => /(^|[\s,>+~(])(body|html)\b|:root\b/.test(s)));
+}
+
+{
+  const page = galleryPage({ title: 'Name Tags', description: 'Pick a design.', groups: GROUPS() });
+  const root = mount(page.root);
+  const lines = () => root.querySelectorAll('.vl-app-subtitle').map((n) => n.textContent).join('|');
+  page.setDescription('Pick another design.');
+  check('setDescription: the line under the title changes, once', lines() === 'Pick another design.', lines());
+  check('setDescription: the title and the credit stay', root.querySelectorAll('.vl-app-title').length === 1 && root.querySelectorAll('.vl-app-credit').length === 1);
+  const bare = galleryPage({ title: 'Name Tags', groups: GROUPS() });
+  const bareRoot = mount(bare.root);
+  bare.setDescription('Pick a design.');
+  check('setDescription: a page made without a line gains it', bareRoot.querySelectorAll('.vl-app-subtitle').length === 1);
 }
 
 {

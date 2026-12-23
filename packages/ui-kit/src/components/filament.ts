@@ -35,6 +35,17 @@ export const FILAMENTS: ReadonlyArray<readonly [string, string]> = [
   ['Beige', '#d9c8a9'],
 ];
 
+/** Soft filament colours, for a row that offers them first (`filamentRow({ extra: PASTELS })`). */
+export const PASTELS: ReadonlyArray<readonly [string, string]> = [
+  ['Blush', '#f2c4c9'],
+  ['Sky', '#a8d0ec'],
+  ['Lilac', '#c6b5e3'],
+  ['Mint', '#a9e0cb'],
+  ['Peach', '#f8c7a4'],
+  ['Sage', '#a7bc9c'],
+  ['Wood', '#c39a6b'],
+];
+
 const norm = (hex: string) => hex.trim().toLowerCase();
 
 export interface FilamentRowOptions {

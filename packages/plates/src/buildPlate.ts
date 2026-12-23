@@ -35,6 +35,9 @@ export interface BuildPlate {
   setTheme(theme: string): void;
   setTopZ(z: number): void;
   setVisible(on: boolean): void;
+  /** Where the plates stand, by their centres, mm: several for a job that takes more than one.
+   *  The plain grid stays one grid, wide enough for all of them. Default: one, at the origin. */
+  setSpots(spots: readonly (readonly [number, number])[]): void;
   /** Fade the plate to a ghost — for when the camera drops below it and the
    *  solid plate would otherwise sit between you and the model. */
   setGhosted(on: boolean): void;
@@ -90,6 +93,7 @@ export function createBuildPlate(THREE: Three, opts: BuildPlateOptions = {}): Bu
   let topZ = opts.topZ ?? -0.05;
   const up = opts.up ?? 'z';
   let extent = gridSize / 2;
+  let spots: (readonly [number, number])[] = [[0, 0]];
   let ghosted = false;
   /** Every material we've made, with the settings it has when not ghosted. */
   const skins: { mat: any; opacity: number; depthWrite: boolean }[] = [];
@@ -165,8 +169,11 @@ export function createBuildPlate(THREE: Three, opts: BuildPlateOptions = {}): Bu
     disposeChildren();
     const c = palette(theme);
 
+    const reach = Math.max(...spots.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+
     if (choice === 'grid') {
-      const grid = new THREE.GridHelper(gridSize, Math.round(gridSize / step), c.gridAccent, c.gridLine);
+      const size = gridSize + 2 * Math.ceil(reach / step) * step;
+      const grid = new THREE.GridHelper(size, Math.round(size / step), c.gridAccent, c.gridLine);
       grid.rotation.x = Math.PI / 2;
       const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
       mats.forEach((m) => {
@@ -174,7 +181,7 @@ export function createBuildPlate(THREE: Three, opts: BuildPlateOptions = {}): Bu
         skin(m);
       });
       object.add(grid);
-      extent = gridSize / 2;
+      extent = size / 2;
       applyGhost();
       return;
     }
@@ -217,12 +224,20 @@ export function createBuildPlate(THREE: Three, opts: BuildPlateOptions = {}): Bu
         ...(tex ? { map: tex, roughnessMap: tex } : {}),
       }),
     );
-    object.add(new THREE.Mesh(flat, mat));
+    const slab = new THREE.Mesh(flat, mat);
 
     // Bed grid, inset so it never spills past the rounded corners.
     const inset = 2;
-    object.add(makeGrid(mesh.width / 2 - inset, mesh.depth / 2 - inset, c, 0.02));
-    extent = Math.max(mesh.width, mesh.depth) / 2;
+    const lines = makeGrid(mesh.width / 2 - inset, mesh.depth / 2 - inset, c, 0.02);
+    // The plates after the first share its mesh and its materials.
+    spots.forEach(([x, y], i) => {
+      for (const part of [slab, lines]) {
+        const p = i ? part.clone() : part;
+        p.position.set(x, y, 0);
+        object.add(p);
+      }
+    });
+    extent = reach + Math.max(mesh.width, mesh.depth) / 2;
     applyGhost();
   }
 
@@ -263,6 +278,12 @@ export function createBuildPlate(THREE: Three, opts: BuildPlateOptions = {}): Bu
         shown = true;
         build();
       }
+    },
+    setSpots(next) {
+      const to = next.length ? [...next] : [[0, 0] as const];
+      if (to.length === spots.length && to.every(([x, y], i) => x === spots[i]![0] && y === spots[i]![1])) return;
+      spots = to;
+      build();
     },
     setGhosted(on) {
       if (on === ghosted) return;

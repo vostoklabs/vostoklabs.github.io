@@ -1499,7 +1499,7 @@ const KIND_WORD: Record<LidItem['kind'], string> = { text: 'text', symbol: 'icon
 const itemResetBtn = button({
   label: 'Reset text settings',
   icon: ICONS.rotateLeft,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     const item = selectedItem();
     if (!item) return;
@@ -2594,14 +2594,14 @@ const history = undoHistory({
 const guideBtn = iconButton({
   icon: ICONS.help,
   label: 'Box guide & tour',
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => openOnboarding(onboardingHost),
 });
 
 const resetBtn = button({
   label: 'Reset all settings',
   icon: ICONS.rotateLeft,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     settings = defaultSettings();
     loadedPictures.clear();

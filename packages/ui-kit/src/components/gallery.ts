@@ -31,6 +31,9 @@ export interface GalleryCardOptions {
    * `galleryGrid({ dense: true })`. Tags are not drawn on a compact card.
    */
   compact?: boolean;
+  /** The picture is a photo with its own background: it fills the tile to the edges instead of
+   *  standing inside it with room around. Default false. */
+  photo?: boolean;
   onClick: () => void;
 }
 
@@ -63,7 +66,7 @@ export function galleryCard(opts: GalleryCardOptions): GalleryCardHandle {
   if (opts.blurb) body.append(el('span', { className: 'vl-gallery-card__blurb', text: opts.blurb }));
   if (opts.tags?.length && !opts.compact) body.append(el('span', { className: 'vl-gallery-card__tags' }, opts.tags.map((t) => el('span', { className: 'vl-gallery-tag', text: t }))));
   const card = el('button', {
-    className: opts.compact ? 'vl-gallery-card vl-gallery-card--compact' : 'vl-gallery-card',
+    className: `vl-gallery-card${opts.compact ? ' vl-gallery-card--compact' : ''}${opts.photo ? ' vl-gallery-card--photo' : ''}`,
     attrs: { type: 'button', ...(opts.compact && opts.blurb ? { title: opts.blurb } : {}) },
     on: { click: () => opts.onClick() },
   }, [thumb, body]) as GalleryCardHandle;
@@ -80,6 +83,9 @@ export interface GalleryGridOptions {
   cards: HTMLElement[];
   /** Smallest card width before the grid drops a column, in px. Default 220. */
   minPx?: number;
+  /** The same on a phone (760 px and narrower), where a width made for a desk leaves one card a
+   *  row: 150 puts two beside each other. Default: `minPx` on every screen. */
+  phoneMinPx?: number;
   /** Tighter gutters, for `compact` cards. */
   dense?: boolean;
   /** The cards' picture shape, as a CSS aspect ratio ('4 / 5' for portrait pictures).
@@ -91,6 +97,7 @@ export interface GalleryGridOptions {
 export function galleryGrid(opts: GalleryGridOptions): HTMLElement {
   const grid = el('div', { className: opts.dense ? 'vl-gallery vl-gallery--dense' : 'vl-gallery' }, opts.cards);
   grid.style.setProperty('--vl-gallery-min', `${opts.minPx ?? 220}px`);
+  if (opts.phoneMinPx) grid.style.setProperty('--vl-gallery-min-phone', `${opts.phoneMinPx}px`);
   if (opts.aspect) grid.style.setProperty('--vl-gallery-aspect', opts.aspect);
   return grid;
 }

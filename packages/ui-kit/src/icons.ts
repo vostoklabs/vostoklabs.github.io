@@ -148,6 +148,10 @@ export const ICONS = {
   pattern: stroke('<path d="M7.5 4.5 11.4 6.75v4.5L7.5 13.5 3.6 11.25v-4.5z"/><path d="M16.5 4.5l3.9 2.25v4.5L16.5 13.5l-3.9-2.25v-4.5z"/><path d="M12 12.3l3.9 2.25v4.5L12 21.3l-3.9-2.25v-4.5z"/>', 18),
   // A heart — a shape something is cut inside.
   heart: stroke('<path d="M12 20 4.6 12.6a4.2 4.2 0 0 1 7.4-5.4 4.2 4.2 0 0 1 7.4 5.4z"/>', 18),
+  // A star: a symbol put on something. Lucide's `star`.
+  star: stroke('<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>', 18),
+  // A smiling face with a plus: a symbol put into the words being typed. Lucide's `smile-plus`.
+  smilePlus: stroke('<path d="M22 11v1a10 10 0 1 1-9-10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/><path d="M16 5h6"/><path d="M19 2v6"/>', 18),
   // A drop of ink: colours, the filaments a model prints in.
   droplet: stroke('<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>', 18),
   // A mountain: relief, how far each colour stands above the surface. Lucide's `mountain`.

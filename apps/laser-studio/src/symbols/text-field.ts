@@ -109,7 +109,7 @@ export function symbolTextField(f: TextField, values: Values, change: (key:strin
         toggleSwitch({label:'Flip',checked:item.flip===true,help:'Mirror the symbol left to right.',onChange:on=>patch('flip',on)})]),pad.root]),
       el('div',{className:'ls-symbol-actions'},[
         button({label:'Replace',emphasis:'secondary',onClick:()=>openIconLibrary(asset=>{const map=readSymbols(values);map[item.char]={...item,...asset};writeSymbols(values,map);change('__symbols',String(values.__symbols));paint();showInspector();})}),
-        button({label:'Remove',emphasis:'ghost',onClick:()=>{commit(value().replace(item.char,''));selected=null;inspector.hidden=true;}}),
+        button({label:'Remove',emphasis:'secondary',onClick:()=>{commit(value().replace(item.char,''));selected=null;inspector.hidden=true;}}),
       ])]));inspector.hidden=false;inspector.open=true;node.closest('.ls-form--right')?.scrollTo({top:0});
   }
   rich.addEventListener('keyup',caret);rich.addEventListener('mouseup',caret);rich.addEventListener('blur',caret);

@@ -256,7 +256,7 @@ const rowByKey = new Map<string, ReturnType<typeof paletteRow>>();
 const fileColours = button({
   label: "Use the file's colors",
   icon: ICONS.rotateLeft,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     theWay().colours = firstColourway(regions).colours;
     showColours();
@@ -916,7 +916,7 @@ const footer = sidebarFooter({
 const reset = button({
   label: 'Reset all settings',
   icon: ICONS.rotateLeft,
-  emphasis: 'ghost',
+  emphasis: 'secondary',
   onClick: () => {
     look = { ...DEFAULT_LOOK };
     try { localStorage.removeItem(LOOK_KEY); } catch { /* nothing stored */ }

@@ -122,7 +122,7 @@ export function openIconLibrary(onPick: (asset: SymbolAsset)=>void, anchor?: HTM
   const search=textField({label:'Search symbols',placeholder:'Try paw, smile, heart…',value:'',onInput:q=>{query=q;void paint();}});
   const categories=[['popular','Popular'],['smileys','Smileys'],['pictorial','Animals & things'],['solid','Solid icons'],['mine','My icons'],['all','All symbols'],...SYMBOL_GROUPS.filter(g=>!['popular','smileys','all'].includes(g.id)).map(g=>[g.id,g.label])];
   const buttons=categories.map(([id,label])=>{
-    const b=button({label:label!,emphasis:'ghost',onClick:()=>{category=id!;query='';search.setValue('');void paint();}});nav.append(b);return {id,b};
+    const b=button({label:label!,emphasis:'secondary',onClick:()=>{category=id!;query='';search.setValue('');void paint();}});nav.append(b);return {id,b};
   });
   const upload=uploadCta({label:'Import your own SVG',accept:'.svg,image/svg+xml',onFiles:async ([file])=>{
     if(!file)return;
@@ -160,7 +160,7 @@ export function openIconLibrary(onPick: (asset: SymbolAsset)=>void, anchor?: HTM
     else list=searchGroup('',category).map(a=>({...a,source:'Material Symbols'}));
     grid.replaceChildren();count.textContent=list.length?`${list.length} symbols${list.length>120?' · showing first 120, search to narrow':''}`:'No symbols found. Try another name or import an SVG.';
     for(const item of list.slice(0,120)){
-      const b=button({label:'',emphasis:'ghost',title:`${item.label} · ${item.source}`,onClick:async()=>{
+      const b=button({label:'',emphasis:'secondary',title:`${item.label} · ${item.source}`,onClick:async()=>{
         try{const a=await assetFor(item.id);handle.close();onPick(a);}catch{toast('Could not load this symbol.',{kind:'error'});}
       }});b.setAttribute('aria-label',item.label);b.classList.add('ls-icon-tile');grid.append(b);
       try{const a=await assetFor(item.id);if(mine!==generation)return;b.append(symbolSvg(a));}catch{b.remove();}

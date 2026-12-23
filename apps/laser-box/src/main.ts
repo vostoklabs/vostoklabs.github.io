@@ -336,7 +336,7 @@ const footer = sidebarFooter({
 });
 
 const reset = button({
-  label: 'Reset', icon: ICONS.rotateLeft, emphasis: 'ghost',
+  label: 'Reset', icon: ICONS.rotateLeft, emphasis: 'secondary',
   onClick: () => { Object.assign(settings, structuredClone(DEFAULT_SETTINGS)); panel.sync(); rebuild(true); },
 });
 const resetRow = buttonRow(reset);

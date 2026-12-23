@@ -195,6 +195,92 @@ export function placeSymbol(
   return ch + rest.join('') + twin;
 }
 
+/* -------------------------------------------------------------------- undo */
+
+/** The steps of one text, for an editor whose own undo a redrawn token has broken. */
+export interface TextHistory {
+  /** The text after an edit, with the caret after it. */
+  note(value: string, caret: number): void;
+  undo(): TextEdit | null;
+  redo(): TextEdit | null;
+  /** The step it stands on, written with other characters in the same places. */
+  amend(value: string): void;
+  /** Another text altogether: no way back to the one before. */
+  reset(value: string): void;
+}
+
+/** How many steps a text keeps. */
+const TEXT_STEPS = 200;
+
+/** Whether an edit goes on with the run before it: letters typed one after another, or taken away
+ *  one after another. A space ends the run it belongs to, so undo goes back a word at a time. */
+function runOf(from: TextEdit, to: TextEdit): { kind: 'type' | 'erase' | ''; ends: boolean } {
+  const [longer, shorter] = to.value.length > from.value.length ? [to, from] : [from, to];
+  const ch = longer.value.slice(shorter.caret, longer.caret);
+  const one = codePointCount(ch) === 1 && !isSymbolChar(ch) && longer.value.slice(0, shorter.caret) + longer.value.slice(longer.caret) === shorter.value;
+  if (!one) return { kind: '', ends: true };
+  return { kind: longer === to ? 'type' : 'erase', ends: /\s/.test(ch) };
+}
+
+/** Where the caret belongs when a text goes from one step to another: after what changed. A symbol
+ *  that only got another character (`amend`) stands where it stood, unless nothing else changed. */
+function changeEnd(from: string, to: string): number {
+  const alike = (s: string) => [...s].map((c) => (isSymbolChar(c) ? '\u{10fffd}' : c)).join('');
+  const [was, is] = [alike(from), alike(to)];
+  if (was !== is) [from, to] = [was, is];
+  const most = Math.min(from.length, to.length);
+  let head = 0;
+  while (head < most && from[head] === to[head]) head++;
+  let tail = 0;
+  while (tail < most - head && from[from.length - 1 - tail] === to[to.length - 1 - tail]) tail++;
+  return snapOffset(to, to.length - tail);
+}
+
+/** Undo and redo for one text. A symbol put in or taken out is always a step of its own. */
+export function textHistory(value: string): TextHistory {
+  let steps: TextEdit[] = [{ value, caret: value.length }];
+  let at = 0;
+  let run = '';
+  const go = (to: number): TextEdit | null => {
+    const next = steps[to];
+    if (!next) return null;
+    const caret = changeEnd(steps[at]!.value, next.value);
+    at = to;
+    run = '';
+    next.caret = caret;
+    return { value: next.value, caret };
+  };
+  return {
+    note(next, caret) {
+      const last = steps[at]!;
+      if (next === last.value) {
+        last.caret = caret;
+        return;
+      }
+      const step = { value: next, caret };
+      const { kind, ends } = runOf(last, step);
+      steps.length = at + 1;
+      if (kind && kind === run) steps[at] = step;
+      else {
+        steps.push(step);
+        if (steps.length > TEXT_STEPS) steps.shift();
+        at = steps.length - 1;
+      }
+      run = ends ? '' : kind;
+    },
+    undo: () => go(at - 1),
+    redo: () => go(at + 1),
+    amend(next) {
+      steps[at]!.value = next;
+    },
+    reset(next) {
+      steps = [{ value: next, caret: next.length }];
+      at = 0;
+      run = '';
+    },
+  };
+}
+
 /* ------------------------------------------------------------------ inspector */
 
 /** How one placed symbol is drawn relative to where its character sits in the line. */

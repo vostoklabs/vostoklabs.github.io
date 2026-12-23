@@ -200,7 +200,7 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
       return tile;
     }),
   });
-  const seeAll = button({ label: 'See all symbols', icon: ICONS.search, emphasis: 'ghost', onClick: () => add(seeAll) });
+  const seeAll = button({ label: 'See all symbols', icon: ICONS.search, emphasis: 'secondary', onClick: () => add(seeAll) });
 
   const nothingPrints = () => toast('Nothing in that file prints as a shape. Try another file.', { kind: 'error' });
 
@@ -251,7 +251,7 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
   // Replace logo opens a file picker of its own (a zone never shown), so closing it without a file
   // leaves nothing waiting on the stop's own zone.
   const replaceZone = dropZone({ title: 'Replace logo', accept: LOGO_ACCEPT, onFiles: (files) => void addLogo(files[0], true) });
-  const replace = button({ label: 'Replace logo', icon: ICONS.upload, emphasis: 'ghost', onClick: () => replaceZone.click() });
+  const replace = button({ label: 'Replace logo', icon: ICONS.upload, emphasis: 'secondary', onClick: () => replaceZone.click() });
 
   // The symbols on the ornament; new ones come from the grid above.
   const strip = pictureStrip({
@@ -265,7 +265,7 @@ export function symbolsUi(o: SymbolsUiOptions): SymbolsUi {
     },
   });
   const remove = button({
-    label: 'Remove symbol', icon: ICONS.trash, emphasis: 'ghost',
+    label: 'Remove symbol', icon: ICONS.trash, emphasis: 'secondary',
     onClick: () => {
       const s = o.get();
       o.commit();

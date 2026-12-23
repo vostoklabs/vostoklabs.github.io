@@ -949,7 +949,7 @@ function showOutline(soon = false) {
 }
 /** Back to the style's own outline: one undo step. Shown only while the outline is the customer's. */
 const backToStyle = button({
-  label: 'Back to the style', icon: ICONS.rotateLeft, emphasis: 'ghost',
+  label: 'Back to the style', icon: ICONS.rotateLeft, emphasis: 'secondary',
   onClick: () => {
     commitHistory();
     settings.curve = null;
@@ -1599,7 +1599,7 @@ function paintHistory() {
 // Resets the settings and keeps what was typed: the words and names are the customer's, not a
 // setting, and so is what they are making.
 const reset = button({
-  label: 'Reset all settings', icon: ICONS.rotateLeft, emphasis: 'ghost',
+  label: 'Reset all settings', icon: ICONS.rotateLeft, emphasis: 'secondary',
   onClick: () => {
     const { kind, line1, names, year } = settings;
     // The added texts are typed too: they stay where they were put, their size and turn go back.

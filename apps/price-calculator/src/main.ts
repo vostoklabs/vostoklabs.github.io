@@ -237,7 +237,7 @@ const costs = section({
 });
 
 const reset = button({
-  label: 'Reset', icon: ICONS.rotateLeft, emphasis: 'ghost', title: 'Clear every field',
+  label: 'Reset', icon: ICONS.rotateLeft, emphasis: 'secondary', title: 'Clear every field',
   onClick: () => {
     inputs = defaultInputs();
     name = '';

@@ -33,6 +33,11 @@ export interface SymbolInspectorOptions {
   values: SymbolTransform;
   /** The Symbol size slider, 25–200 %. Default on. */
   size?: boolean;
+  /** Its smallest and largest value, %. Default 25 and 200. */
+  sizeRange?: [number, number];
+  /** A Turn slider under the size, clockwise to the right: for a symbol that keeps its place in the
+   *  line, with `offset` off. The size then reads Size. Default off. */
+  turn?: boolean;
   /** The offset pad and its readout. Default on. */
   offset?: boolean;
   /** The pad's rotate corners and the angle in the readout. Default on; needs `offset`. */
@@ -82,15 +87,28 @@ export function symbolInspector(opts: SymbolInspectorOptions): SymbolInspectorHa
   let size: SliderRowHandle | null = null;
   if (opts.size !== false) {
     size = sliderRow({
-      label: 'Symbol size',
+      label: opts.turn ? 'Size' : 'Symbol size',
       value: Math.round(values.scale * 100),
-      min: 25,
-      max: 200,
+      min: opts.sizeRange?.[0] ?? 25,
+      max: opts.sizeRange?.[1] ?? 200,
       step: 5,
       unit: '%',
       onInput: (v) => change({ scale: v / 100 }),
     });
     body.append(size);
+  }
+  let turn: SliderRowHandle | null = null;
+  if (opts.turn) {
+    turn = sliderRow({
+      label: 'Turn',
+      value: values.rotation ? -values.rotation : 0,
+      min: -180,
+      max: 180,
+      step: 5,
+      unit: '°',
+      onInput: (v) => change({ rotation: v ? -v : 0 }),
+    });
+    body.append(turn);
   }
 
   const { onPlace, onShift, onReplace, onRemove } = opts;
@@ -153,7 +171,7 @@ export function symbolInspector(opts: SymbolInspectorOptions): SymbolInspectorHa
     body.append(
       el('div', { className: 'vl-symbol-inspector__actions' }, [
         ...(onReplace ? [button({ label: 'Replace', emphasis: 'secondary', onClick: () => onReplace() })] : []),
-        ...(onRemove ? [button({ label: 'Remove', emphasis: 'ghost', onClick: () => onRemove() })] : []),
+        ...(onRemove ? [button({ label: 'Remove', emphasis: 'secondary', onClick: () => onRemove() })] : []),
       ]),
     );
   }
@@ -164,6 +182,7 @@ export function symbolInspector(opts: SymbolInspectorOptions): SymbolInspectorHa
   root.setValues = (next) => {
     Object.assign(values, next);
     size?.setValue(Math.round(values.scale * 100));
+    turn?.setValue(values.rotation ? -values.rotation : 0);
     flip?.setValue(values.flip);
     refresh();
   };
