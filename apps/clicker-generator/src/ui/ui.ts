@@ -1465,7 +1465,7 @@ export function createUi(
   const addLineBtn = button({
     label: 'Add a line',
     icon: ICONS.plus,
-    emphasis: 'ghost',
+    emphasis: 'secondary',
     onClick: () => {
       textLines.push('');
       renderTextLines();
@@ -1961,7 +1961,7 @@ export function createUi(
 
   $('keychainBlockResetMount').append(button({
     label: 'Reset',
-    emphasis: 'ghost',
+    emphasis: 'secondary',
     onClick: () => cb.onKeychainSlideReset(),
   }));
 
@@ -2671,7 +2671,7 @@ export function createUi(
         badge.setAttribute('aria-hidden', 'true');
         badge.textContent = String(i + 1);
         row.prepend(badge);
-        const remove = iconButton({ icon: ICONS.close, label: `Remove switch ${i + 1}`, emphasis: 'ghost', onClick: () => cb.onSwitchRemove(i) });
+        const remove = iconButton({ icon: ICONS.close, label: `Remove switch ${i + 1}`, emphasis: 'secondary', onClick: () => cb.onSwitchRemove(i) });
         // The last one stays: a clicker needs a switch.
         remove.hidden = n < 2;
         const wrap = document.createElement('div');
@@ -2982,7 +2982,7 @@ export function createUi(
       if (recolored <= 0) return;
       const reset = button({
         label: `Reset ${recolored} recolored shape${recolored === 1 ? '' : 's'}`,
-        emphasis: 'ghost',
+        emphasis: 'secondary',
         block: true,
         className: 'reset-part-colors',
         title: 'Put every individually recolored shape back on its palette row',
@@ -3055,7 +3055,7 @@ export function createUi(
       if (recolored > 0) {
         pal.appendChild(button({
           label: `Reset ${recolored} recolored shape${recolored === 1 ? '' : 's'}`,
-          emphasis: 'ghost',
+          emphasis: 'secondary',
           block: true,
           className: 'reset-part-colors',
           title: 'Put every individually recolored shape back on its palette row',
