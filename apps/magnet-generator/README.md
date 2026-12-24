@@ -4,8 +4,8 @@ Turn any image, logo, or photo into a printable fridge magnet: colors carved int
 the front face, flat back, and a pocket sized for the magnets you actually own —
 or no pocket at all if you're using magnetic sheet.
 
-B-route app (own-site), built on the clicker generator's image pipeline +
-manifold-3d worker + three.js viewer.
+A static page: the solids are made in a manifold-3d worker, and the screen comes from the shared
+packages.
 
 ## Run
 
@@ -13,11 +13,15 @@ manifold-3d worker + three.js viewer.
 pnpm --filter magnet-generator dev
 ```
 
-## Check the geometry
+## Tests
 
 ```
-pnpm --filter magnet-generator test:geometry
+pnpm --filter magnet-generator test
 ```
+
+`tests/mount.scenarios.ts` drives the whole app in node, as a customer would: old project files,
+undo, Reset, recoloring, dragging magnets, downloads, and what cannot be printed.
+`tests/geometry-sweep.mts` (`test:geometry` runs it alone) checks the solids:
 
 Headless sweep (no browser): 90 shape × size × magnet × mode combinations plus
 volume, hex-clearance and shape-distinctness assertions, then the slider block —
@@ -33,13 +37,15 @@ after touching `src/geometry/buildMagnet.ts`.
 - `src/geometry/buildMagnet.ts` — the whole model: silhouette → color inlays →
   front bevel → magnet pockets → watermark. Runs in the worker.
 - `src/geometry/identityMark.ts` — covert provenance voids, buried in the back wall.
-- `src/viewer/viewer.ts` — three.js viewer with front/back/3D camera presets,
-  body-space picking and the draggable magnet handles. The camera is only
-  re-framed when the model changes size enough to leave view.
-- `src/ui/wizard.ts` — the two-question first-run magnet setup.
-- `src/export/threemfExport.ts` — 3MF (one object, N pre-colored parts). It also
-  carries `buildStlBinary`, currently unwired (the export block matches the
-  clicker's single 3MF button).
+- `src/mount.ts` — the screen: settings on the left by category, what the customer brings in on
+  the right, the 3D view between. Every change goes through `change()`, and everything that comes
+  from outside (a file, undo, Reset) through `useSettings()`.
+- `src/settings.ts` — the settings, their ranges, and reading them back from a project file.
+- `src/design.ts` — the design: where it comes from, and tracing it into colored shapes.
+- `src/magnets.ts` — placing magnets by hand, and the markers that show them on the model.
+- `src/diagnose.ts` — what a build has to say, and what stops a download.
+- `src/ui/wizard.ts` — "Help me choose"; `src/ui/import-wizard.ts` — "Adjust image".
+- `src/export/threemfExport.ts` — 3MF (one object, N pre-colored parts).
 
 ## Print orientation
 
@@ -49,21 +55,16 @@ it's the face that meets the fridge, so edge bevels only touch the front rim.
 
 ## Which source owns the design
 
-`activeSource` (`'image' | 'svg' | 'text'`) is the single authority, and
-`reprocess()` switches on it. It does **not** sniff whichever of
-`originalImage` / `svgText` / `textSource` happens to be non-null: that made the
-answer depend on the order of the if-chain and required every import path to
-remember to null the other three. It broke twice — importing an image while text
-was loaded silently re-laid-out the text.
+`source.mode` (`'image' | 'svg' | 'text'`) is the single authority, and `traceDesign()` switches on
+it. The other sources keep what they hold, so going back to one brings its design back.
 
-Because ownership is explicit, nothing is discarded when you switch. The tabs
-round-trip: leave Text for Image and your image comes back, with its palette
-intact.
+A trace runs inside the build, and only when something it reads has changed (`traceKey`), so a
+download always waits for it.
 
 ## Text as a source
 
-The Import Source panel has three tabs: **Image**, **SVG** and **Text**. Text
-uses the same 152 fonts, opentype loader and layout as the name keychain, all
+The right panel has three sources: **Image**, **SVG** and **Text**. Text
+uses the same fonts, opentype loader and layout as the name keychain, all
 shared from `@vostok/fonts`.
 
 `src/image/text.ts` is the whole adapter. It takes glyph contours and applies the
@@ -72,9 +73,9 @@ one region plus the union silhouette. From there nothing downstream knows it was
 text: base shape, size, magnet pockets, per-shape colours and slider mode all
 work unchanged.
 
-Two looks fall out of the existing Base shape control:
+Two looks fall out of the Shape setting:
 
-- **Image outline** — the body hugs the letters (plus the frame margin), like a
+- **Outline** — the body hugs the letters (plus the margin), like a
   keychain plate with no ring. The morphological closing in `buildMagnet` merges
   letters that touch; pull **Letter spacing** negative to make them touch.
 - **A preset shape** — the letters are inlaid into a plate.
@@ -134,9 +135,9 @@ why `sliderGridSpec` spaces a hex array off the hexagon rather than the disc.
 
 | Mode | What you get | What you do |
 |---|---|---|
-| Magnetic sheet | Flat back, no pocket | Stick the print onto adhesive magnetic sheet |
-| Glue-on | Pocket open at the back | Drop the magnet in and glue it. Strongest hold |
-| Embedded | Blind cavity inside | Add one pause at the layer the app shows you, drop the magnet in, resume |
+| Sheet | Flat back, no pocket | Stick the print onto adhesive magnetic sheet |
+| Glued | Pocket open at the back | Drop the magnet in and glue it. Strongest hold |
+| Sealed | Blind cavity inside | Add one pause at the layer the app shows you, drop the magnet in, resume |
 
 The body is never allowed to be thinner than the magnet needs
 (`magnet height + back wall + 0.8 mm cover`) — the Thickness slider snaps back

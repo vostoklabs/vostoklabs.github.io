@@ -21,14 +21,13 @@
 // underside still reads correctly. Reflecting the second half instead would
 // print a mirror-image copy that no longer matches its partner.
 import { chamferCutter, csOf, ringsOf, extrude } from '@vostok/manifold';
+import type { Ring, RGB } from '@vostok/trace';
 import type {
   BuildRegion,
   MagnetBuildParams,
   MagnetPart,
   MagnetReport,
   PartGroup,
-  Ring,
-  RGB,
   SliderLayout,
 } from '../types';
 import {
@@ -49,14 +48,42 @@ const WALL_MIN = 0.8; // solid body always left above a pocket (toward the image
 const POCKET_WALL = POCKET_WALL_MM; // min solid wall around each pocket (edge + neighbour safety)
 const COS30 = Math.cos(Math.PI / 6); // hex inradius / circumradius
 
+interface BuiltMagnet {
+  parts: MagnetPart[];
+  warnings: string[];
+  magnet: MagnetReport;
+}
+
 export function buildMagnet(
   wasm: Wasm,
   regions: BuildRegion[],
   outline: Ring[],
   params: MagnetBuildParams,
-): { parts: MagnetPart[]; warnings: string[]; magnet: MagnetReport } {
-  const { Manifold, CrossSection } = wasm;
+): BuiltMagnet {
+  // Everything the build makes in the WASM heap. Freed however the build ends: a build that
+  // throws would otherwise keep all of it until the page closes.
   const trash: { delete(): void }[] = [];
+  try {
+    return build(trash, wasm, regions, outline, params);
+  } finally {
+    for (const o of trash) {
+      try {
+        o.delete();
+      } catch {
+        /* already freed */
+      }
+    }
+  }
+}
+
+function build(
+  trash: { delete(): void }[],
+  wasm: Wasm,
+  regions: BuildRegion[],
+  outline: Ring[],
+  params: MagnetBuildParams,
+): BuiltMagnet {
+  const { Manifold, CrossSection } = wasm;
   const track = <T extends { delete(): void }>(o: T): T => {
     trash.push(o);
     return o;
@@ -422,14 +449,6 @@ export function buildMagnet(
     pockets.report.sliderOffsetX = xOffset;
   }
 
-  for (const o of trash) {
-    try {
-      o.delete();
-    } catch {
-      /* already freed */
-    }
-  }
-
   return { parts, warnings, magnet: pockets.report };
 
   // ---------------------------------------------------------------------------
@@ -473,7 +492,7 @@ export function buildMagnet(
     const dim = params.magnetShape === 'disc' ? dDia : Math.hypot(dX, dY);
     if (scale < 1) {
       warnings.push(
-        `The magnet is too big for this design. The pocket was shrunk to ${dim.toFixed(1)} mm. Increase Size to fit the real magnet.`,
+        `The magnet is too big for this design. The pocket was made ${dim.toFixed(1)} mm to fit. Raise Size to fit the real magnet.`,
       );
     }
 
@@ -503,7 +522,8 @@ export function buildMagnet(
           ? track(CrossSection.circle(radius / COS30, 6))
           : track(CrossSection.circle(radius, 64));
       }
-      return roundedRect(dX + fitD, dY + fitD, Math.min(1.2, Math.min(dX, dY) / 4));
+      // Square corners, as the magnet's: a rounded one stops the magnet's own corner going in.
+      return track(CrossSection.square([dX + fitD, dY + fitD], true));
     };
 
     const placedAt = (pos: [number, number], rotDeg: number): Section => {
@@ -740,8 +760,8 @@ export function buildMagnet(
 
         if (layout < wanted) {
           warnings.push(
-            `Only ${layout} of ${wanted} magnets per half fit. The body is too short along the slide axis. ` +
-              `Increase Size to at least ${computeSliderMinSize(wanted).toFixed(1)} mm, or use a smaller magnet.`,
+            `Only ${layout} of ${wanted} magnets fit in each half. ` +
+              `Raise Size to at least ${computeSliderMinSize(wanted).toFixed(1)} mm, or use a smaller magnet.`,
           );
         }
         const rows = layout / 2;
@@ -771,11 +791,11 @@ export function buildMagnet(
       }
       const shapeHint =
         params.baseShape === 'outline'
-          ? ' Try Base shape → Rounded rect, which gives the array a clean run.'
+          ? ' Or pick Rounded under Shape, which leaves room for the magnets.'
           : '';
       warnings.push(
-        `No magnet array fits this shape. A ${(2 * circumR).toFixed(1)} mm pocket needs at least ` +
-          `${computeSliderMinSize(4).toFixed(1)} mm of body. Increase Size or use a smaller magnet.${shapeHint}`,
+        `The magnets do not fit this shape. A ${(2 * circumR).toFixed(1)} mm pocket needs at least ` +
+          `${computeSliderMinSize(4).toFixed(1)} mm of body. Raise Size or use a smaller magnet.${shapeHint}`,
       );
       return {
         cuts: [],
@@ -820,7 +840,7 @@ export function buildMagnet(
 
       if (count < requested) {
         warnings.push(
-          `Only ${count} of ${requested} magnets fit. This shape has no room for more at ${(2 * circumR).toFixed(1)} mm each. Increase Size, use a smaller magnet, or lower the count.`,
+          `Only ${count} of ${requested} magnets fit. Raise Size, use a smaller magnet, or lower How many.`,
         );
       }
       // Glue-on opens at z = 0: start the cutter just below the back face so the
@@ -847,7 +867,7 @@ export function buildMagnet(
     }
 
     warnings.push(
-      `No magnet pocket fits this design. A ${(2 * circumR).toFixed(1)} mm pocket needs more solid area than this shape has. Increase Size or use a smaller magnet.`,
+      `No magnet pocket fits this design. A ${(2 * circumR).toFixed(1)} mm pocket needs more room than this shape has. Raise Size or use a smaller magnet.`,
     );
     return { cuts: [], report: { ...empty, backWall, pocketRadius: circumR } };
   }

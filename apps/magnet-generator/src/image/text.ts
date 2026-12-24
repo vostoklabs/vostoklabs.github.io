@@ -6,7 +6,7 @@
 // the union silhouette. Downstream nothing knows it was text — base shape, size,
 // magnet pockets, per-shape colours and slider mode all work unchanged.
 import { getHorizontalContours } from '@vostok/fonts';
-import type { RegionSet, Ring, RGB } from '../types';
+import type { RegionSet, Ring, RGB } from '@vostok/trace';
 
 /** Em size the glyphs are laid out at. Arbitrary — everything is normalized to
  *  the unit box afterwards and the body's Size slider sets the real millimetres. */
