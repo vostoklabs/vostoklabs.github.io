@@ -20,6 +20,9 @@
   --accent-2: #10b981;
   --accent-rgb: 37 99 235;
   --accent-hover: #1d4ed8;
+  /* The dark theme's pair are pale, and cannot be read on white. */
+  --warn: #92600a;
+  --error-text: #c62828;
 }
 
 :root[data-theme='dark'],

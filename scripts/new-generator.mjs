@@ -239,7 +239,9 @@ it stays true when the kit moves.
 
 ## What is app-specific here
 
-- \`src/geometry.ts\` — the builder. Emits \`{ name, positions, indices, color }\` parts.
+- \`src/geometry.ts\` — the builder. Emits \`{ name, positions, indices, color }\` parts, and says
+  what is wrong with them (\`diagnose\`).
+- \`src/worker.ts\` — runs the builder off the screen's thread.
 - \`src/state.ts\` — the settings object; Save/Load serialise exactly this.
 - \`src/main.ts\` — the controls, the rail's categories and what goes on the right.
 - \`tests/geometry.test.mts\` — what the geometry promises, checked without a browser.

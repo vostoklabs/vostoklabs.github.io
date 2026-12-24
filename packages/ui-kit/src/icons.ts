@@ -211,6 +211,19 @@ export const ICONS = {
     '<path fill="currentColor" d="M16.75 13.85 21.5 11.85v7.35l-4.75 2Z"/>' +
     '<path stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" d="M2.5 4.8 7.25 2.8 12 4.8l4.75-2 4.75 2v14.4l-4.75 2-4.75-2-4.75 2-4.75-2ZM2.5 12l4.75-1.85L12 12l4.75-1.85L21.5 12M2.5 12l4.75 1.85L12 12l4.75 1.85L21.5 12M7.25 2.8v7.35M12 4.8v14.4M16.75 2.8v7.35M7.25 13.85V21.2M16.75 13.85V21.2"/>' +
     '</svg>',
+  // A pencil: the pen itself, what a topper fits. Lucide's `pencil`.
+  pen: stroke('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>', 18),
+  // A horseshoe magnet: the magnet a part takes. Lucide's `magnet`.
+  magnet: stroke('<path d="m12 15 4 4"/><path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z"/><path d="m5 8 4 4"/>', 18),
+  // A snap hook with its gate open: the hook of a keychain. Drawn for the kit in Lucide's style.
+  hook: stroke('<path d="M9.5 21a5 5 0 0 1-5-5V8a5 5 0 0 1 10 0"/><path d="M9.5 21a5 5 0 0 0 5-5v-1"/><path d="m14.5 15 5-6"/>', 18),
+  // A corner cut off a block, the corner it was dotted in: how an edge is finished. Drawn for the
+  // kit in Lucide's style.
+  edge: stroke('<path d="M4 20v-8l8-8h8v16Z"/><path d="M4 4h.01"/><path d="M8 4h.01"/><path d="M4 8h.01"/>', 18),
+  // A box with its lid on: how a box closes, its lid, tuck and roof. Lucide's `archive`.
+  lid: stroke('<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>', 18),
+  // A bag with an arched handle: something carried, a carry handle. Lucide's `handbag`.
+  handle: stroke('<path d="M2.048 18.566A2 2 0 0 0 4 21h16a2 2 0 0 0 1.952-2.434l-2-9A2 2 0 0 0 18 8H6a2 2 0 0 0-1.952 1.566z"/><path d="M8 11V6a4 4 0 0 1 8 0v5"/>', 18),
 } as const;
 
 /** Parse a raw SVG string into an element. */

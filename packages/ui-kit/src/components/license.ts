@@ -10,7 +10,8 @@ const fmt = (n: number) => `$${n.toLocaleString('en-US')}`;
 export interface LicenseModalOptions {
   /** Status heading at the top, e.g. 'Download started'. Pass null to hide (topbar trigger). */
   badge?: string | null;
-  /** Direct checkout URL for this generator's lifetime licence; falls back to Hub licences page. */
+  /** Checkout URL of this generator's own lifetime licence. Leave it out when the generator sells
+   *  none: the membership is then the only offer. */
   lifetimeHref?: string;
   onClose?: () => void;
 }
@@ -49,13 +50,13 @@ function tierTermsList(items: readonly string[]): HTMLElement {
 }
 
 /** The post-download license modal: harmonious Download started + Free for personal prints
- *  confirmation header, short direct commercial prompt, side-by-side All-catalog membership
- *  (MakerWorld or Buy Me a Coffee) vs Lifetime licence, and a clean dismiss footer. */
+ *  confirmation header, short direct commercial prompt, the All-catalog membership (MakerWorld or
+ *  Buy Me a Coffee), beside it the lifetime licence of a generator that sells one, and a clean
+ *  dismiss footer. */
 export function openLicenseModal(opts: LicenseModalOptions = {}): { close(): void } {
   if (isDesktop()) return noopHandle();
   const s = BRAND.pricing.subscription;
   const l = BRAND.pricing.lifetime;
-  const lifetimeUrl = opts.lifetimeHref ?? `${BRAND.urls.hub}/licences/#lifetime`;
   let release = (): void => {};
 
   const statusText = opts.badge === null
@@ -101,7 +102,7 @@ export function openLicenseModal(opts: LicenseModalOptions = {}): { close(): voi
     ]),
   ]);
 
-  const lifetimeTier = el('div', { className: 'vl-license-tier vl-license-tier--featured' }, [
+  const lifetimeTier = opts.lifetimeHref && el('div', { className: 'vl-license-tier vl-license-tier--featured' }, [
     el('div', { className: 'vl-license-tier__name', text: 'Lifetime licence' }),
     el('div', { className: 'vl-license-tier__price' }, [
       el('span', { className: 'vl-license-tier__amount', text: fmt(l.one) }),
@@ -111,7 +112,7 @@ export function openLicenseModal(opts: LicenseModalOptions = {}): { close(): voi
     el('div', { className: 'vl-license-tier__actions' }, [
       linkButton({
         label: 'Buy lifetime licence',
-        href: lifetimeUrl,
+        href: opts.lifetimeHref,
         emphasis: 'cta',
         block: true,
         external: true,
@@ -154,7 +155,7 @@ export function openLicenseModal(opts: LicenseModalOptions = {}): { close(): voi
     el('div', { className: 'vl-license-top' }, [headerBlock, closeIcon]),
     el('div', { className: 'vl-license-divider' }),
     el('p', { className: 'vl-license-prompt', text: 'Want to sell what you make? Get a license:' }),
-    el('div', { className: 'vl-license-grid' }, [subTier, lifetimeTier]),
+    lifetimeTier ? el('div', { className: 'vl-license-grid' }, [subTier, lifetimeTier]) : subTier,
     el('div', { className: 'vl-card-actions' }, [gotIt]),
   );
 
@@ -208,7 +209,7 @@ export function licenseReminderToast(opts: { lifetimeHref?: string } = {}): { cl
   }
   const s = BRAND.pricing.subscription;
   const l = BRAND.pricing.lifetime;
-  let currentLifetimeHref = opts.lifetimeHref;
+  let currentLifetimeHref: string | undefined;
 
   const closeBtn = el('button', {
     className: 'vl-license-toast-x',
@@ -224,19 +225,30 @@ export function licenseReminderToast(opts: { lifetimeHref?: string } = {}): { cl
     closeBtn,
   ]);
 
+  // The lifetime price shows only while the newest download came from a generator that sells one.
+  const lifetimePrice = [
+    el('span', { className: 'vl-license-toast-sep', text: '·' }),
+    el('span', undefined, [
+      el('strong', { text: fmt(l.one) }),
+      ' lifetime',
+    ]),
+  ];
+  const prices = el('div', { className: 'vl-license-toast-prices' }, [
+    el('span', undefined, [
+      el('strong', { text: `${fmt(s.month)}/mo` }),
+      ' all-catalog',
+    ]),
+  ]);
+  const setLifetimeHref = (href?: string) => {
+    currentLifetimeHref = href;
+    for (const node of lifetimePrice) node.remove();
+    if (href) prices.append(...lifetimePrice);
+  };
+  setLifetimeHref(opts.lifetimeHref);
+
   const offer = el('div', { className: 'vl-license-toast-offer' }, [
     el('div', { className: 'vl-license-toast-ask', text: 'Want to sell what you make?' }),
-    el('div', { className: 'vl-license-toast-prices' }, [
-      el('span', undefined, [
-        el('strong', { text: `${fmt(s.month)}/mo` }),
-        ' all-catalog',
-      ]),
-      el('span', { className: 'vl-license-toast-sep', text: '·' }),
-      el('span', undefined, [
-        el('strong', { text: fmt(l.one) }),
-        ' lifetime',
-      ]),
-    ]),
+    prices,
   ]);
 
   const ctaBtn = el('button', {
@@ -278,7 +290,7 @@ export function licenseReminderToast(opts: { lifetimeHref?: string } = {}): { cl
     card: toastCard,
     close,
     restart,
-    setLifetimeHref: (href) => { currentLifetimeHref = href; },
+    setLifetimeHref,
   };
   restart();
   return handle;

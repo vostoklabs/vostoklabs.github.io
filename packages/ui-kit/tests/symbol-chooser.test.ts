@@ -1,7 +1,7 @@
 /*
   The symbol chooser (src/components/symbol-chooser.ts) over the real symbol library, in the
-  stand-in document (support/mini-dom.ts): what `featured` adds, and that a chooser without it is
-  the window it was.
+  stand-in document (support/mini-dom.ts): what `featured` adds, that a chooser without it is the
+  window it was, and where the insert button types a symbol.
 
     pnpm --filter @vostok/ui-kit test
 */
@@ -9,7 +9,9 @@ import './support/vite-glob';
 import './support/install-mini-dom';
 import { miniDocument, miniStorage, type MiniElement } from './support/mini-dom';
 import { SYMBOL_CATEGORIES, listSymbols } from '@vostok/symbols';
-import { openSymbolChooser, type SymbolChoice } from '../src/components/symbol-chooser';
+import { closeAllDialogs } from '../src/components/dialog';
+import { textField } from '../src/components/elements';
+import { insertSymbolButton, openSymbolChooser, type SymbolChoice } from '../src/components/symbol-chooser';
 
 let pass = 0;
 const fails: string[] = [];
@@ -47,6 +49,23 @@ const onPick = (choice: SymbolChoice) => void picks.push(choice);
   await settle();
   check('a featured id that is no collection is ignored', navLabels().join('|') === categoryLabels.join('|') && pressed().join() === categoryLabels[0]);
   handle.close();
+}
+
+/* ----------------------------------------------- the app's own shapes, and staying open */
+
+{
+  picks.length = 0;
+  const shapes: SymbolChoice['shapes'] = [[[[-0.5, -0.5], [0.5, -0.5], [0, 0.5]]]];
+  const handle = openSymbolChooser({ onPick, first: [{ id: 'shape:wedge', label: 'Wedge', shapes }], stayOpen: true });
+  await settle();
+  check("the app's own shape comes first in Popular", tiles()[0]?.getAttribute('aria-label') === 'Wedge');
+  tiles()[0]!.click();
+  tiles()[1]!.click();
+  await settle();
+  check('staying open takes several picks', tiles().length > 0 && picks.length === 2, String(picks.length));
+  check("…the app's own with its shapes, and one of the library's", picks[0]?.set === 'app' && picks[0].shapes === shapes && picks[1]?.set !== 'app');
+  handle.close();
+  picks.length = 0;
 }
 
 /* ------------------------------------------------------------------------- featured */
@@ -90,6 +109,50 @@ const firstChristmas = christmasEntries[0]!;
   await settle();
   check('featured keeps to the sets asked for', tiles().length === christmas.filter((id) => id.startsWith('vostok:')).length && tiles().length > 0, String(tiles().length));
   handle.close();
+}
+
+/* ----------------------------------------------- the button that types a symbol into a field */
+
+{
+  // The stand-in document sends events of its own kind: node's own cannot be given a target.
+  (globalThis as any).Event = class { constructor(readonly type: string) {} };
+  // The stand-in fields keep a caret, as an <input> does.
+  const typed: string[] = [];
+  const field = (label: string, value: string) => {
+    const f = textField({ label, value, onInput: (v) => void typed.push(`${label}=${v}`) });
+    const input = f.field as any;
+    input.setSelectionRange = (from: number, to: number) => { input.selectionStart = from; input.selectionEnd = to; };
+    return f;
+  };
+  const [name, second] = [field('name', 'Alex'), field('second', 'Rm 4')];
+  const symbol = '[\\uE000-\\uF8FF]';
+  const like = (text: string, shape: string) => new RegExp(`^${shape}$`).test(text);
+  const pick = async (n: number) => {
+    tiles()[n]!.click();
+    await settle();
+  };
+
+  const stays = insertSymbolButton({ fields: [name, second], stayOpen: true });
+  stays.click();
+  await settle();
+  await pick(0);
+  await pick(1);
+  check('insert symbol: two picks land one after the other, at the end of a field nobody used', like(name.getValue(), `Alex${symbol}{2}`) && tiles().length > 0, name.getValue());
+  check('…each reported as typed', typed.length === 2 && typed.every((t) => t.startsWith('name=')), `${typed.length}: ${typed.join()}`);
+  second.field.dispatchEvent({ type: 'focus' } as never);
+  second.field.setSelectionRange(0, 2);
+  await pick(0);
+  check('…then in the field last used, over what is selected in it', like(second.getValue(), `${symbol} 4`), second.getValue());
+  second.hidden = true;
+  await pick(0);
+  check('…and never in a hidden one', like(name.getValue(), `Alex${symbol}{3}`) && like(second.getValue(), `${symbol} 4`));
+  closeAllDialogs();
+
+  const closes = insertSymbolButton({ fields: [name] });
+  closes.click();
+  await settle();
+  await pick(0);
+  check('…and without stayOpen the window closes on a pick', tiles().length === 0 && like(name.getValue(), `Alex${symbol}{4}`), name.getValue());
 }
 
 console.log(`\nsymbol chooser: ${pass} passed, ${fails.length} failed`);

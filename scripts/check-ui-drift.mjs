@@ -178,15 +178,11 @@ void HISTORY_OF_TOTALS;
 */
 const BUDGET = {
   'bubble-pop-generator': { button: 1, html: 2, restyle: 17 },
-  'clicker-generator': { button: 2, input: 2, html: 5, restyle: 4 },
-  'house-number': { restyle: 5 },
+  'clicker-generator': { button: 2, input: 1, html: 4, restyle: 4 },
   'keycap-generator': { button: 4, select: 1, input: 4, range: 2, html: 2 },
-  'keychain-carabiner': { restyle: 1 },
   'kit-demo': { licence: 4 },
   'laser-box': { restyle: 3 },
   'laser-studio': { restyle: 31 },
-  'magnet-generator': { button: 6, input: 2, range: 2, html: 3, restyle: 17 },
-  'name-keychain': { input: 2 },
 };
 
 /*
@@ -204,8 +200,6 @@ const KNOWN_ORPHAN_CLASSES = new Set([
   // clicker-generator
   // `reset-part-colors`: a hook, not a missed style.
   'reset-part-colors',
-  // magnet-generator
-  'body-row', 'region-row', 'mg-magnet-step',
   // keycap-generator — a state flag on <body>, set once the MakerWorld build has connected to
   // its host. Nothing in this repo styles it. First seen 2026-10-03, when this check started
   // reading .js files.
@@ -219,9 +213,6 @@ const KNOWN_ORPHAN_CLASSES = new Set([
   // which is how it was found. The elements they sit on are styled by their kit classes and by
   // `.ls-preview__bar .vl-tabs`; these names carry no paint and are not meant to.
   'ls-preview__unit', 'ls-symbol-text-field', 'ls-symbol-readout',
-  // the rest
-  'hn-report', 'nk-reset-section', 'nk-reset-btn',
-  'pt-pauses',
 ]);
 
 /*

@@ -74,6 +74,17 @@ const bare = textField({ placeholder: 'Name' });
 bare.setLabel('Family name');
 check('a field with no label takes it as its accessible name', (bare.field as unknown as Kid).attrs['aria-label'] === 'Family name');
 
+// A longest text: typing stops at it (the browser's part), and a longer value from a file is cut,
+// in the state as well as on screen.
+const short = textField({ label: 'Name', value: 'Alexandra', maxLength: 5 });
+check('maxLength: the input carries the limit', (short.field as unknown as Kid).attrs.maxlength === '5');
+check('maxLength: the first value is cut to it', short.getValue() === 'Alexa');
+const long = { name: 'Konstantinova' };
+check('maxLength: a loaded value is cut, and the state gets the cut one', syncControls(long, { name: short }).join() === 'name' && long.name === 'Konst' && short.getValue() === 'Konst');
+short.setValue('Hugo\u{1F600}');
+check('maxLength: an emoji that does not fit whole is left out', short.getValue() === 'Hugo');
+check('no maxLength: no limit, as before', (() => { const f = textField({ label: 'Any', value: 'x'.repeat(5000) }); return f.getValue().length === 5000 && !('maxlength' in (f.field as unknown as Kid).attrs); })());
+
 // A multi-line field is a ValueRow too: it sits in a controls map, and a load shows in it.
 const words = textareaField({ label: 'Words', value: 'Hello' });
 const area = words.field as unknown as FakeNode & { disabled: boolean };

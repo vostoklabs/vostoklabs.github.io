@@ -39,8 +39,12 @@ export interface SymbolLibraryOptions {
   search(query: string): SymbolLibraryEntry[];
   /** One tile's drawing. Null or a throw leaves the tile out. */
   renderTile(entry: SymbolLibraryEntry): Promise<Element | null> | Element | null;
-  /** The library has closed by the time this runs. A rejection is reported as a toast. */
+  /** The library has closed by the time this runs, unless it stays open (`stayOpen`). A rejection
+   *  is reported as a toast. */
   onPick(entry: SymbolLibraryEntry): void | Promise<void>;
+  /** Stay open after a pick, for text that takes several symbols in a row: the button at the foot
+   *  then says Done. Default false, a pick closes it. */
+  stayOpen?: boolean;
   /** An "Import your own SVG" button beside the search. `onFile` gets the file and the
    *  library's `close`, to call before opening a window of its own. The library closes when
    *  `onFile` resolves, whatever it resolves to; a rejection is reported as a toast and leaves
@@ -150,7 +154,7 @@ export function openSymbolLibrary(opts: SymbolLibraryOptions): SymbolLibraryHand
     title: opts.title ?? 'Symbols & icons',
     content,
     size: 'wide',
-    actions: [{ label: 'Cancel' }],
+    actions: [{ label: opts.stayOpen ? 'Done' : 'Cancel' }],
     onClose: () => {
       closed = true;
       generation++;
@@ -188,7 +192,7 @@ export function openSymbolLibrary(opts: SymbolLibraryOptions): SymbolLibraryHand
 
   const pick = (entry: SymbolLibraryEntry) => {
     if (closed) return;
-    close();
+    if (!opts.stayOpen) close();
     Promise.resolve()
       .then(() => opts.onPick(entry))
       .catch(() => toast('Could not load this symbol.', { kind: 'error' }));

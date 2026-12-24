@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { buildTag, fitSettings, type Face } from '../src/geometry';
+import { buildTag as build, diagnose, fitSettings, tagText, type Face, type TagBuild } from '../src/geometry';
 import { DEFAULT_SETTINGS, type TagSettings } from '../src/state';
 
 const FONTS_PKG = join(process.cwd(), '../../packages/fonts');
@@ -21,6 +21,13 @@ for (const id of FACES) {
   faces.set(id, opentype.parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength)));
 }
 const faceOf = (id: string): Face => faces.get(id)!;
+
+/** As the app does it: the text laid out on the page, the tag built from it in the worker. The
+ *  clones are what crossing to a worker and back does, and throw on anything that cannot cross. */
+function buildTag(s: TagSettings, face: Face): TagBuild {
+  const sent = structuredClone({ settings: s, text: tagText(s, face) });
+  return structuredClone(build(sent.settings, sent.text));
+}
 
 let failures = 0;
 let checks = 0;
@@ -108,6 +115,19 @@ const tiny = buildTag({ ...DEFAULT_SETTINGS, width: 5, height: 5, holeSize: 30 }
 check(tiny.parts.length === 2 && closed(tiny.parts[1]!.indices), 'an impossible tag is fitted, and keeps its text');
 const blank = buildTag({ ...DEFAULT_SETTINGS, text: '   ' }, russo);
 check(blank.parts.length === 1, 'no text builds the bare tag');
+
+// What the build has to say. The first screen says nothing; letters the nozzle cannot draw stop
+// the download, small ones and a font without the letters warn, and two problems are both said.
+const codes = (s: TagSettings, writes = true) =>
+  diagnose(s, buildTag(s, russo), writes).map((d) => `${d.level} ${d.code}`).join();
+check(codes(DEFAULT_SETTINGS) === '', 'the first screen has no problems');
+const small = { ...DEFAULT_SETTINGS, width: 20, height: 10 };
+check(codes({ ...small, text: 'Alexandra Konstantinova' }) === 'error text-lost', 'letters too small to print are an error');
+check(codes({ ...DEFAULT_SETTINGS, text: 'Alexandra Konstantinova Romanova' }) === 'warning text-rough', 'small letters are a warning');
+check(codes({ ...small, text: 'Alexandra Konstantinova' }, false) === 'error text-lost,warning missing-letters', 'every problem is reported, not the first');
+check(codes({ ...small, text: '' }, false) === '', 'no text, no word about its letters');
+const wide = { ...DEFAULT_SETTINGS, height: 10, holeSize: 10 };
+check(buildTag(wide, russo).holeSize === 5 && buildTag({ ...wide, hole: false }, russo).holeSize === 0, 'the hole reports the size it was cut at');
 
 if (failures) {
   console.error(`${failures} of ${checks} checks failed`);

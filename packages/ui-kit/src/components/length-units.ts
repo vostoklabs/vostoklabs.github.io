@@ -18,11 +18,16 @@ import { segmentedControl, type SegmentedOptions, type SegmentedRow } from './co
 export type LengthUnit = 'mm' | 'in';
 
 export interface LengthUnitsOptions {
-  /** Where the choice is remembered in this browser: one key per app ('laser-studio-unit'). */
-  storageKey: string;
+  /** Where the choice is remembered in this browser: one key per app ('laser-studio-unit').
+   *  Without one it is not remembered: for an app whose projects carry the unit. */
+  storageKey?: string;
   /** Millimetres without a trailing zero: "120 mm" and "48.5 mm". Default true; false keeps one
-   *  decimal always, "120.0 mm". Inches always show two. */
+   *  decimal always, "120.0 mm". Inches show two, unless `fractions` is given. */
   trimZeros?: boolean;
+  /** Inches as a tape measure reads, to the nearest of this many parts of an inch (a power of
+   *  two): with 16, 3 1/2" and 13/16". A typed fraction is then read too, in either unit.
+   *  Default: decimal inches, "3.50 in". */
+  fractions?: number;
 }
 
 export interface LengthUnits {
@@ -49,11 +54,35 @@ export interface LengthUnits {
 const MM_PER_IN = 25.4;
 /** The unit written after a typed number. The quote can come curled from a phone's keyboard. */
 const WRITTEN_UNIT = /[\d.\s](mm|cm|in(?:ch(?:es)?)?|"|″|”)\s*$/i;
+/** "3 1/2", "3-1/2" or "1/2". The whole number needs a gap after it, or 13/16 reads as 1 3/16. */
+const FRACTION = /(-)?(?:(\d+)(?:\s+|-))?(\d+)\s*\/\s*(\d+)/;
+
+/** A number as a whole and a fraction in its lowest terms: 3.5 is "3 1/2". */
+function asFraction(value: number, parts: number): string {
+  const total = Math.round(Math.abs(value) * parts);
+  const whole = Math.floor(total / parts);
+  let over = total % parts;
+  let under = parts;
+  while (over && over % 2 === 0) {
+    over /= 2;
+    under /= 2;
+  }
+  const text = over ? `${whole ? `${whole} ` : ''}${over}/${under}` : String(whole);
+  return value < 0 && total ? `-${text}` : text;
+}
+
+/** The fraction in a typed length, or null when there is none. */
+function readFraction(raw: string): number | null {
+  const m = FRACTION.exec(raw);
+  if (!m || !Number(m[4])) return null;
+  const value = Number(m[2] ?? 0) + Number(m[3]) / Number(m[4]);
+  return m[1] ? -value : value;
+}
 
 export function lengthUnits(opts: LengthUnitsOptions): LengthUnits {
   let unit: LengthUnit = 'mm';
   try {
-    if (localStorage.getItem(opts.storageKey) === 'in') unit = 'in';
+    if (opts.storageKey && localStorage.getItem(opts.storageKey) === 'in') unit = 'in';
   } catch {
     /* storage refused (private mode): the choice lasts the visit */
   }
@@ -67,14 +96,16 @@ export function lengthUnits(opts: LengthUnitsOptions): LengthUnits {
     const r = Number(v.toFixed(1));
     return Number.isInteger(r) ? String(r) : r.toFixed(1);
   };
-  const inches = (v: number): string => (v / MM_PER_IN).toFixed(2);
+  const { fractions } = opts;
+  const inches = (v: number): string => (fractions ? asFraction(v / MM_PER_IN, fractions) : (v / MM_PER_IN).toFixed(2));
+  const inchMark = fractions ? '"' : ' in';
 
   const units: LengthUnits = {
     get: () => unit,
     set(next) {
       unit = next;
       try {
-        localStorage.setItem(opts.storageKey, next);
+        if (opts.storageKey) localStorage.setItem(opts.storageKey, next);
       } catch {
         /* storage refused */
       }
@@ -86,9 +117,10 @@ export function lengthUnits(opts: LengthUnitsOptions): LengthUnits {
         listeners.delete(fn);
       };
     },
-    format: (v) => (unit === 'in' ? `${inches(v)} in` : `${mm(v)} mm`),
-    formatSize: (w, h) => (unit === 'in' ? `${inches(w)} × ${inches(h)} in` : `${mm(w)} × ${mm(h)} mm`),
+    format: (v) => (unit === 'in' ? `${inches(v)}${inchMark}` : `${mm(v)} mm`),
+    formatSize: (w, h) => (unit === 'in' ? `${inches(w)} × ${inches(h)}${inchMark}` : `${mm(w)} × ${mm(h)} mm`),
     parse(typed, raw = '') {
+      if (fractions) typed = readFraction(raw) ?? typed;
       const written = WRITTEN_UNIT.exec(raw)?.[1]?.toLowerCase() ?? unit;
       return written === 'mm' ? typed : written === 'cm' ? typed * 10 : typed * MM_PER_IN;
     },

@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./surface": "./src/surface.ts",
     "./gizmo": "./src/gizmo.ts",
-    "./size-arrows": "./src/size-arrows.ts"
+    "./size-arrows": "./src/size-arrows.ts",
+    "./markers": "./src/markers.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tests.json",

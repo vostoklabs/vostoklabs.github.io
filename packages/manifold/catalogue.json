@@ -6,6 +6,8 @@
     { "name": "Disposal scope", "category": "engine", "use": ["withScope"], "for": "Run a rebuild and free every manifold object it kept afterwards, even when it throws, so the WASM heap does not grow on every slider step." },
     { "name": "Chamfer cutter", "category": "engine", "use": ["chamferCutter"], "for": "The solid that chamfers the top or bottom edge of an extruded footprint when it is subtracted: one sloped face from a scaled extrusion, not a staircase, freeing everything it makes on the way." },
     { "name": "Curved wall", "category": "engine", "use": ["loftSolid"], "with": ["bendSteps"], "for": "Outlines stacked at heights and joined into one closed solid: a wall with a round foot and a soft rim, a bowl, a lid. bendSteps gives the steps of a quarter round." },
+    { "name": "Bevelled letters", "category": "engine", "use": ["bevelExtrude"], "for": "Extrude letters or a plate with a 45 degree bevel round the top edge, and round the bottom too if asked, each piece bevelled in place." },
+    { "name": "Fill the holes in an outline", "category": "engine", "use": ["fillSectionHoles"], "for": "A section with only its outer outlines kept, so a plate drawn round letters traps no air pockets." },
     { "name": "Sphere cut on a mesh", "category": "engine", "use": ["carveSphere"], "for": "Take a small sphere out of a closed triangle mesh, mesh in and mesh out, freeing everything on the way: the void watermark cut on a finished file, when the solid it came from is gone." }
   ]
 }

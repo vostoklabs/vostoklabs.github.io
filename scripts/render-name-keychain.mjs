@@ -39,7 +39,7 @@ const font = (id) => {
   return fonts.get(id);
 };
 
-// mount.ts's state defaults.
+// The app's defaults (src/settings.ts).
 const STATE = {
   name: 'Name', secondLine: '', font: 'luckiest-guy', layout: 'horizontal', style: 'raised', plateShape: 'outline',
   size: 18, line2Scale: 1.0, line2Align: 'center', baseThickness: 2.0, textThickness: 1.6, outlineWidth: 2.5,

@@ -25,10 +25,14 @@ only what is this product's own: the settings, the geometry, and which block goe
 | The categories down the left | Settings rail | `settingsRail` |
 | The controls inside them | Slider, Switch, Filament colours, Font chooser | `sliderRow`, `toggleSwitch`, `filamentRow`, `fontChooser` |
 | What the customer types | Form fields, Panel section | `textField`, `section` |
+| Undo and Redo | Undo and redo | `undoHistory`, `historyControls` |
 | Reset, Download, Save, Load, Help, Light mode | Button, Sidebar footer | `button`, `buttonRow`, `sidebarFooter` |
 | The 3D preview and the plate under it | 3D viewer, Plate picker | `createViewer`, `mountPlatePicker` |
 | 3D · Top, the status line | Stage overlays, Status line | `previewBar`, `stageTools`, `stageRow`, `stageStatus` |
 | One build at a time; export waits for it | Build loop | `buildLoop` |
+| The build in a worker, off the screen's thread | Worker requests | `workerClient`, `answerRequests` |
+| "Building…", when a build takes long enough to notice | Busy chip | `busyChip` |
+| Every warning; an error stops Download | Diagnostics | `buildLoop({ diagnose })`, `stageStatus().setDiagnostics()` |
 | Load, Reset: the controls follow, clamped | Settings sync, Project file | `syncControls`, `readProjectFile`, `markProject` |
 | The file, and the licence window after it | 3MF export, Licence pop-up | `downloadThreeMF`, `licenseAfterExport` |
 | The text as outlines, letters with their holes | Text to outlines, Shape maths | `getHorizontalContours`, `islandsFromContours` |
@@ -70,13 +74,13 @@ This layout is the house style. Keep it, or the catalogue drifts apart.
  │ │ Keyring │ Height    │ │                                 │                │
  │ │ Colors  │ …         │ │                                 ├────────────────┤
  │ └─────────┴───────────┘ │                                 │ Download 3MF   │
- │ ↺ Reset all settings    │                                 │ Save Load Help │
+ │ ↶ ↷  ↺ Reset            │                                 │ Save Load Help │
  │ Made by Vostok Labs     │ status                     hint │ Light mode     │
  └─────────────────────────┴─────────────────────────────────┴────────────────┘
 ```
 
-- **Left** is every setting, in categories on the rail, one open at a time. Reset sits at
-  its foot and the credit strip (with the Updates drawer) under that.
+- **Left** is every setting, in categories on the rail, one open at a time. Undo, Redo and
+  Reset sit at its foot and the credit strip (with the Updates drawer) under that.
 - **Right** is only what the customer types or brings in — text, a list, an image, a
   symbol — and Download at its foot. A setting never goes on the right, however
   important it is: if it changes the product, it lives in a category on the left.
@@ -179,14 +183,16 @@ fight over a class name.
 It is numbered 1–7, top to bottom:
 
 1. **State** (`src/state.ts`) — your settings object; Save/Load serialise it.
-2. **Rebuild** — the build loop. Swap `buildTag` for your geometry. Real generators run it in
-   a worker with `manifold-3d` (`workerClient()` / `answerRequests()`).
+2. **Rebuild** — the build loop, its worker (`src/worker.ts`) and the status line. Swap
+   `buildTag` for your geometry, and `diagnose` for what can go wrong with your product. Every
+   change goes through `triggerRebuild()`: that is what makes it an undo step.
 3. **Settings** — your controls, kept in the `controls` map so a loaded project can be pushed
    back into them, then **the rail**: decide the categories with the rules above before you
    write the first slider.
 4. **What the customer types** — the right panel. Text here; an import (a drop zone, samples)
    or a list where the product needs one.
-5. **Chrome** — header, Reset, export, save, load and help.
+5. **Chrome** — header, undo, redo and Reset, export, save, load and help. Undo holds the whole
+   settings object, so a setting you add is undone without another line.
 6. **Stage** — the preview and its overlays. Drop the view bar if there is one way to look.
 7. **Assemble** — usually unchanged.
 
@@ -203,15 +209,27 @@ Give parts that print in different filaments different `color` values — slots 
 per distinct colour, in first-seen order. Parts that must stay separately movable in the
 slicer (two halves of a hinge) get a different `group`.
 
-Keep the geometry free of the font library and the DOM, as `geometry.ts` is: it takes the
-parsed face from `main.ts`, so a worker or a node test can run it unchanged.
+The geometry is made in `src/worker.ts`, so keep it free of the font library and the DOM, as
+`geometry.ts` is. A parsed font cannot be sent to a worker: `tagText` lays the text out on the
+page and sends its outlines, and `buildTag` works from those. A node test runs both unchanged.
 
-### Step 4 — replace the test
+A generator that cuts solids loads `manifold-3d` inside the worker's handler, so a load that
+fails reaches the status line, and calls it through `@vostok/manifold`, which frees what it
+makes.
+
+### Step 4 — say what can go wrong
+
+`diagnose` returns every problem with the model as built, each in the customer's words with what
+to do about it. An `error` means it will not print, and Download refuses with that message. A
+`warning` means it will print, though not as hoped. Something the build simply fixed (text made
+smaller to fit) is not a problem: it goes in `describe`, after the size.
+
+### Step 5 — replace the test
 
 `tests/geometry.test.mts` sweeps the demo across its range and checks what a customer would
 notice: every part a closed mesh, the letters on the tag and clear of the hole, long text
-made smaller rather than hanging off the edge. Swap it for the same promises about your
-product; `pnpm test` runs it in CI.
+made smaller rather than hanging off the edge, and the right problem reported. Swap it for the
+same promises about your product; `pnpm test` runs it in CI.
 
 ## Export: 3MF only, and don't hand-roll it
 

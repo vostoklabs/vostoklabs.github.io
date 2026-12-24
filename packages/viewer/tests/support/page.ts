@@ -18,9 +18,12 @@ type Listener = (event: any) => void;
 
 class Target {
   private listeners = new Map<string, Set<Listener>>();
-  addEventListener(type: string, fn: Listener) {
+  /** Listeners asked for in the capture phase, which hear an event before the others do. */
+  private first = new WeakSet<Listener>();
+  addEventListener(type: string, fn: Listener, options?: boolean | { capture?: boolean }) {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
     this.listeners.get(type)!.add(fn);
+    if (typeof options === 'object' ? options.capture : options) this.first.add(fn);
   }
   removeEventListener(type: string, fn: Listener) {
     this.listeners.get(type)?.delete(fn);
@@ -33,7 +36,16 @@ class Target {
     return n;
   }
   dispatchEvent(event: { type: string; [k: string]: unknown }) {
-    for (const fn of [...(this.listeners.get(event.type) ?? [])]) fn(event);
+    let stopped = false;
+    const stop = event.stopImmediatePropagation as (() => void) | undefined;
+    event.stopImmediatePropagation = () => {
+      stopped = true;
+      stop?.();
+    };
+    const all = [...(this.listeners.get(event.type) ?? [])];
+    for (const fn of [...all.filter((f) => this.first.has(f)), ...all.filter((f) => !this.first.has(f))]) {
+      if (!stopped) fn(event);
+    }
     return true;
   }
 }

@@ -9,6 +9,7 @@ import { html, miniStorage, type MiniElement } from './support/mini-dom';
 import { el } from '../src/dom';
 import { previewCard } from '../src/components/preview-card';
 import { zoomControl, type ZoomControl } from '../src/components/zoom-control';
+import { firstNumber } from '../src/components/controls';
 import { lengthUnits } from '../src/components/length-units';
 import { stageStatus } from '../src/components/stage';
 
@@ -165,6 +166,24 @@ const mini = (n: unknown) => n as MiniElement;
   stop();
   studio.set('in');
   check('lengthUnits: an unsubscribed listener hears nothing more', heard.join() === 'in,mm');
+
+  // Inches as fractions, and a unit nobody remembers: a box generator whose projects carry it.
+  miniStorage.clear();
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  const tape = lengthUnits({ fractions: 16 });
+  check('lengthUnits fractions: millimetres read as they always do', tape.format(48.66) === '48.7 mm' && tape.formatSize(120, 14.4) === '120 × 14.4 mm');
+  tape.set('in');
+  check('lengthUnits with no storageKey: nothing is stored', miniStorage.getItem('undefined') === null && lengthUnits({ fractions: 16 }).get() === 'mm');
+  check('lengthUnits fractions: whole, mixed and under an inch, in lowest terms', tape.format(50.8) === '2"' && tape.format(88.9) === '3 1/2"' && tape.format(20.6375) === '13/16"' && tape.format(0) === '0"' && tape.format(-38.1) === '-1 1/2"');
+  check('lengthUnits fractions: a size shares one mark', tape.formatSize(88.9, 19.05) === '3 1/2 × 3/4"');
+  check('lengthUnits fractions parse: 3 1/2, 3-1/2 and 1/2', near(tape.parse(3, '3 1/2'), 88.9) && near(tape.parse(3, '3-1/2"'), 88.9) && near(tape.parse(1, '1/2 in'), 12.7));
+  check('lengthUnits fractions parse: 13/16 is not 1 3/16', near(tape.parse(13, '13/16"'), 20.6375) && near(tape.parse(11, '11/16'), 17.4625));
+  check('lengthUnits fractions parse: decimals and written units still read', near(tape.parse(3.5, '3.5'), 88.9) && tape.parse(12, '12 mm') === 12);
+  {
+    const lost = [];
+    for (let k = 1; k <= 320; k++) if (!near(tape.parse(firstNumber(tape.format((k / 16) * 25.4)), tape.format((k / 16) * 25.4)), (k / 16) * 25.4)) lost.push(k);
+    check('lengthUnits fractions: what it writes, it reads back, every sixteenth to 20 inches', lost.length === 0);
+  }
 
   // Storage that throws (a private window): the choice still works for the visit.
   const g = globalThis as unknown as { localStorage: unknown };

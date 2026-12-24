@@ -305,6 +305,27 @@ for (const [name, file] of BUILDS) {
     }
     for (const x of [boxSolid, glue, ours, viaMesh, gw, ow]) x.delete();
   }
+  {
+    // A plate with a hole beside a small square: two pieces, each bevelled about its own centre.
+    const square = (x0, y0, a) => [[x0, y0], [x0 + a, y0], [x0 + a, y0 + a], [x0, y0 + a]];
+    const letters = M.csOf(wasm, [square(0, 0, 10), square(3, 3, 4).reverse(), square(20, 0, 4)]);
+    const widthAt = (solid, z) => {
+      const cut = solid.slice(z);
+      const b = cut.bounds();
+      cut.delete();
+      return b.max[0] - b.min[0];
+    };
+    const [plain, top, both] = [[2, 0], [2, 0.5], [2, 0.5, { bottom: true }]].map(([h, c, o]) =>
+      M.withScope((keep) => M.bevelExtrude(wasm, letters, h, c, keep, o).translate([0, 0, 0])));
+    check(`${name}: no bevel is a plain extrusion`, Math.abs(plain.volume() - (100 - 16 + 16) * 2) < 1e-3, plain.volume());
+    check(`${name}: a bevel draws the top in, and leaves the bottom`, Math.abs(widthAt(top, 1.99) - 23.02) < 0.05 && Math.abs(widthAt(top, 0.01) - 24) < 1e-3, [widthAt(top, 1.99), widthAt(top, 0.01)].join());
+    check(`${name}: bevelled both ways, the same height`, Math.abs(widthAt(both, 0.01) - 23.02) < 0.05 && Math.abs(both.boundingBox().max[2] - 2) < 0.01, both.boundingBox().max[2]);
+    const filled = M.withScope((keep) => M.fillSectionHoles(wasm, letters, keep).translate([0, 0]));
+    check(`${name}: filling the holes keeps the outlines`, Math.abs(filled.area() - 116) < 1e-3, filled.area());
+    const o = leakOf(() => M.withScope((keep) => void M.bevelExtrude(wasm, M.fillSectionHoles(wasm, letters, keep), 2, 0.5, keep, { bottom: true })));
+    check(`${name}: bevelExtrude and fillSectionHoles leave nothing in the heap`, Number.isFinite(o) && o <= 0, `${o.toFixed(0)} B a call`);
+    for (const x of [letters, plain, top, both, filled]) x.delete();
+  }
   src.delete();
   offAxis.delete();
 }

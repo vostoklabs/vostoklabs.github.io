@@ -154,11 +154,16 @@ export function settingsRail(opts: SettingsRailOptions): SettingsRailHandle {
       const b = rail.button(e.item.id);
       if (b) b.hidden = !shown(e);
     }
-    // A hairline between two groups, with one of them empty, would be a line under nothing.
+    // A hairline between two groups, with one of them empty, would be a line under nothing: it
+    // shows only with a button above it, since the last one shown, and a button below.
     const kids = [...rail.root.children] as HTMLElement[];
     const live = (n: HTMLElement) => n.classList.contains('vl-tool-rail__btn') && !n.hidden;
+    let above = false;
     kids.forEach((k, i) => {
-      if (k.classList.contains('vl-tool-rail__rule')) k.hidden = !(kids.slice(0, i).some(live) && kids.slice(i + 1).some(live));
+      if (live(k)) above = true;
+      if (!k.classList.contains('vl-tool-rail__rule')) return;
+      k.hidden = !(above && kids.slice(i + 1).some(live));
+      if (!k.hidden) above = false;
     });
     const open_ = entries.find((e) => e.item.id === current);
     if (!open_ || !shown(open_)) open(current ?? '');

@@ -26,7 +26,7 @@ const bundle = join(outDir, '_harness.mjs');
 await build({
   stdin: {
     contents: [
-      "export { processImage } from './src/image/pipeline';",
+      "export { processImage } from '@vostok/trace';",
       "export { buildMagnet } from './src/geometry/buildMagnet';",
     ].join('\n'),
     resolveDir: APP, sourcefile: 'render-magnet-entry.ts', loader: 'ts',
@@ -68,7 +68,7 @@ const CASES = [
 for (const c of CASES) {
   const v = { ...D, ...c.s };
   const img = decode(join(APP, 'public', 'assets', 'media', 'images', c.file));
-  const set = g.processImage(img, v.colorCount, { removeBg: v.removeBg, smoothing: v.smoothing });
+  const set = g.processImage(img, v.colorCount, { removeBg: v.removeBg, smoothing: v.smoothing, designMm: v.fitSizeMm - 2 * v.imageMargin });
   const regions = [], componentHeights = {};
   set.regions.forEach((r, i) => {
     r.components.forEach((comp, j) => {

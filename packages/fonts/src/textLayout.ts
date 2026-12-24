@@ -85,6 +85,40 @@ function bboxOf(contours: number[][][]): LineBox {
   return { minX, maxX, minY, maxY };
 }
 
+/** A symbol from the icon font: a private-use character, which no alphabet uses. */
+const SYMBOL_CHAR = /^[\uE000-\uF8FF]$/;
+
+/** The glyph that draws `char`: the chosen face's, or the fallback's where the face has none. A
+ *  symbol is the fallback's first: some faces keep glyphs of their own at the same private-use
+ *  codes (Bungee has over a hundred), and the customer picked the symbol, not those. */
+function glyphFor(font: any, fallbackFont: any, char: string): { g: any; isFb: boolean } {
+  const own = font.charToGlyph(char);
+  if (fallbackFont && (!own || own.index === 0 || SYMBOL_CHAR.test(char))) {
+    const g = fallbackFont.charToGlyph(char);
+    if (g && g.index !== 0) return { g, isFb: true };
+  }
+  return { g: own, isFb: false };
+}
+
+/** Half the height of the letters round a symbol: of the tallest letter there, up to a capital, so an
+ *  accent or a flourish does not lift it. With no letters it is half a capital. */
+function middleOfLetters(font: any, chars: string[], size: number): number {
+  const top = (char: string) => {
+    const g = font.charToGlyph(char);
+    return g && g.index !== 0 ? bboxOf(pathCommandsToPolygons(g.getPath(0, 0, size).commands)).maxY : 0;
+  };
+  const cap = top('H');
+  const tallest = Math.max(0, ...chars.filter((c) => !SYMBOL_CHAR.test(c)).map(top));
+  return (tallest && cap ? Math.min(tallest, cap) : tallest || cap || 0.7 * size) / 2;
+}
+
+/** Move a symbol so that its middle is at `y`. */
+function centerOn(contours: number[][][], y: number): void {
+  const b = bboxOf(contours);
+  const dy = y - (b.minY + b.maxY) / 2;
+  for (const poly of contours) for (const pt of poly) pt[1] = Math.round((pt[1]! + dy) * 1000) / 1000;
+}
+
 /**
  * Lay out one line of text glyph-by-glyph at baseline `yBaseline`, honouring
  * kerning plus a `letterSpacing` tracking value (fraction of the em size added
@@ -100,30 +134,25 @@ function layoutLine(
   yBaseline: number,
   letterSpacing: number,
   segments?: number,
+  symbolShift?: number,
 ): { contours: number[][][]; width: number } {
   const scale = size / font.unitsPerEm;
   const fbScale = fallbackFont ? size / fallbackFont.unitsPerEm : scale;
   const track = letterSpacing * size;
   const chars = Array.from(text);
   const contours: number[][][] = [];
+  const middle = symbolShift === undefined ? 0 : middleOfLetters(font, chars, size) + symbolShift * size - yBaseline;
   let x = xStart;
 
   for (let i = 0; i < chars.length; i++) {
     const char = chars[i]!;
-    let g = font.charToGlyph(char);
-    let isFb = false;
-
-    if ((!g || g.index === 0) && fallbackFont) {
-      const fbG = fallbackFont.charToGlyph(char);
-      if (fbG && fbG.index !== 0) {
-        g = fbG;
-        isFb = true;
-      }
-    }
+    const { g, isFb } = glyphFor(font, fallbackFont, char);
 
     const activeScale = isFb ? fbScale : scale;
     const path = g.getPath(x, yBaseline, size);
-    contours.push(...pathCommandsToPolygons(path.commands, 3, segments));
+    const drawn = pathCommandsToPolygons(path.commands, 3, segments);
+    if (symbolShift !== undefined && SYMBOL_CHAR.test(char)) centerOn(drawn, middle);
+    contours.push(...drawn);
 
     let adv = (g.advanceWidth || 0) * activeScale;
     if (i < chars.length - 1 && !isFb) {
@@ -192,6 +221,12 @@ export interface HorizontalOptions {
    * in front of a line) would wander with it.
    */
   baseline?: boolean;
+  /**
+   * Set every symbol with its middle on the middle of the letters beside it, then this much higher
+   * (lower when negative), as a share of its line's size. Absent, a symbol stays where the symbol
+   * font draws it, which is on the middle of no face's letters in particular.
+   */
+  symbolShift?: number;
 }
 
 /**
@@ -230,10 +265,10 @@ export function getHorizontalContours(
     const w2 = measureLine(font, fallbackFont, text2, line2Size, letterSpacing);
     const leftFirst = placement === 'left';
     line1Contours = layoutLine(
-      font, fallbackFont, text, textSize, leftFirst ? gap + w2 + sep : gap, 0, letterSpacing, opts.segments,
+      font, fallbackFont, text, textSize, leftFirst ? gap + w2 + sep : gap, 0, letterSpacing, opts.segments, opts.symbolShift,
     ).contours;
     line2Contours = layoutLine(
-      font, fallbackFont, text2, line2Size, leftFirst ? gap : gap + w1 + sep, 0, letterSpacing, opts.segments,
+      font, fallbackFont, text2, line2Size, leftFirst ? gap : gap + w1 + sep, 0, letterSpacing, opts.segments, opts.symbolShift,
     ).contours;
 
     /*
@@ -276,7 +311,7 @@ export function getHorizontalContours(
      */
     const stackedAbove = line2On && placement === 'above';
     const y1 = line2On && !stackedAbove ? -dy / 2 : 0;
-    const l1 = layoutLine(font, fallbackFont, text, textSize, gap, y1, letterSpacing, opts.segments);
+    const l1 = layoutLine(font, fallbackFont, text, textSize, gap, y1, letterSpacing, opts.segments, opts.symbolShift);
     line1Contours = l1.contours;
 
     if (line2On) {
@@ -297,7 +332,7 @@ export function getHorizontalContours(
         x2 = gap + (align === 'center' ? delta / 2 : delta);
       }
       const y2 = stackedAbove ? 0 : dy / 2;
-      line2Contours = layoutLine(font, fallbackFont, text2, line2Size, x2, y2, letterSpacing, opts.segments).contours;
+      line2Contours = layoutLine(font, fallbackFont, text2, line2Size, x2, y2, letterSpacing, opts.segments, opts.symbolShift).contours;
 
       if (stackedAbove) {
         const b1 = bboxOf(line1Contours);
@@ -347,7 +382,7 @@ export function getVerticalContours(
   textSize: number,
   lineSpacing: number,
   letterSpacing: number,
-  opts: { segments?: number } = {},
+  opts: Pick<HorizontalOptions, 'segments' | 'symbolShift'> = {},
 ): LayoutResult {
   const chars = Array.from(text);
 
@@ -364,15 +399,13 @@ export function getVerticalContours(
   const baseVStep = capRatio * 1.02 * textSize;
   const vstep = baseVStep * lineSpacing + letterSpacing * textSize;
   const contours: number[][][] = [];
+  const middle = opts.symbolShift === undefined ? 0 : middleOfLetters(font, chars, textSize) + opts.symbolShift * textSize;
 
   for (let i = 0; i < chars.length; i++) {
     const char = chars[i]!;
-    let g = font.charToGlyph(char);
-    if ((!g || g.index === 0) && fallbackFont) {
-      const fbG = fallbackFont.charToGlyph(char);
-      if (fbG && fbG.index !== 0) g = fbG;
-    }
+    const { g } = glyphFor(font, fallbackFont, char);
     const glyphPoly = pathCommandsToPolygons(g.getPath(0, 0, textSize).commands, 3, opts.segments);
+    if (opts.symbolShift !== undefined && SYMBOL_CHAR.test(char)) centerOn(glyphPoly, middle);
 
     // Centre this character on X, drop it by i steps on Y.
     const cb = bboxOf(glyphPoly);

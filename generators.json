@@ -280,7 +280,7 @@
         "keychains"
       ],
       "process": "3d-print",
-      "intro": "Name Keychain Generator makes a personalised plate-style name keychain from a name and an optional second line, with a live 3D preview as you type.\n\nPick from 257 bundled fonts, from clean and script faces to pixel ones, with coverage for Cyrillic, Greek, Vietnamese, Korean, Japanese and Chinese text, or import your own. Insert any of 52 symbols into the text, set size, boldness and spacing, and raise or engrave the letters.\n\nChoose a plate that hugs the letters or a rounded rectangle, a loop tab or a corner hole for the keyring that you can nudge and rotate, and one, two or three colours: plate, name and an outline halo. Print with an AMS, or with manual swaps and the heights to pause at shown for you.\n\nExport a 3MF with a part per colour, or an SVG for a laser cutter.",
+      "intro": "Name Keychain Generator makes a personalised plate-style name keychain from a name and an optional second line, with a live 3D preview as you type.\n\nPick from 257 bundled fonts, from clean and script faces to pixel ones, with coverage for Cyrillic, Greek, Vietnamese, Korean, Japanese and Chinese text, or import your own. Insert any of 1,400+ symbols into the text, set size, boldness and spacing, and raise or engrave the letters.\n\nChoose a plate that hugs the letters or a rounded rectangle, a loop tab or a corner hole for the keyring that you can nudge and rotate, and one, two or three colours: plate, name and an outline halo. Print with an AMS, or with manual swaps and the heights to pause at shown for you.\n\nExport a 3MF with a part per colour, or an SVG for a laser cutter.",
       "features": [
         [
           "Live font preview",
@@ -292,7 +292,7 @@
         ],
         [
           "Symbols in the text",
-          "Insert any of 52 symbols beside the letters."
+          "Insert any of 1,400+ symbols beside the letters."
         ],
         [
           "One to three colours",

@@ -141,7 +141,8 @@ export interface ViewerOptions {
    *  collected. Default false. */
   forceContextLoss?: boolean;
   /** Draw into this canvas rather than one of the viewer's own. The viewer does not move it
-   *  and leaves it where it is on dispose. Default: a new canvas, added to the container. */
+   *  and leaves it where it is on dispose; like its own, it is styled to fill its parent.
+   *  Default: a new canvas, added to the container. */
   canvas?: HTMLCanvasElement;
   /** Shift-click adds a part to the selection or takes it out of it, and a shift-click on
    *  nothing leaves it as it is; a plain click still selects one, or clears the selection on
@@ -442,7 +443,11 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
   if (opts.alpha) params.alpha = true;
   const renderer = new THREE.WebGLRenderer(params);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(container.clientWidth, container.clientHeight);
+  // The canvas fills its box by style, and only its drawing buffer is ever sized (`false` in every
+  // `setSize`). A size in pixels written on the element would hold the stage open at its last
+  // size while the page is being resized, which moves the layout round it.
+  Object.assign(renderer.domElement.style, { display: 'block', width: '100%', height: '100%' });
+  renderer.setSize(container.clientWidth, container.clientHeight, false);
   if (relief) {
     // Neutral keeps a filament's colour as it is; ACES turns a red towards pink.
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -1025,7 +1030,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
     const w = container.clientWidth;
     const h = container.clientHeight;
     if (w === 0 || h === 0) return;
-    renderer.setSize(w, h);
+    renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     wantFrame();
@@ -1443,7 +1448,7 @@ export function createViewer(container: HTMLElement, opts: ViewerOptions = {}): 
       renderer.domElement.toBlob((b) => res(b), 'image/png');
     }));
     renderer.setPixelRatio(prevRatio);
-    renderer.setSize(w, h);
+    renderer.setSize(w, h, false);
     // Resizing the canvas cleared it.
     wantFrame();
     return blob;

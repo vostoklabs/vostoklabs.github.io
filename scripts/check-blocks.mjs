@@ -53,17 +53,16 @@ const BUDGET = {
   // The Bambu Suite project writer (src/export/lac.ts), counted for its package parts. Moved
   // here from foldbox's private budget on 2026-10-11, when the cut half was published.
   foldbox: { fileformat: 1 },
-  'house-number': { shadow: 2, worker: 1 },
+  'house-number': { shadow: 2 },
   hub: { shadow: 1 },
   'keycap-generator': { viewer: 1, fonts: 7 },
-  'keychain-carabiner': { shadow: 2, worker: 1 },
+  'keychain-carabiner': { shadow: 1 },
   'laser-box': { viewer: 1 },
   // Its QR engine (src/engine/qr.ts) is where @vostok/qr began; the package went public with
   // Business Card on 2026-10-13, and Laser Studio still draws its codes with its own copy.
   'laser-studio': { shadow: 6 },
-  'magnet-generator': { shadow: 15, viewer: 1 },
-  'name-keychain': { shadow: 4, viewer: 1, project: 2 },
-  'pen-topper': { shadow: 1, worker: 1 },
+  'magnet-generator': { shadow: 2 },
+  'name-keychain': { shadow: 2 },
 };
 
 /** Shelf names too generic to mean "a copy of that block" when an app defines them. */

@@ -215,6 +215,17 @@ const RAIL = () => [
   check('settingsRail setLabel: without a title, the heading is the label', panel.querySelector('.vl-label')?.textContent === 'Text' && b.getAttribute('title') === 'Text');
 }
 {
+  // Two groups that take turns, each with its hairline: one line on screen, whichever is there.
+  const row = (id: string, divider = false) => ({ id, label: id, icon: ICONS.box, ...(divider ? { divider } : {}), body: [el('p', { text: id })] });
+  const rail = settingsRail({ items: [row('shape'), row('cutting', true), row('printing', true)] });
+  const lines = () => [...rail.querySelectorAll<HTMLElement>('.vl-tool-rail__rule')].filter((r) => !r.hidden).length;
+  check('settingsRail divider: a line above each group that is there', lines() === 2);
+  rail.setVisible('cutting', false);
+  check('settingsRail divider: one line, not two, with the group between them gone', lines() === 1);
+  rail.setVisible('printing', false);
+  check('settingsRail divider: none under the last group', lines() === 0);
+}
+{
   // reset: a category's own Reset at its foot; none without the option; never counted as a row.
   check('settingsRail reset: none without the option', !mini(settingsRail({ items: RAIL() })).querySelector('.vl-settings-rail__reset'));
   let resets = 0;

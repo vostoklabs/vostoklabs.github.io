@@ -1,20 +1,19 @@
 // The demo generator's geometry: a rounded tag with a keyring hole, and the customer's text
 // standing on it in a second colour. Built with plain three.js extrusion so the template runs
-// with no wasm.
+// with no wasm; a real generator usually cuts and joins with manifold-3d here instead.
+// What matters is the shape of the output: an array of `{ name, positions, indices, color }`
+// parts, which is exactly what both @vostok/viewer and @vostok/export take.
 //
-// A real generator usually swaps this file for a manifold-3d worker (see the
-// magnet or clicker generator). What matters is the shape of the output: an
-// array of `{ name, positions, indices, color }` parts, which is exactly what
-// both @vostok/viewer and @vostok/export take.
-//
-// The text comes off the shelf: "Text to outlines" lays it out in the chosen face, and "Shape
-// maths" groups the outlines into letters with their holes. Only the fitting is this app's own.
-// The face arrives parsed: main.ts loads it with `getFont()`, so this file never loads the font
-// library, and a worker or a node test can run it as it is.
+// Two steps, on two sides. `tagText` runs on the page, where the fonts are: "Text to outlines"
+// lays the text out in the face `getFont()` parsed. `buildTag` runs in the worker (worker.ts)
+// from those outlines: "Shape maths" groups them into letters with their holes, and only the
+// fitting is this app's own. Neither loads the font library or touches the page, so a node test
+// runs both as they are.
 import * as THREE from 'three';
 import type { ExportPart } from '@vostok/export';
-import { getHorizontalContours } from '@vostok/fonts/textLayout';
+import { getHorizontalContours, type LayoutResult } from '@vostok/fonts/textLayout';
 import { islandsFromContours } from '@vostok/shapes';
+import type { Diagnostic } from '@vostok/ui-kit';
 import type { TagSettings } from './state';
 
 /** A parsed face, as `getFont()` in @vostok/fonts hands it over. */
@@ -33,6 +32,10 @@ const HOLE_WALL = 2.5;
 const EDGE = 3;
 /** Clear tag between the hole and the first letter, mm. */
 const GAP = 3;
+/** Letters smaller than this come out rough from a 0.4 mm nozzle, mm. */
+const ROUGH_TEXT = 4;
+/** And smaller than this their lines are thinner than the nozzle: they do not print, mm. */
+const LOST_TEXT = 2.5;
 
 type RGB = [number, number, number];
 type Pt = [number, number];
@@ -200,11 +203,22 @@ export interface TagBuild {
   textSize: number;
   /** The text was made smaller to fit the tag. */
   shrunk: boolean;
+  /** The keyring hole's width, mm: smaller than asked when the tag had no room. 0: no hole. */
+  holeSize: number;
+}
+
+/** The text laid out at the size asked for, as plain outlines: what the page sends the worker. */
+export type TagText = Pick<LayoutResult, 'contours' | 'box'>;
+
+/** Lay the text out in `font`. */
+export function tagText(raw: TagSettings, font: Face): TagText {
+  const s = fitSettings(raw);
+  const { contours, box } = getHorizontalContours(font, null, s.text.trim(), '', s.textSize, 0, 0, 'center', 0, s.letterSpacing / 100);
+  return { contours, box };
 }
 
 /** The text as islands (each letter's outline first, then its holes), fitted to the tag. */
-function placeText(s: TagSettings, font: Face): { islands: Pt[][][]; scale: number } | null {
-  const layout = getHorizontalContours(font, null, s.text, '', s.textSize, 0, 0, 'center', 0, s.letterSpacing / 100);
+function placeText(s: TagSettings, layout: TagText): { islands: Pt[][][]; scale: number } | null {
   const { box } = layout;
   const w = box.maxX - box.minX;
   const h = box.maxY - box.minY;
@@ -235,21 +249,56 @@ function islandShape(island: Pt[][]): THREE.Shape | null {
   return shape;
 }
 
-/** Build every part of the tag, sitting on z = 0, with its text in `font`. Settings are fitted first. */
-export function buildTag(raw: TagSettings, font: Face): TagBuild {
+/** Build every part of the tag, sitting on z = 0, with its text as `tagText` laid it out from the
+ *  same settings. Settings are fitted first. */
+export function buildTag(raw: TagSettings, layout: TagText): TagBuild {
   const s = fitSettings(raw);
   const body = new THREE.Shape(roundedRectPoints(s.width, s.height, s.radius));
   if (s.hole) body.holes.push(circleLoop(holeCentreX(s), 0, s.holeSize / 2, CURVE_SEGMENTS * 2));
   const parts: ExportPart[] = [toPart(body, s.thickness, 0, 'Tag', rgb(s.tagColor))];
 
-  const result: TagBuild = { parts, textSize: s.textSize, shrunk: false };
+  const result: TagBuild = { parts, textSize: s.textSize, shrunk: false, holeSize: s.hole ? s.holeSize : 0 };
   if (!s.text.trim()) return result;
 
-  const text = placeText(s, font);
+  const text = placeText(s, layout);
   if (!text) return result;
   const letters = text.islands.map(islandShape).filter((x): x is THREE.Shape => !!x);
   // The letters stand on the tag's top face as a part of their own, which is what puts them on
   // a second filament in the 3MF.
   if (letters.length) parts.push(toPart(letters, s.raise, s.thickness, 'Letters', rgb(s.textColor)));
   return { ...result, textSize: s.textSize * text.scale, shrunk: text.scale < 0.999 };
+}
+
+/**
+ * What is wrong with the tag as built, in the customer's words. An `error` means it will not
+ * print: Download refuses, with that message. A `warning` means it prints, though not as hoped.
+ * Return every problem, not the first: the status line shows them all.
+ *
+ * `writes`: the font has every letter of the text (`fontSupportsText`, asked on the page).
+ */
+export function diagnose(s: TagSettings, built: TagBuild, writes: boolean): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  if (!s.text.trim()) return out;
+  const size = built.textSize.toFixed(1);
+  if (built.textSize < LOST_TEXT) {
+    out.push({
+      level: 'error', code: 'text-lost',
+      message: `The letters came out ${size} mm, too small to print.`,
+      fix: 'Use shorter text or a wider tag.',
+    });
+  } else if (built.textSize < ROUGH_TEXT) {
+    out.push({
+      level: 'warning', code: 'text-rough',
+      message: `The letters came out ${size} mm and may print rough.`,
+      fix: 'Use shorter text or a wider tag.',
+    });
+  }
+  if (!writes) {
+    out.push({
+      level: 'warning', code: 'missing-letters',
+      message: 'This font does not have every letter of the text.',
+      fix: 'Pick another font.',
+    });
+  }
+  return out;
 }

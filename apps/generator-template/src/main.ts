@@ -25,12 +25,17 @@ import {
   toast,
   dialog,
   licenseAfterExport,
+  busyChip,
   buildLoop,
+  workerClient,
+  undoHistory,
+  historyControls,
   syncControls,
   readProjectFile,
   markProject,
   ICONS,
   el,
+  type Diagnostic,
   type ProjectShape,
 } from '@vostok/ui-kit';
 import { createViewer } from '@vostok/viewer';
@@ -38,7 +43,8 @@ import { mountPlatePicker, plateSize, loadPlateChoice } from '@vostok/plates';
 import { downloadThreeMF, downloadFile } from '@vostok/export';
 import { FONTS, getFont, toPickerFont, fontSupportsText, importFontFiles } from '@vostok/fonts';
 import { DEFAULT_SETTINGS, coerceSettings, type TagSettings } from './state';
-import { buildTag, type TagBuild } from './geometry';
+import { diagnose, tagText, type TagBuild } from './geometry';
+import type { BuildRequest } from './worker';
 import { CHANGELOG } from './changelog';
 
 /*
@@ -53,11 +59,12 @@ import { CHANGELOG } from './changelog';
 
     topbar        all generators · commercial licence · MakerWorld · Buy me a coffee   (ui-kit)
     LEFT panel    the name, then the SETTINGS RAIL: an icon per category, one category open
-                  at a time. Reset at its foot, the credit strip under that.
+                  at a time. Undo, Redo and Reset at its foot, the credit strip under that.
     STAGE         the 3D preview, plus its overlays:
                     top-left      how the preview is shown (3D · Top)
                     top-right     build-plate picker
-                    bottom-left   status line
+                    top-centre    "Building…", only while a build takes long enough to notice
+                    bottom-left   status line: the size, and every warning
                     bottom-right  "hold left click to rotate" hint
     RIGHT panel   what the customer types or brings in (here, the text), and nothing else
                   ...and its FOOTER holds Download / Save / Load / Help / Theme
@@ -87,40 +94,67 @@ const PROJECT_FILE: ProjectShape = {
 // 2. REBUILD — the kit's build loop. It runs one build at a time, always from the
 //    newest settings, and a burst of slider moves costs one build. Download waits on
 //    it (`loop.settled()` in section 5), so a click a beat after a slider can never
-//    export the model from before the slider moved, and a failed build is refused
-//    rather than replaced by the last good one.
-//    Heavy generators build in a worker: `run` returns the worker's answer, from
-//    `workerClient()` in the kit, with `answerRequests()` inside the worker. This one
-//    is quick, so it builds inline.
+//    export the model from before the slider moved, and a failed build, or one with
+//    an error in `diagnose`, is refused rather than replaced by the last good one.
+//    The geometry itself is made in a worker (worker.ts), so nothing on screen waits
+//    for it.
 // ---------------------------------------------------------------------------
+const worker = workerClient<BuildRequest, TagBuild>(
+  () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
+);
+
+/** A build with the settings it was made from: `settings` may have moved on since. */
+interface Built {
+  s: TagSettings;
+  tag: TagBuild;
+  diagnostics: Diagnostic[];
+}
+
+/** The next build shows a new model (first build, Load, Reset), so the camera frames it. */
 let refitNext = false;
-const loop = buildLoop<TagBuild>({
+const loop = buildLoop<Built>({
   // The face loads here, where the font chooser lives, and only the first build in a face waits
   // for it. A copy of the settings, so a change while it loads is the next build's, not half of this one.
   run: async () => {
     const s = { ...settings };
-    return buildTag(s, await getFont(s.font));
+    const tag = await worker.call({ settings: s, text: tagText(s, await getFont(s.font)) });
+    return { s, tag, diagnostics: diagnose(s, tag, fontSupportsText(s.font, s.text)) };
   },
+  // An error in here stops Download, in its own words.
+  diagnose: (built) => built.diagnostics,
+  onStart: () => busy.show(),
+  onIdle: () => busy.hide(),
   onResult: (built) => {
-    viewer.setParts(built.parts, refitNext);
+    viewer.setParts(built.tag.parts, refitNext);
+    // Framing the new model puts the camera back to 3D, so the view bar says so.
+    if (refitNext) viewBar.setValue('3d');
     refitNext = false;
-    status.set(describe(built));
+    status.setDiagnostics(built.diagnostics, describe(built));
   },
-  onError: (err) => status.set(`Could not build the model: ${err.message}`, 'error'),
+  onError: (err) => {
+    // A failed build must not leave the next slider move to jump the camera.
+    refitNext = false;
+    status.set(`Could not build the model: ${err.message}`, 'error');
+  },
 });
 
+/** Every change ends here: it rebuilds, and becomes one undo step once changes stop (a slider
+ *  drag is one step). */
 function triggerRebuild(refit = false) {
   if (refit) refitNext = true;
   loop.request();
+  history.note();
 }
 
-/** The status line: the size of what will print, and anything the build had to change. */
-function describe(built: TagBuild): string {
-  const letters = built.parts.length > 1;
-  const size = `${settings.width} × ${settings.height} × ${(settings.thickness + (letters ? settings.raise : 0)).toFixed(1)} mm`;
-  if (!settings.text.trim()) return `${size} · Type on the right to put text on the tag.`;
-  if (built.shrunk) return `${size} · Text made smaller to fit: ${built.textSize.toFixed(1)} mm`;
-  return size;
+/** The status line when nothing is wrong: the size of what will print, and anything the build
+ *  had to change. */
+function describe({ s, tag }: Built): string {
+  const letters = tag.parts.length > 1;
+  const words = [`${s.width} × ${s.height} × ${(s.thickness + (letters ? s.raise : 0)).toFixed(1)} mm`];
+  if (!s.text.trim()) words.push('Type on the right to put text on the tag.');
+  if (tag.shrunk) words.push(`Text made smaller to fit: ${tag.textSize.toFixed(1)} mm`);
+  if (s.hole && tag.holeSize < s.holeSize) words.push(`Hole made smaller to fit: ${tag.holeSize.toFixed(1)} mm`);
+  return words.join(' · ');
 }
 
 // ---------------------------------------------------------------------------
@@ -188,7 +222,7 @@ const controls = {
   }),
   // The right panel's control (section 4), held here with the rest so it syncs with them.
   text: textField({
-    label: 'What the tag says', value: settings.text, placeholder: 'Type a name',
+    label: 'What the tag says', value: settings.text, placeholder: 'Type a name', maxLength: 40,
     onInput: (v) => { settings.text = v; showSample(); triggerRebuild(); },
   }),
 };
@@ -290,7 +324,8 @@ function showSettings() {
 const textSection = section({ title: 'Text', body: [controls.text] });
 
 // ---------------------------------------------------------------------------
-// 5. CHROME — the header, Reset, the credit strip, and the export/save/load/help footer.
+// 5. CHROME — the header, Undo, Redo and Reset, the credit strip, and the
+//    export/save/load/help footer.
 // ---------------------------------------------------------------------------
 // The name alone: the rail under it says what the tool does, and every line up here pushes the
 // rail's last categories off a laptop screen.
@@ -299,9 +334,24 @@ const header = generatorHeader({
   hideCredit: true,
 });
 
+// Undo and redo: one step holds every setting and the text, and comes back through the same path
+// as a loaded project. Ctrl+Z works anywhere but in a text field, where it undoes the typing.
+const historyRow = historyControls({ onUndo: () => history.undo(), onRedo: () => history.redo() });
+const history = undoHistory({
+  snapshot: () => JSON.stringify(settings),
+  // Our own step, not a file: not `coerceSettings`, which would drop a font of the customer's own.
+  apply: (step) => {
+    settings = JSON.parse(step) as TagSettings;
+    showSettings();
+    triggerRebuild();
+  },
+  onState: (state) => historyRow.setState(state),
+  keys: true,
+});
+
 // Resets the settings and keeps what was typed: the text is the customer's, not a setting.
 const reset = button({
-  label: 'Reset all settings',
+  label: 'Reset',
   icon: ICONS.rotateLeft,
   emphasis: 'secondary',
   onClick: () => {
@@ -323,7 +373,7 @@ const footer = sidebarFooter({
     // reason as a toast from the export panel, if it failed or nothing is built yet. Never
     // export a variable holding the last build: that is whichever build finished last.
     const built = await loop.settled();
-    downloadThreeMF(built.parts, {
+    downloadThreeMF(built.tag.parts, {
       title: 'Tag',
       generator: 'generator-template',
       application: 'Vostok Labs Generator Template',
@@ -346,6 +396,8 @@ const footer = sidebarFooter({
       settings = coerceSettings(data);
       showSettings();
       triggerRebuild(true);
+      // A loaded project starts a history of its own.
+      history.reset();
       toast('Project loaded', { kind: 'ok' });
     }, PROJECT_FILE),
   onHelp: () =>
@@ -361,7 +413,10 @@ const footer = sidebarFooter({
 // 6. STAGE — the 3D preview and its overlays (the slot map is at the top of the kit's
 //    components/stage.ts).
 // ---------------------------------------------------------------------------
-const status = stageStatus('Building…');
+// `every`: each problem on a line of its own with what to do about it, never only the first.
+const status = stageStatus('Building…', { every: true });
+// Waits a moment before it shows, so a quick build never flashes it.
+const busy = busyChip({ defaultText: 'Building…', delay: 250 });
 const stageCanvas = el('div', { className: 'tpl-stage-canvas' });
 
 // How the preview is shown. It changes what you see, never the model.
@@ -393,13 +448,13 @@ const shell = appShell({
     compact: true,
     header: [header],
     scroll: [rail],
-    footer: [buttonRow(reset)],
+    footer: [buttonRow(historyRow, reset)],
     // Pinned under the rail: "Made by Vostok Labs" in small type with the Updates drawer beside
     // it. Keep `src/changelog.ts` current as you ship: it is how someone who wrote in about a
     // bug finds out that the fix landed.
     credit: panelCredit({ title: 'My Generator', updates: { entries: CHANGELOG, title: 'Updates' } }),
   },
-  stage: [stageCanvas, stageTools([stageRow([viewBar.root])]), status.root, hint],
+  stage: [stageCanvas, stageTools([stageRow([viewBar.root])]), busy, status.root, hint],
   right: {
     scroll: [textSection],
     footer: [footer],
@@ -413,7 +468,10 @@ document.getElementById('app')!.append(shell.root);
 // model at the same share of the stage whatever its size, so a small part is not lost on the plate.
 const viewer = createViewer(stageCanvas, { frame: { fill: 0.6 } });
 mountPlatePicker(shell.stage, viewer);
+// Someone turning the model keeps their angle, even when a new model lands a moment later.
+viewer.controls.addEventListener('start', () => { refitNext = false; });
 
-// Everything is built — put the settings into the controls, then draw.
+// Everything is built — put the settings into the controls, start the history from them, then draw.
 showSettings();
+history.reset();
 triggerRebuild(true);

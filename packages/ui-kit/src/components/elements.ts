@@ -394,6 +394,10 @@ export interface TextFieldOptions {
   placeholder?: string;
   /** `search` renders the platform's clear affordance. Default `text`. */
   type?: 'text' | 'search';
+  /** The longest text it takes, in characters. Typing stops there, and a longer value set from
+   *  code (a project, a share link) is cut to it, so `syncControls()` hands the cut text back to
+   *  the state. Default: no limit. */
+  maxLength?: number;
   disabled?: boolean;
   /** Native tooltip / longer explanation. */
   title?: string;
@@ -426,14 +430,21 @@ export type TextFieldHandle = HTMLElement & {
  * user means it. Apps that only had `oninput` ended up rebuilding geometry on every letter.
  */
 export function textField(opts: TextFieldOptions): TextFieldHandle {
+  // The browser's own limit counts UTF-16 units and holds only what is typed. This counts the
+  // same way, and never leaves half of an emoji behind.
+  const fit = (text: string) =>
+    opts.maxLength === undefined || text.length <= opts.maxLength
+      ? text
+      : text.slice(0, opts.maxLength).replace(/[\uD800-\uDBFF]$/, '');
   const input = el('input', {
     attrs: {
       type: opts.type ?? 'text',
       ...(opts.placeholder ? { placeholder: opts.placeholder } : {}),
       ...(opts.title ? { title: opts.title } : {}),
+      ...(opts.maxLength !== undefined ? { maxlength: String(opts.maxLength) } : {}),
     },
   }) as HTMLInputElement;
-  input.value = opts.value ?? '';
+  input.value = fit(opts.value ?? '');
   input.disabled = opts.disabled ?? false;
 
   input.addEventListener('input', () => opts.onInput?.(input.value));
@@ -464,8 +475,8 @@ export function textField(opts: TextFieldOptions): TextFieldHandle {
     // Never fight a typist, the same guard sliderRow carries, except for a load: under
     // `syncControls` the field takes the value, or the sync reads the typed text back.
     if (document.activeElement === input && !isSyncing()) return;
-    input.value = value;
-    if (notify) opts.onInput?.(value);
+    input.value = fit(value);
+    if (notify) opts.onInput?.(input.value);
   };
   root.getValue = () => input.value;
   root.setDisabled = (disabled: boolean) => {
