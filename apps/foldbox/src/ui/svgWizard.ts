@@ -65,7 +65,7 @@ function toTrace(art: Artwork): SvgImportTrace {
     // as a second colour, lines can only be drawn.
     summary:
       `${shapes} ${shapes === 1 ? 'shape' : 'shapes'}` +
-      (strokes ? `, ${strokes} drawn ${strokes === 1 ? 'line' : 'lines'} (lines cannot print in colour).` : '.'),
+      (strokes ? `, ${strokes} drawn ${strokes === 1 ? 'line' : 'lines'} (lines cannot print in color).` : '.'),
   };
 }
 

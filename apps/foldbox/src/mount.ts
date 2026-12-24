@@ -5,17 +5,25 @@ import {
   appShell,
   topbarLinks,
   generatorHeader,
+  panelCredit,
   sidebarFooter,
+  setExportLabel,
   setExportNote,
+  settingsRail,
   section,
-  collapsibleSection,
   sourceCards,
-  modeBar,
+  previewBar,
+  stageTools,
+  stageRow,
   stagePanel,
   stageStatus,
   diagnosticsList,
-  assertExportable,
+  buildLoop,
+  undoHistory,
+  historyControls,
+  lengthUnits,
   button,
+  buttonRow,
   slider,
   sliderRow,
   stepperRow,
@@ -25,18 +33,18 @@ import {
   setFieldOptions,
   syncControls,
   textField,
-  fontPicker as kitFontPicker,
+  fontChooser,
   dropZone,
   toast,
   dialog,
   readProjectFile,
   markProject,
-  changelogButton,
   closeAllDialogs,
   closeAllDrawers,
   licenseAfterExport,
   bindExternalLinks,
   el,
+  ICONS,
   type DesktopHost,
   type ProjectShape,
 } from '@vostok/ui-kit';
@@ -64,14 +72,15 @@ import {
 } from './types';
 import { OP_COLOR } from './export/paths';
 import { solve, fitSubject, fitToSheet, machineById, sheetFor, stockById, type SizeLimits } from './geometry/solve';
-import { logoFaces } from './geometry/marks';
+import { logoFaces, logoHost } from './geometry/marks';
 import { readText, textArtwork } from './ui/artwork';
 import { svgArtwork } from './ui/svgLogo';
 import { openSvgWizard } from './ui/svgWizard';
-import { STYLES, styleEcma, styleMeta, insideDims, hangModes } from './geometry/styles';
+import { STYLES, hangMode, hangModes, styleEcma, styleMeta, windowHost } from './geometry/styles';
 import { buildRig, type FoldRig } from './fold/rig';
 import { createFlatView, styleIcon } from './ui/flatView';
 import { CHANGELOG } from './changelog';
+import { CUT_LIMITS, LAYER_HEIGHTS, defaultSheet, readSettings } from './settings';
 import { buildCutFiles, downloadCutFiles } from 'virtual:cut-pack';
 import {
   MAKERLAB,
@@ -163,9 +172,11 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     panels, and keeping it synchronous means a slider drag has no async flicker in it.
 
     Layout is the house three-column shell (apps/generator-template/README.md):
-      LEFT    what you are making   — style, size, closure, window
-      STAGE   the dieline, or the box folding itself
-      RIGHT   what goes in and out  — stock, machine, results, export
+      LEFT    cutting or printing, pinned under the name; then every setting, on the settings
+              rail: one category open at a time, each one a thing the customer would name
+              (Box, Size, Lid, Window, Logo... then Card and Cutting, or Printing)
+      STAGE   the box folding itself, or its flat blank
+      RIGHT   what the build found, and Download at its foot
   */
 
   /** Is the cut half of the app in this build? See `cutPackPlugin` in vite.config.ts:
@@ -213,7 +224,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       // A project saved with a structure this build does not offer lands on the default.
       style: isPrintStyle(p.style) ? p.style : DEFAULT_PARAMS.style,
       makeMode: 'print',
-      sheetId: 'plate-256',
+      sheetId: p.makeMode === 'print' ? p.sheetId : defaultSheet('print'),
       filmInsert: false,
     };
   }
@@ -233,7 +244,6 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   /** Master fold scrub, 0 = flat blank, 1 = closed box. */
   let progress = 1;
   let playing = false;
-  let mode: 'flat' | 'fold' = 'fold';
   /** The mode the USER last asked for. A style with nothing to fold — a divider, whose
    *  parts are just slotted strips — is forced to the dieline, and without remembering
    *  the choice separately that force was permanent: picking a real box afterwards left
@@ -248,38 +258,64 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // ---------------------------------------------------------------------------
   // 2. REBUILD
   // ---------------------------------------------------------------------------
-  // `ReturnType<typeof setTimeout>` rather than `number`, which is what this was: under a
-  // DOM-only lib the two agree, and under a config that also has Node's types in scope —
-  // which is every host that embeds this generator — `setTimeout` returns a `Timeout` and
-  // the assignment does not compile. The pen topper's `rebuildTimer` has always been
-  // written this way; this is the same fix, one file later.
-  let rebuildQueued: ReturnType<typeof setTimeout> | undefined;
+  /** The next build may move the camera: another box, a loaded project, Reset. It waits here
+   *  because a logo still loading can put a build of its own in between. */
+  let refitNext = false;
+
+  /* The kit's build loop, though the solve itself is synchronous: an export awaits
+     `settled()`, so a Download pressed inside the 90 ms after an edit builds that edit first,
+     and one pressed after a solve that failed is refused instead of saving the box before it. */
+  const loop = buildLoop<SolveResult>({
+    debounceMs: 90,
+    run: () => {
+      try {
+        return solve(params, artwork);
+      } catch (err) {
+        throw new Error(`Could not build that box: ${(err as Error).message}`);
+      }
+    },
+    onResult: showResult,
+    onError: (err) => {
+      refitNext = false;
+      status.set(err.message, 'error');
+    },
+    // A box with an error would not fold: an export is refused in that error's own words.
+    diagnose: (r) => r.diagnostics,
+  });
+  cleanups.push(() => loop.dispose());
 
   function triggerRebuild(refit = false): void {
-    clearTimeout(rebuildQueued);
-    // setTimeout rather than rAF: rAF never fires in a background tab, which would
-    // leave a model that silently never builds.
-    rebuildQueued = setTimeout(() => rebuild(refit), 90);
+    if (refit) refitNext = true;
+    loop.request();
+    history.note();
   }
 
-  function rebuild(refit: boolean): void {
-    const started = performance.now();
-    try {
-      result = solve(params, artwork);
-    } catch (err) {
-      status.set(`Could not build that box: ${(err as Error).message}`, 'error');
-      return;
-    }
+  /** The box as the settings stand now, for an export: the logo being typed or loaded lands
+   *  first, then the build it asks for. Rejects when that box cannot be built or would not fold. */
+  async function settled(): Promise<SolveResult> {
+    if (artworkQueued !== undefined) void refreshArtwork();
+    let waited: Promise<void>;
+    do {
+      waited = artworkDone;
+      await waited;
+    } while (waited !== artworkDone);
+    return loop.settled();
+  }
+
+  function showResult(built: SolveResult): void {
+    result = built;
+    const refit = refitNext;
+    refitNext = false;
 
     renderLegend(flat.render(result, { showLabels, showSheet }));
 
     rig?.dispose();
-    const skin = CARD_COLORS[params.stockId] ?? (CARD_COLORS.default as { color: string; edge: string });
+    const skin = CARD_COLORS[result.params.stockId] ?? (CARD_COLORS.default as { color: string; edge: string });
     // Drawn at the thickness the net was dimensioned for. Card is one caliper
     // throughout; a printed sheet is thinner wherever a part tucks between two plies,
     // and the exporter's rule for which parts those are is the one used here, so what
     // the preview shows is what the 3MF builds.
-    const p = params;
+    const p = result.params;
     const thickness =
       p.makeMode === 'print'
         ? (panel: Panel) => (tucksInside(panel) ? sandwichThicknessMm(p) : sheetThicknessMm(p))
@@ -289,7 +325,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     viewer.setFoldRig(rig.object, refit);
 
     renderResults(result);
-    updateStatus(result, Math.round(performance.now() - started));
+    updateStatus(result);
     syncVisibility();
     syncPlate();
 
@@ -297,7 +333,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // to show in the 3D view, so it would open on an empty stage. Send it to the
     // dieline, which is the only view that means anything for it.
     const foldable = result.net.panels.length > 0;
-    modes.root.classList.toggle('hidden', !foldable);
+    viewBar.root.classList.toggle('hidden', !foldable);
     // Forced to the dieline while there is nothing to fold, and put back the moment
     // there is — otherwise one look at the dividers leaves every later style flat.
     showMode(foldable ? wantedMode : 'flat');
@@ -312,6 +348,10 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // 3. SETTINGS (left panel)
   // ---------------------------------------------------------------------------
   const STYLE_OPTIONS = CUT ? STYLES : STYLES.filter((s) => isPrintStyle(s.id));
+
+  /** Every length on the screen, in the unit the project carries. Inches are fractions, which is
+   *  how a ruler and a cutting mat are marked. */
+  const units = lengthUnits({ fractions: 16 });
 
   const styleCards = sourceCards<StyleId>({
     options: STYLE_OPTIONS.map((s) => ({ value: s.id, label: s.short, icon: styleIcon(s.id) })),
@@ -334,7 +374,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
 
   /** "Does it need glue" is the only question most people arrive with, so it is a
    *  badge on the style rather than a sentence three lines into the blurb. */
-  function describeStyle(p: BoxParams): void {
+  function describeStyle(p: BoxParams, ecmaDims?: readonly [number, number, number]): void {
     const meta = styleMeta(p.style);
     styleBadge.textContent = meta.glueFree ? 'No glue' : 'One glued lap';
     styleBadge.className = `fb-badge fb-badge--${meta.glueFree ? 'ok' : 'warn'}`;
@@ -344,8 +384,11 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     styleCode.textContent = `ECMA ${ecma.code}`;
     // The basis matters as much as the code — "drawn in the catalogue at this code" and
     // "the nearest code to what we built" are different claims, and only the tooltip has
-    // room to say which this is.
+    // room to say which this is. It also carries the box's size the way the trade measures
+    // it, centre to centre of the creases: the number a die is cut to and a printer quotes
+    // against, for the few who need it, without a readout row on screen for everyone else.
     styleCode.title =
+      (ecmaDims ? `ECMA size ${ecmaDims.map((v) => v.toFixed(1)).join(' × ')} mm, crease to crease.\n\n` : '') +
       `${ecma.reads}\n\n` +
       (ecma.basis === 'catalogue'
         ? `Drawn in the ECMA Code of Folding Carton Design Styles at exactly this code${ecma.page ? ` (p.${ecma.page})` : ''}.`
@@ -356,49 +399,6 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   }
   describeStyle(params);
 
-  /** Millimetres in, whatever the user reads out. Inches are not decoration here —
-   *  Cricut's user base is American and thinks in fractions. */
-  function lenFormat(v: number): string {
-    if (params.units === 'mm') return `${v} mm`;
-    const inches = v / 25.4;
-    const sixteenths = Math.round(inches * 16);
-    const whole = Math.floor(sixteenths / 16);
-    const frac = sixteenths % 16;
-    if (!frac) return `${whole}"`;
-    let num = frac;
-    let den = 16;
-    while (num % 2 === 0) {
-      num /= 2;
-      den /= 2;
-    }
-    return `${whole ? `${whole} ` : ''}${num}/${den}"`;
-  }
-
-  /** The inverse of `lenFormat`, and the reason typing a size used to be broken.
-   *
-   *  Every length row stores MILLIMETRES and displays whatever `lenFormat` makes of them.
-   *  With no parse the two only agreed in mm: in inches the box showed `3 9/16"`, typing
-   *  `4` for four inches set four MILLIMETRES (which then clamped to the slider's floor of
-   *  20), and simply blurring the field re-read its own `3 9/16` as three-hundred-and-
-   *  twelve. The slider worked, so it looked like the number box specifically.
-   *
-   *  Fractions are read, not just tolerated — Cricut's user base types "3 1/2", not 3.5,
-   *  and it is what the field prints back at them. */
-  function lenParse(typed: number, raw: string): number {
-    if (params.units === 'mm') return typed;
-    // "3 1/2", "1/2", "3 1/2\"" — a whole part is optional, and so is the fraction.
-    const frac = /(-?\d+(?:\.\d+)?)?\s*(\d+)\s*\/\s*(\d+)/.exec(raw);
-    if (frac) {
-      const den = Number(frac[3]);
-      if (den > 0) {
-        const whole = frac[1] ? Number(frac[1]) : 0;
-        const inches = Math.abs(whole) + Number(frac[2]) / den;
-        return (whole < 0 ? -inches : inches) * 25.4;
-      }
-    }
-    return typed * 25.4;
-  }
-
   /** The words for each mode, per family. Which panel a tab hangs off is the whole
    *  difference between them and it is invisible on the dieline, so it goes in the label
    *  rather than buried in the help. Which modes a style actually offers comes from
@@ -406,13 +406,14 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   const HANG_LABEL: Record<string, Record<string, string>> = {
     mailer: {
       none: 'None',
-      single: 'Lid tab: the lid runs on past one end',
+      single: 'The lid runs on past one end',
     },
+    // The trade codes (X61, X62) are on the style's ECMA badge, which follows this choice.
     tube: {
       none: 'None',
       hole: 'Slot in the back wall',
-      single: 'Header, single ply (X61)',
-      double: 'Header, double ply (X62)',
+      single: 'Header, one layer',
+      double: 'Header, two layers',
     },
   };
   function hangOptions(style: StyleId): { value: string; label: string }[] {
@@ -420,27 +421,29 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     return hangModes(style).map((m) => ({ value: m, label: words[m] ?? m }));
   }
 
+  /** Set while a list is being given the choices this box has, so showing the one in use is not
+   *  taken for a pick. What was picked stays in the settings, for the box that offers it. */
+  let relisting = false;
+  function relist(field: HTMLElement, options: { value: string; label: string }[], value: string): void {
+    relisting = true;
+    setFieldOptions(field, options, value);
+    relisting = false;
+  }
+
+  // Every "?" is one sentence: what the control does, in the customer's words. Why a number is
+  // what it is lives in the comments here and in the export's README, not on the screen.
   const controls = {
-    units: segmentedControl<'mm' | 'in'>({
-      label: 'Units',
-      options: [
-        { value: 'mm', label: 'mm' },
-        { value: 'in', label: 'inches' },
-      ],
-      value: params.units,
-      onChange: (u) => {
-        params = { ...params, units: u };
-        showParams();
-      },
-    }),
+    units: units.unitSwitch({ label: 'Units' }),
+    // Inside is what has to fit the product: the blank is grown by the card thickness on every
+    // wall it wraps. A size can mean either, which is why the choice is on screen at all.
     basis: segmentedControl<'inside' | 'outside'>({
-      label: 'Your size is the',
+      label: 'Measured',
       options: [
         { value: 'inside', label: 'Inside' },
         { value: 'outside', label: 'Outside' },
       ],
       value: params.dimBasis,
-      help: 'Inside is what has to fit your product: the blank is grown by the card thickness on every wall it wraps. Outside is the finished box. Two free generators disagree about this, which is why it says so on screen.',
+      help: 'Inside is what fits your product; outside is the finished box.',
       onChange: (b) => setParam('dimBasis', b),
     }),
     length: sliderRow({
@@ -449,8 +452,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       max: SIZE_LIMITS.max[0],
       step: 1,
       value: params.lengthMm,
-      format: lenFormat,
-      parse: lenParse,
+      format: units.format,
+      parse: units.parse,
       onInput: (v) => setParam('lengthMm', v),
     }),
     width: sliderRow({
@@ -459,8 +462,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       max: SIZE_LIMITS.max[1],
       step: 1,
       value: params.widthMm,
-      format: lenFormat,
-      parse: lenParse,
+      format: units.format,
+      parse: units.parse,
       onInput: (v) => setParam('widthMm', v),
     }),
     height: sliderRow({
@@ -469,22 +472,25 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       max: SIZE_LIMITS.max[2],
       step: 1,
       value: params.heightMm,
-      format: lenFormat,
-      parse: lenParse,
+      format: units.format,
+      parse: units.parse,
       onInput: (v) => setParam('heightMm', v),
     }),
 
+    // A third of the box height looks right; the whole height gives you a shoe box.
     lidHeight: sliderRow({
       label: 'Lid depth',
       min: 6,
       max: 120,
       step: 1,
       value: params.lidHeightMm,
-      format: lenFormat,
-      parse: lenParse,
-      help: 'How far the lid comes down over the tray. A third of the box height looks right; the whole height gives you a shoe box.',
+      format: units.format,
+      parse: units.parse,
+      help: 'How far the lid comes down over the tray.',
       onInput: (v) => setParam('lidHeightMm', v),
     }),
+    // Millimetres, not a percentage, which would be wrong at both ends: 7% of 30 mm is sloppy
+    // and 7% of 300 mm falls off.
     lidPlay: sliderRow({
       label: 'Lid fit',
       min: 0.1,
@@ -492,20 +498,23 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       step: 0.05,
       value: params.lidPlayMm,
       format: (v) => `${v.toFixed(2)} mm${v < 0.3 ? ' (snug)' : v > 0.8 ? ' (loose)' : ''}`,
-      help: 'Play per side, on TOP of the two card thicknesses the lid already has to clear. A percentage would be wrong at both ends: 7% of 30 mm is sloppy and 7% of 300 mm falls off.',
+      help: 'Room per side, on top of the thickness the lid already clears.',
       onInput: (v) => setParam('lidPlayMm', v),
     }),
+    // Auto sizes it against both the width and the height: a fixed depth, which is what the
+    // carton standards use, hangs off the end of a short box.
     tuckDepth: sliderRow({
       label: 'Tuck depth',
       min: 0,
       max: 40,
       step: 1,
       value: params.tuckDepthMm,
-      format: (v) => (v === 0 ? 'auto' : lenFormat(v)),
-      parse: lenParse,
-      help: 'Auto sizes it against both the width and the height. A fixed depth, which is what the carton standards use, hangs off the end of a short box.',
+      format: (v) => (v === 0 ? 'auto' : units.format(v)),
+      parse: units.parse,
+      help: 'Auto fits the tuck to the box.',
       onInput: (v) => setParam('tuckDepthMm', v),
     }),
+    // Without a lock a card box springs open on the shelf.
     tuckLock: selectField({
       label: 'Tuck lock',
       options: [
@@ -514,7 +523,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         { value: 'none', label: 'None' },
       ],
       value: params.tuckLock,
-      help: 'A slit lock cuts two small nicks at the tuck shoulders that catch under the dust flaps. Without one a card box springs open on the shelf.',
+      help: 'Two small nicks at the tuck catch under the dust flaps and keep it shut.',
       onChange: (v) => setParam('tuckLock', v),
     }),
     // Cut-only, like the four structures that need it.
@@ -522,12 +531,10 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       ? {
           glueTab: sliderRow({
             label: 'Glue lap',
-            min: 6,
-            max: 22,
-            step: 1,
+            ...CUT_LIMITS.glueTabMm,
             value: params.glueTabMm,
             unit: 'mm',
-            help: 'The only glued joint in most of these boxes. Tapered at both ends so it slides behind the far wall without catching.',
+            help: 'The one glued joint, tapered so it slides behind the far wall.',
             onInput: (v) => setParam('glueTabMm', v),
           }),
         }
@@ -535,31 +542,37 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     thumbNotch: toggleSwitch({
       label: 'Thumb notch',
       checked: params.thumbNotch,
-      help: 'A half-circle bitten out of the tuck so a fingernail can get under it.',
+      help: 'A half-circle in the tuck so a fingernail can get under it.',
       onChange: (v) => setParam('thumbNotch', v),
     }),
+    // On a tray it raises the two long walls into grips; on the gable box it is the pair of
+    // blades that meet above the ridge, which the end ears lock over.
     handle: toggleSwitch({
       label: 'Carry handle',
       checked: params.handle,
-      help: 'On a tray it raises the two long walls into grips you can pick the box up by. On the gable box it is the pair of blades that meet above the ridge, which the end ears lock over.',
+      help: 'Grips in the long walls of a tray, or blades over the roof of a gable box.',
       onChange: (v) => setParam('handle', v),
     }),
+    // The hand hole is placed well clear of the top edge: any nearer and it tears out the first
+    // time the box is carried.
     handleHeight: sliderRow({
       label: 'Handle height',
       min: 20,
       max: 120,
       step: 1,
       value: params.handleHeightMm,
-      format: lenFormat,
-      parse: lenParse,
-      help: 'How far the handle rises above the rim. The hand hole is placed well clear of the top edge; any nearer and it tears out the first time the box is carried.',
+      format: units.format,
+      parse: units.parse,
+      help: 'How far the handle rises above the rim.',
       onInput: (v) => setParam('handleHeightMm', v),
     }),
 
+    // Closer than 15 mm to a fold or a cut and the panel loses its stiffness and creases where
+    // it should not.
     window: toggleSwitch({
       label: 'Window',
       checked: params.window,
-      help: 'An aperture in the front face. It is kept at least 15 mm clear of every fold and cut; closer than that and the panel loses its stiffness and creases where it should not.',
+      help: 'An opening, kept 15 mm clear of every fold and cut.',
       onChange: (v) => setParam('window', v),
     }),
     windowScale: sliderRow({
@@ -584,22 +597,21 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // Cut-only: `buildPrintable` skips the film part, and `printOnly` turns it off. A
     // conditional spread rather than a hidden row, so the print-only build does not
     // carry two controls it never shows and the help text that goes with them.
+    // PVC is named in the help because a laser cutting it releases hydrogen chloride.
     ...(CUT
       ? {
           filmInsert: toggleSwitch({
-            label: 'Cut a film insert too',
+            label: 'Film insert',
             checked: params.filmInsert,
-            help: 'Adds a matching outline on its own layer, to cut from acetate or PET. Never cut PVC on a laser: it releases hydrogen chloride.',
+            help: 'A matching outline on its own layer, to cut from acetate or PET, never PVC.',
             onChange: (v) => setParam('filmInsert', v),
           }),
           filmMargin: sliderRow({
             label: 'Film glue margin',
-            min: 3,
-            max: 12,
-            step: 0.5,
+            ...CUT_LIMITS.filmMarginMm,
             value: params.filmMarginMm,
             unit: 'mm',
-            help: 'How far the film oversails the aperture. Under 3 mm the bond gaps.',
+            help: 'How far the film overlaps the window; under 3 mm the glue gaps.',
             onInput: (v) => setParam('filmMarginMm', v),
           }),
         }
@@ -621,36 +633,48 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       value: params.dividerRows || 2,
       onInput: (v) => setParam('dividerRows', v),
     }),
+    // The keyhole is ISO 15348's, kept 4 mm clear of every edge so the card does not tear off
+    // it. A header is an extra panel above the box; doubled, the slot goes through two plies,
+    // which is what stops it tearing under any real weight. A header takes over the back
+    // wall's top edge, so the lid moves to the front.
     hangTab: selectField({
       label: 'Hang tab',
       options: hangOptions(params.style),
       value: params.hangTab,
-      help: 'The keyhole that hangs a package on a shop peg (ISO 15348), kept 4 mm clear of every edge so the card does not tear off it. A header is an extra panel above the box; doubled, the slot goes through two plies, which is what stops it tearing under any real weight. A header takes over the back wall’s top edge, so the lid moves to the front.',
-      onChange: (v) => setParam('hangTab', v as BoxParams['hangTab']),
+      help: 'A tab or a header with a hole, to hang the box on a shop peg.',
+      onChange: (v) => { if (!relisting) setParam('hangTab', v as BoxParams['hangTab']); },
     }),
+    // On a mailer this is how you follow the hang tab: the tab is the lid carrying on past an
+    // end, so the lid goes against the shop's board and the base faces out.
     windowFace: selectField({
       label: 'Window on',
       options: [{ value: '', label: 'Default' }],
       value: params.windowFace,
-      help: 'Which panel the aperture is cut in. On a mailer this is how you follow the hang tab: the tab is the lid carrying on past an end, so the LID goes against the shop’s board and the base is what faces out, so put the window and the artwork there.',
-      onChange: (v) => setParam('windowFace', v),
+      help: 'Which panel the window is cut in.',
+      onChange: (v) => { if (!relisting) setParam('windowFace', v); },
     }),
+    // With wings the lid NESTS inside the rim instead of capping over it, which is ECMA cover
+    // 53 rather than 50. An end carrying a hang tab goes without a wing: they want the same edge.
     lidWings: toggleSwitch({
       label: 'Wings on the lid',
       checked: params.lidWings,
-      help: 'A flap on each short edge of the lid, folding down inside the rolled ends so the lid cannot lift at the corners. It changes the lid itself: with wings it NESTS inside the rim instead of capping over it, which is ECMA cover 53 rather than 50. An end carrying a hang tab goes without a wing, because they want the same edge.',
+      help: 'A flap on each short edge folds down inside the ends, so the lid cannot lift.',
       onChange: (v) => setParam('lidWings', v),
     }),
+    // The two a shop actually has: the euro slot most European retail packaging uses, and the
+    // round hole a bare peg or a J-hook wants, which also fits panels too narrow for a slot.
     hangHole: selectField({
       label: 'Hole shape',
       options: [
-        { value: 'euro', label: 'Euro slot (wide, with a round crown)' },
+        { value: 'euro', label: 'Euro slot' },
         { value: 'round', label: 'Round hole' },
       ],
       value: params.hangHole,
-      help: 'The two a shop actually has. The euro slot is the wide low slot with a round crown on top that most European retail packaging uses. A plain round hole is what a bare peg or a J-hook wants, and it still fits panels too narrow for a slot. Both stay 4 mm clear of every edge, which is the number that stops the sheet tearing off the peg.',
+      help: 'A euro slot for shop hooks, a round hole for a plain peg.',
       onChange: (v) => setParam('hangHole', v),
     }),
+    // Either way the box hangs long side down rather than jutting out at the customer; both
+    // ends keeps the blank symmetric.
     hangEnd: selectField({
       label: 'Hangs from',
       options: [
@@ -659,7 +683,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         { value: 'both', label: 'Both ends' },
       ],
       value: params.hangEnd,
-      help: 'Which short end the tab reaches past. Either way the box hangs long-side-down rather than jutting out at the customer; that is the point of putting the tab on an end rather than on a wall. Both ends keeps the blank symmetric and lets you hang it from whichever end suits the shelf.',
+      help: 'Which short end the tab reaches past.',
       onChange: (v) => setParam('hangEnd', v),
     }),
     hangTabHeight: sliderRow({
@@ -669,9 +693,11 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       step: 1,
       value: params.hangTabHeightMm,
       unit: 'mm',
-      help: 'How far the tab stands proud of the box. 0 derives the shortest one the slot and its keep-out actually fit in.',
+      help: 'At 0 the tab is the shortest the hole fits in.',
       onInput: (v) => setParam('hangTabHeightMm', v),
     }),
+    // Everything about the roof follows from it: the rise, the roof panel's length in the
+    // flat, and how far the ears lean in to catch the handle blades.
     roofPitch: sliderRow({
       label: 'Roof pitch',
       min: 15,
@@ -679,7 +705,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       step: 1,
       value: params.roofPitchDeg,
       unit: '°',
-      help: 'The gable’s slope from horizontal. Everything about the roof follows from it: the rise, how long the roof panel is in the flat, and how far the ears have to lean in to catch the handle blades.',
+      help: 'The roof’s slope from horizontal.',
       onInput: (v) => setParam('roofPitchDeg', v),
     }),
   };
@@ -691,14 +717,22 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // font is the FALLBACK face, so a heart in the text field needs no separate path), and
   // an SVG is parsed to the same rings. From there nothing downstream knows which it was:
   // `solve` places it on a face, the dieline draws it, the `.lac` engraves it and the 3MF
-  // inlays it into the first layer as a second colour.
+  // inlays it into the first layer as a second color.
+
+  /** The artwork load in hand, for `settled()` to wait on. */
+  let artworkDone: Promise<void> = Promise.resolve();
+  function refreshArtwork(): Promise<void> {
+    clearTimeout(artworkQueued);
+    artworkQueued = undefined;
+    return (artworkDone = loadArtwork());
+  }
 
   /** Rebuild the artwork from the current settings, then the box.
    *
    *  Every failure is the user's to see — an empty field, a face with no glyphs, an SVG
    *  with nothing drawable — so it clears the logo and says why, rather than leaving the
    *  last one on screen under new settings. */
-  async function refreshArtwork(): Promise<void> {
+  async function loadArtwork(): Promise<void> {
     const job = ++artworkJob;
     // Nothing to build yet is not a failure. Both of these are the state the panel OPENS
     // in when a source is picked — an empty field, an empty drop zone — and the control
@@ -731,6 +765,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     triggerRebuild();
   }
 
+  /** What the font cards show: the customer's own word, cut short to fit a card. */
+  const fontSample = (text: string) => text.trim().slice(0, 12) || 'Your word';
+
   const logoText = textField({
     label: 'Words',
     value: params.logoText,
@@ -738,7 +775,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     title: 'One line. Anything the face has a glyph for, plus any symbol from the picker.',
     onInput: (v) => {
       params = { ...params, logoText: v };
-      fontPicker.setSample(v.trim() || 'Your word');
+      fontChoice.setSample(fontSample(v));
       queueArtwork();
     },
   });
@@ -748,10 +785,16 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
    *  two keys of the same word. */
   let artworkQueued: ReturnType<typeof setTimeout> | undefined;
   function queueArtwork(): void {
+    // Noted now, so Undo pressed before the build takes back what was just typed.
+    history.note();
     clearTimeout(artworkQueued);
     artworkQueued = setTimeout(() => void refreshArtwork(), 180);
   }
-  cleanups.push(() => clearTimeout(artworkQueued));
+  cleanups.push(() => {
+    clearTimeout(artworkQueued);
+    // A font still on its way in finds its request is no longer the current one.
+    artworkJob++;
+  });
 
   /* The one symbol chooser, on the Material set: those are the symbols the text's fallback face
      draws, so a pick goes into the words as its character and comes out of the same glyph
@@ -774,41 +817,37 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           const next = params.logoText + choice.char;
           params = { ...params, logoText: next };
           logoText.setValue(next);
-          fontPicker.setSample(next.trim() || 'Your word');
+          fontChoice.setSample(fontSample(next));
           void refreshArtwork();
         },
       }),
   });
 
-  /** The faces, each previewing the user's own word.
-   *
-   *  The kit's picker, not a grid of square tiles. A square works for a handful of
-   *  curated faces and not for a library: a word needs WIDTH to read, and this app
-   *  offers 185 of them. Search and category chips come with it, and the rows render
-   *  in chunks as you scroll, so the list costs nothing up front. */
+  /** The faces, each showing the customer's own word: the kit's font block, the one every
+   *  generator's Font category holds. The dozen faces that read at 20 mm on card are cards,
+   *  and "Browse all" opens the rest of the library, with its search and its styles. */
   const fontLibrary = LOGO_TEXT_FONTS.map((id) => {
     const f = FONTS.find((x) => x.id === id);
     return { id, label: f?.label ?? id, family: fontFamilyFor(id), category: f?.category };
   });
-  const fontPicker = kitFontPicker({
+  const fontChoice = fontChooser({
     fonts: fontLibrary,
+    curated: LOGO_FEATURED,
     value: params.logoFont,
-    sample: params.logoText.trim() || 'Your word',
-    featured: LOGO_FEATURED,
-    // No caption: the placeholder reads "Search 185 fonts…" directly under it.
-    label: '',
+    sample: fontSample(params.logoText),
+    // The cards fill the open category and scroll on their own.
+    fill: true,
     onChange: (id) => {
       params = { ...params, logoFont: id };
       void refreshArtwork();
     },
   });
 
+  // No standing note under it: what a printer or a cutter does with strokes is the import
+  // window's to explain, and a print logo with nothing filled says so in the diagnostics.
   const logoDrop = dropZone({
     title: 'Drop an SVG',
     text: 'or click to browse',
-    note: CUT
-      ? 'Filled shapes come out as shapes; a stroke comes out as a drawn line.'
-      : 'Filled shapes only — a printer has nothing to fill a stroke with.',
     accept: '.svg,image/svg+xml',
     onFiles: (files) => {
       const file = files[0];
@@ -821,44 +860,28 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         .then(async (text) => {
           const modes = await openSvgWizard(text, file.name);
           if (!modes) return;
+          svgNames.set(text, file.name);
           params = { ...params, logoSvg: text, logoSvgModes: modes };
-          logoName.textContent = file.name;
+          showLogoName();
           await refreshArtwork();
         })
         .catch((err) => toast((err as Error).message, { kind: 'error' }));
     },
   });
+  /** Which SVG is on the box: its file name, or that it came with a loaded project. */
   const logoName = el('p', { className: 'fb-note' });
-
-  /** One line saying what the logo will BE and where it will GO.
-   *
-   *  Both halves were previously only in a help tip, which is the wrong place for the one
-   *  fact a person needs before they type anything — and the face is the more important
-   *  half, because "Logo on" only appears when a box has more than one face to choose
-   *  between, so on every other box nothing said where it was going. */
-  const logoNote = el('p', { className: 'fb-note' });
-
-  function describeLogo(): void {
-    if (params.logo === 'none') {
-      logoNote.textContent = '';
-      return;
-    }
-    const faces = result ? logoFaces(result.net, params.style) : [];
-    const chosen = faces.find((f) => f.id === params.logoFace) ?? faces[0];
-    const where = chosen ? `On the ${chosen.label.toLowerCase().replace(/:.*$/, '').trim()}` : '';
-    // In the print-only build there is no cutting to describe, and describing it anyway
-    // would advertise a half of the app that is not launched — the same rule the <head>
-    // follows. See `cutPackPlugin` in vite.config.ts.
-    // SHORT. The face is the one fact a person needs before they type, and how the logo
-    // is made is a sentence they read once and then never again — so that half moved into
-    // the help tip on the control above, and what is left is a label.
-    logoNote.textContent = where
-      ? `${where}${params.makeMode === 'print' ? ', printed as a second colour' : ', engraved'}.`
-      : '';
+  /** The file each SVG came from, by its source. */
+  const svgNames = new Map<string, string>();
+  function showLogoName(): void {
+    logoName.textContent = params.logoSvg ? (svgNames.get(params.logoSvg) ?? 'Logo from the saved project') : '';
   }
 
+  /* Where the logo goes is not written under it any more: the box on the stage shows it, on
+     the face it is on, and "Logo on" names that face wherever there is more than one to pick
+     from. How it is made (engraved, or printed in a second color) is the "?" on Logo. */
   const logoControls = {
     kind: segmentedControl<LogoKind>({
+      label: 'Logo',
       options: [
         // "Nothing" over-ran its own tab by 6 px in a 1100 px window — three options in a
         // 300 px column give each about 90 px, and the kit ellipsises what will not fit.
@@ -867,21 +890,26 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         { value: 'svg', label: 'SVG' },
       ],
       value: params.logo,
+      // It keeps clear of every fold, and is dropped rather than squeezed when it cannot fit:
+      // the diagnostics say so when that happens. In the print-only build there is no cutting
+      // to describe, and describing it anyway would advertise a half of the app that is not
+      // launched (see `cutPackPlugin` in vite.config.ts).
       help: CUT
-        ? 'One line of text in any bundled face, plus any symbol from the picker — or drop an SVG in. It is marked on its own ENGRAVE layer: a Laser Line on a laser, a pen line on a blade, never a cut. It keeps clear of every fold and is dropped rather than squeezed if it cannot fit.'
-        : 'One line of text in any bundled face, plus any symbol from the picker — or drop an SVG in. It is inlaid into the first layer as a second colour, on the face that ends up outside the box. It keeps clear of every groove and is dropped rather than squeezed if it cannot fit.',
+        ? 'Words or an SVG, marked on its own layer when cut and in a second color when printed.'
+        : 'Words or an SVG, printed in a second color on the outside of the box.',
       onChange: (k) => {
         params = { ...params, logo: k };
         syncVisibility();
         void refreshArtwork();
       },
     }),
+    // Only the faces this box has at this size are listed.
     face: selectField({
       label: 'Logo on',
       options: [{ value: '', label: 'Default' }],
       value: params.logoFace,
-      help: 'Which panel it goes on. Only the faces this box actually has at this size are listed.',
-      onChange: (v) => setParam('logoFace', v),
+      help: 'Which panel the logo goes on.',
+      onChange: (v) => { if (!relisting) setParam('logoFace', v); },
     }),
     scale: sliderRow({
       label: 'Logo size',
@@ -891,11 +919,12 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       value: params.logoScale,
       format: (v) => `${Math.round(v * 100)}% of the face`,
       parse: (typed) => typed / 100,
-      help: 'Of the clear area of the face — what is left once the margin every fold and cut needs is taken off.',
+      help: 'Of the face’s clear area, inside the margin the folds need.',
       onInput: (v) => setParam('logoScale', v),
     }),
+    // A panel's "up" is not always up in the flat blank: a mailer's lid lies across it.
     rotation: segmentedControl<'0' | '90' | '180' | '270'>({
-      label: 'Turn it',
+      label: 'Rotation',
       options: [
         { value: '0', label: '0°' },
         { value: '90', label: '90°' },
@@ -903,31 +932,17 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         { value: '270', label: '270°' },
       ],
       value: String(params.logoRotation) as '0' | '90' | '180' | '270',
-      help: 'A panel\u2019s "up" is not always up in the flat blank — a mailer\u2019s lid lies across it — so this is how a logo ends up reading the right way on the finished box.',
+      help: 'Turns the logo so it reads the right way on the finished box.',
       onChange: (v) => setParam('logoRotation', Number(v) as BoxParams['logoRotation']),
     }),
   };
 
-  const logoSection = collapsibleSection({
-    // Open, unlike "Fine tuning": with the logo off this is one row of tabs, and a feature
-    // nobody can see is a feature nobody uses.
-    title: 'Logo',
-    open: true,
-    body: [
-      logoControls.kind,
-      logoNote,
-      el('div', { className: 'fb-logo-row' }, [logoText, logoSymbols]),
-      fontPicker,
-      logoDrop,
-      logoName,
-      logoControls.face,
-      logoControls.scale,
-      logoControls.rotation,
-    ],
-  });
+  /** The words and the symbol button on one line, shown and hidden as one. They sit in the
+   *  rail's Logo category with the rest of the logo: what it is, then where and how big. */
+  const logoRow = el('div', { className: 'fb-logo-row' }, [logoText, logoSymbols]);
 
   // ---------------------------------------------------------------------------
-  // 4. MATERIAL & MACHINE (right panel)
+  // 4. HOW IT IS MADE — the end of the rail: Card and Cutting, or Printing
   // ---------------------------------------------------------------------------
   // Two selectors, not one with everything in it. A sheet of A4 and a 256 mm build
   // plate answer the same question — "what am I laying this out on" — but only one of
@@ -961,8 +976,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         max: hi,
         step: 1,
         value: params[key],
-        format: lenFormat,
-        parse: lenParse,
+        format: units.format,
+        parse: units.parse,
         onInput: (v) => setParam(key, v),
       });
     const [w, h] = CUSTOM_KEYS[kind];
@@ -986,37 +1001,6 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
 
   const plateField = sheetOf('plate', 'Build plate');
   customRows.plate = customSizeRows('plate');
-
-  /** "It does not fit", said where the controls that fix it are, with the button that
-   *  fixes it directly underneath.
-   *
-   *  `solve` already raises this as an error, but that error renders in the results
-   *  section at the bottom of the column — a reviewer read it and still had to work
-   *  out for himself which controls to change. It is also the NORMAL state on A4
-   *  rather than an edge case, so it is the one thing in this app allowed to shout.
-   *
-   *  Two lines, not a paragraph: what is wrong, then the two numbers. The previous
-   *  wording spent a sentence naming the controls it already sits between. */
-  function fitAlert(): { root: HTMLElement; set(title: string, detail: string): void } {
-    const title = el('p', { className: 'fb-alert__title' });
-    const detail = el('p', { className: 'fb-alert__detail' });
-    return {
-      root: el('div', { className: 'fb-alert hidden' }, [title, detail]),
-      set: (t, d) => { title.textContent = t; detail.textContent = d; },
-    };
-  }
-
-  const plateAlert = fitAlert();
-  /** Where `fitBtn` lives while the print half is on screen. The button works in both
-   *  directions and is useful whether or not the blank fits, so it is NOT inside the
-   *  alert — it sits under it, and moves between the two hosts with the make mode. */
-  const fitHostPrint = el('div', { className: 'fb-fitbtn' });
-
-  /** Panel and cut-length counts. They answer "what will this job be like", not "does
-   *  it fit", and they were two of the six rows in the readout — which is the block a
-   *  person actually watches while dragging a size slider. Down here with the rest of
-   *  the cut-file detail, and below the fold, where a number nobody acts on belongs. */
-  const cutStats = el('div', { className: 'fb-readout' });
 
   /** What the fold control offers on a given machine, and what it CALLS each option.
    *
@@ -1056,11 +1040,13 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
    *  labels and help text are in the bundle however the mount site treats them.
    *  Unreferenced, the whole declaration goes, and every string in it with it. */
   function buildCutUI() {
+    // Picking one only fills in a starting thickness: two packs both marked 300 gsm can differ
+    // by half again, so the sheet actually being cut is what to measure.
     const stockField = selectField({
-      label: 'What card are you using',
+      label: 'Card stock',
       options: STOCKS.map((s) => ({ value: s.id, label: s.name })),
       value: params.stockId,
-      help: 'Picking one only fills in a starting thickness. Two packs both marked 300 gsm can differ by half again, so measure the sheet you are actually going to cut.',
+      help: 'Fills in a starting thickness; measure your own card to be sure.',
       onChange: (id) => {
         const s = stockById(id);
         params = { ...params, stockId: id, caliperMm: s.caliperMm };
@@ -1098,9 +1084,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           sheetId: sheet?.id ?? params.sheetId,
         };
         // Relabelled rather than rebuilt, so the field keeps its place and its listener.
-        // `setFieldOptions` also drops a mode the new machine cannot do, which is how a
-        // laser's Laser Line cannot survive a switch to the blade as a dead setting.
-        setFieldOptions(controls2.foldMode, foldModeOptions(id), m.foldMode);
+        relist(controls2.foldMode, foldModeOptions(id), m.foldMode);
         controls2.kerf.setValue(m.kerfMm);
         const sel = sheetField.querySelector('select');
         if (sel) sel.value = params.sheetId;
@@ -1108,11 +1092,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       },
     });
 
-    const sheetField = sheetOf('sheet', 'Sheet of card');
+    const sheetField = sheetOf('sheet', 'Sheet size');
     customRows.sheet = customSizeRows('sheet');
-    /** The cut half's copy of `plateAlert` — see it for why this exists. */
-    const sheetAlert = fitAlert();
-    const fitHostCut = el('div', { className: 'fb-fitbtn' });
 
     /** The sheet the app should be on for a given mode, so switching modes never leaves
      *  a paper size selected for a printer or the other way round. */
@@ -1124,97 +1105,98 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     }
 
     const controls2 = {
+      // Pinned over the rail, under the name: cutting and printing want different materials,
+      // sheets and files, and the rail's last categories follow it.
       makeMode: segmentedControl<'cut' | 'print'>({
         options: [
           { value: 'cut', label: 'Cut from card' },
           { value: 'print', label: '3D print it' },
         ],
         value: params.makeMode,
+        ariaLabel: 'How you make it',
         onChange: (m) => {
           params = { ...params, makeMode: m, sheetId: defaultSheetFor(m === 'print' ? 'plate' : 'sheet') };
-          triggerRebuild(true);
+          triggerRebuild();
         },
       }),
+      // The one number everything is built from. The figure on the packet is not it: 300 gsm
+      // card is anywhere from 0.30 to 0.46 mm.
       caliper: sliderRow({
         label: 'Card thickness',
-        min: 0.1,
-        max: 2,
-        step: 0.01,
+        ...CUT_LIMITS.caliperMm,
         value: params.caliperMm,
         format: (v) => `${v.toFixed(2)} mm`,
-        help: 'The one number everything is built from: every tab, slot and lid clearance comes from it. The figure on the packet is not it: 300 gsm card is anywhere from 0.30 to 0.46 mm. Stack ten sheets, measure, divide by ten.',
+        help: 'Every tab, slot and lid gap is built from it: stack ten sheets, measure, divide by ten.',
         onInput: (v) => setParam('caliperMm', v),
       }),
       // A four-way segmented control in a 280 px column gives each option 70 px, and
       // the kit ellipsises what will not fit — so "Perforate" rendered as "Perfor…".
       // Four options with real names want a select, not tabs.
+      //
+      // No machine here can crease, so a fold is marked one of two ways and both work. A
+      // dashed cut is the default: one process for the whole sheet, the same on any material,
+      // and what has been cut on cardstock here. A single light pass leaves the panel whole and
+      // looks tidier, but its margin depends on the stock, and on paper it is controlled
+      // charring.
       foldMode: selectField({
-        label: 'How to mark the folds',
+        label: 'Fold lines',
         options: foldModeOptions(params.machineId),
         value: params.foldMode,
-        help: 'No machine here can crease, so a fold is marked one of two ways and both work. A dashed cut — a perforation, which Suite calls a Laser Cut — is the default: it is one process for the whole sheet, it behaves the same on any material, and it is what has been cut on cardstock here. A single light pass — Suite calls it a Laser Line — leaves the panel whole and looks tidier, but its margin depends on the stock, and on paper it is controlled charring, so expect a brown line down every fold.',
-        onChange: (m) => setParam('foldMode', m as FoldMode),
-      }) as HTMLElement & { setValue?(v: FoldMode): void },
+        help: 'How each fold is marked: a dashed cut folds on any card; a laser line can scorch.',
+        onChange: (m) => { if (!relisting) setParam('foldMode', m as FoldMode); },
+      }),
+      // Every cut is grown by half of it, so the finished part measures what it was drawn as.
       kerf: sliderRow({
         label: 'Beam width',
-        min: 0,
-        max: 0.4,
-        step: 0.01,
+        ...CUT_LIMITS.kerfMm,
         value: params.kerfMm,
         format: (v) => (v === 0 ? 'none (blade)' : `${v.toFixed(2)} mm`),
-        help: 'How much material the laser burns away. Every cut is grown by half of it so the finished part measures what it was drawn as. A blade removes nothing, so leave it at zero.',
+        help: 'What the laser burns away, so parts come out at the size drawn; zero for a blade.',
         onInput: (v) => setParam('kerfMm', v),
       }),
+      // A short tuck tab needs finer dashes than a long body fold; one setting for both leaves
+      // the short folds hinging on two big slots.
       perfAuto: toggleSwitch({
-        label: 'Size dashes automatically',
+        label: 'Automatic dashes',
         checked: params.perfAuto,
-        help: 'Each fold gets a dash size worked out from its own length and how thick the card is. A short tuck tab needs finer dashes than a long body fold; one setting for both leaves the short folds hinging on two big slots.',
+        help: 'Each fold gets dashes sized to its own length and to the card.',
         onChange: (v) => setParam('perfAuto', v),
       }),
       perfCut: sliderRow({
         label: 'Cut length',
-        min: 0.5,
-        max: 20,
-        step: 0.5,
+        ...CUT_LIMITS.perfCutMm,
         value: params.perfCutMm,
         unit: 'mm',
         onInput: (v) => setParam('perfCutMm', v),
       }),
+      // Equal dash and bridge is the only published figure that works on card.
       perfGap: sliderRow({
         label: 'Gap between cuts',
-        min: 0.5,
-        max: 20,
-        step: 0.5,
+        ...CUT_LIMITS.perfGapMm,
         value: params.perfGapMm,
         unit: 'mm',
-        help: 'Equal dash and bridge is the only published figure that works on card. Longer bridges hold better and fold worse.',
+        help: 'Longer gaps hold better and fold worse.',
         onInput: (v) => setParam('perfGapMm', v),
       }),
     };
 
-    const cutSection = section({
-      title: '',
-      body: [stockField, controls2.caliper, machineField, sheetField, customRows.sheet.w, customRows.sheet.h, sheetAlert.root, fitHostCut],
-    });
-
-    const cutAdvancedSection = section({
-      title: 'Cutting detail',
-      body: [
-        controls2.foldMode,
-        controls2.perfAuto,
-        controls2.perfCut,
-        controls2.perfGap,
-        controls2.kerf,
-        cutStats,
-      ],
-    });
-
-    return { ...controls2, stockField, machineField, sheetField, sheetAlert, fitHostCut, cutSection, cutAdvancedSection };
+    return {
+      ...controls2,
+      stockField,
+      machineField,
+      sheetField,
+      /** Card: what the box is cut from, and the sheet it is laid out on. */
+      cardSet: el('div', { className: 'fb-set' }, [stockField, controls2.caliper, sheetField, customRows.sheet.w, customRows.sheet.h]),
+      /** Cutting: the machine, and how it marks the folds. */
+      cuttingSet: el('div', { className: 'fb-set' }, [machineField, controls2.foldMode, controls2.perfAuto, controls2.perfCut, controls2.perfGap, controls2.kerf]),
+    };
   }
 
   const cutUI = CUT ? buildCutUI() : null;
-
-
+  /** The cut-or-print switch in a row of its own, which spans whatever it sits in: the left
+   *  panel's header, or on a narrow screen the top of the right panel, which lines its rows up
+   *  on the left at their own width. */
+  const makeRow = cutUI ? el('div', { className: 'fb-make' }, [cutUI.makeMode]) : null;
 
   // ---------------------------------------------------------------------------
   // 4b. PRINT IT FLAT — the same net as a thin printed sheet you fold once
@@ -1222,7 +1204,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   const printControls = {
     layerHeight: selectField({
       label: 'Layer height',
-      options: [0.08, 0.1, 0.12, 0.15, 0.16, 0.2, 0.24, 0.28, 0.3].map((v) => ({
+      options: LAYER_HEIGHTS.map((v) => ({
         value: String(v),
         label: `${v.toFixed(2)} mm`,
       })),
@@ -1232,6 +1214,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         refreshSheetRows();
       },
     }),
+    // Two layers of 0.2 is 0.40 mm, and 300 gsm card measures 0.38, which is the whole idea.
     sheetLayers: stepperRow({
       label: 'Sheet layers',
       min: 1,
@@ -1239,12 +1222,14 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       step: 1,
       value: params.sheetLayers,
       format: (v) => `${v} layer${v === 1 ? '' : 's'} · ${(v * params.layerHeightMm).toFixed(2)} mm`,
-      help: 'Two layers of 0.2 is 0.40 mm, and 300 gsm card measures 0.38, which is the whole idea. Thicker is stiffer and folds worse.',
+      help: 'How thick the printed sheet is; thicker is stiffer but folds worse.',
       onInput: (v) => {
         setParam('sheetLayers', v);
         refreshSheetRows();
       },
     }),
+    // One layer folds beautifully and is the reason a printed net folds at all; set it equal
+    // to the sheet and you get a plain slab with no fold marks on it.
     hingeLayers: stepperRow({
       label: 'Hinge layers',
       min: 1,
@@ -1255,7 +1240,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         v >= params.sheetLayers
           ? 'no groove'
           : `${v} layer${v === 1 ? '' : 's'} · ${(v * params.layerHeightMm).toFixed(2)} mm`,
-      help: 'What is left under a fold line. One layer folds beautifully and is the reason a printed net folds at all; set it equal to the sheet and you get a plain slab with no fold marks on it.',
+      help: 'What is left under each fold; one layer folds best.',
       onInput: (v) => {
         setParam('hingeLayers', v);
         refreshSheetRows();
@@ -1268,7 +1253,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
        Derived, that lands on a single layer at the default 2-layer sheet, which is the
        first thing people printing this box wrote in about: a one-layer flap on a two-layer
        wall is floppy, and at three layers it is floppier still. So the derivation is now a
-       default rather than the only answer. */
+       default rather than the only answer: auto leaves a flap one clearance under its gap,
+       and up to the full sheet it grips, though that one has to be pushed home. */
     flapLayers: stepperRow({
       label: 'Flap layers',
       min: 0,
@@ -1285,9 +1271,13 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         const layers = Math.round(mm / params.layerHeightMm);
         return `${layers} layer${layers === 1 ? '' : 's'} · ${mm.toFixed(2)} mm`;
       },
-      help: 'How thick the flaps that tuck INSIDE the box are built: the corner ears, the dust flaps, the tuck lugs. Auto leaves them one clearance under the gap they drop into, so they slide. Raise it for a flap that grips, up to the full thickness of the sheet, though that one has to be pushed home and on a box you plan to open and close a lot it is worth staying a layer under.',
+      help: 'The flaps that tuck inside the box: auto slides in easily, more layers grip harder.',
       onInput: (v) => setParam('flapLayers', v),
     }),
+    // A 90 degree fold needs roughly pi × thickness ÷ 2 of band before the outer face has to
+    // stretch, and folding flat needs pi × thickness, about 1.3 mm on a 0.4 mm sheet. That is
+    // a floor, not a suggestion: below it the two halves meet before the fold does, so it is
+    // enforced, and it rises with the sheet.
     hingeWidth: sliderRow({
       label: 'Groove width',
       min: 0.4,
@@ -1298,7 +1288,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         const floor = minHingeWidthMm(params);
         return v < floor - 1e-6 ? `${floor.toFixed(1)} mm (floor)` : `${v.toFixed(1)} mm`;
       },
-      help: 'A 90 degree fold needs roughly pi × thickness ÷ 2 of band before the outer face has to stretch, and folding flat needs pi × thickness, about 1.3 mm on a 0.4 mm sheet. That figure is a floor, not a suggestion: below it the two halves meet before the fold does, so it is enforced and rises with the sheet. Wider folds easier and stands up less straight.',
+      help: 'Wider folds more easily but stands less straight; the floor is the narrowest that folds.',
       onInput: (v) => setParam('hingeWidthMm', v),
     }),
   };
@@ -1319,15 +1309,26 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   }
 
   // ---------------------------------------------------------------------------
-  // 5. RESULTS
+  // 5. RESULTS — what the build found
   // ---------------------------------------------------------------------------
-  const readout = el('div', { className: 'fb-readout' });
+  // The blank's size, and whether it fits the sheet or the plates, is the stage's status line.
+  // Every warning and note is listed on the right, over Download: the status line has room for
+  // the worst one and how many there are.
+  //
+  // There used to be a six-row readout between the two. Its first two rows restated the status
+  // line; the inside size restated the sliders; the panel, fold and cut-length counts were
+  // numbers nobody acts on; and the sheet and flap thicknesses are on their own steppers. The
+  // trade's crease-to-crease size is in the tooltip on the style's ECMA badge, and in the cut
+  // files' README.
   const diagnostics = diagnosticsList();
 
   // Boxes eat far more paper than anyone predicts — a mailer's blank is L + 4H wide
   // before it is anything else — so "does not fit" is the normal state, not the edge
   // case. Telling someone to go smaller and leaving them to find the number by
   // dragging three sliders is the unfriendly half of this tool.
+  //
+  // One button, in Size, because `fitToSheet` is ONE operation: it grows a box that fits and
+  // shrinks one that does not, and both land on the same answer.
   const fitBtn = button({
     label: 'Resize to fit',
     className: 'fb-fit',
@@ -1337,114 +1338,16 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       params = { ...params, ...dims };
       showParams();
       triggerRebuild(true);
-      toast(`Resized to ${params.lengthMm} × ${params.widthMm} × ${params.heightMm} mm`, { kind: 'ok' });
+      const size = [params.lengthMm, params.widthMm, params.heightMm].map(units.format).join(' × ');
+      toast(`Resized to ${size}`, { kind: 'ok' });
     },
   });
 
-  function stat(label: string, value: string, tone?: string, title?: string): HTMLElement {
-    const row = el('div', { className: `fb-stat${tone ? ` fb-stat--${tone}` : ''}` }, [
-      el('span', { className: 'fb-stat__label', text: label }),
-      el('span', { className: 'fb-stat__value', text: value }),
-    ]);
-    if (title) row.title = title;
-    return row;
-  }
-
   function renderResults(r: SolveResult): void {
-    const { L, W, H } = insideDims(r.params);
-    const fits = !r.overflow;
     // Re-read the style line every rebuild, not just on a style change: the lid-flaps
     // toggle moves the ECMA code without touching the style.
-    describeStyle(r.params);
-    fitBtn.setLabel(fits ? 'Make it as big as it will go' : 'Resize to fit');
-
-    // The numbers come from the diagnostic rather than being recomputed here: the
-    // margin the fit is measured against lives in `solve`, and a second copy of that
-    // sum in the UI is a second copy that can disagree.
-    const cutting = r.params.makeMode === 'cut';
-    const tooBig = !!r.diagnostics.find((d) => d.code === 'sheet');
-    const alert = cutting ? cutUI?.sheetAlert : plateAlert;
-    for (const a of [cutUI?.sheetAlert, plateAlert]) a?.root.classList.toggle('hidden', !tooBig);
-    // The blank, or on a plate each, the piece that does not fit its plate.
-    const subject = fitSubject(r);
-    if (alert && tooBig) {
-      alert.set(
-        cutting ? 'Too big for this sheet' : 'Too big for this plate',
-        `${subject.name[0]!.toUpperCase()}${subject.name.slice(1)} ${subject.sizeMm[0].toFixed(0)} × ${subject.sizeMm[1].toFixed(0)} mm
-` +
-          `${cutting ? 'Sheet' : 'Plate'} ${r.usableMm[0].toFixed(0)} × ${r.usableMm[1].toFixed(0)} mm`,
-      );
-    }
-    // Moving a node re-parents it; the listener rides along. One button, because
-    // `fitToSheet` is ONE operation — it grows a box that fits and shrinks one that
-    // does not, and both land on the same answer.
-    (cutting ? cutUI?.fitHostCut : fitHostPrint)?.append(fitBtn);
-
-    // Five rows, not eight. "Largest cube on this sheet" answered a question the
-    // Resize button now answers by doing it, and "Work area" restated the machine you
-    // just picked — between them a third of the panel, spent on nothing you act on.
-    readout.replaceChildren(
-      stat(
-        cutting ? 'Blank' : 'Flat size',
-        `${r.netSizeMm[0].toFixed(0)} × ${r.netSizeMm[1].toFixed(0)} mm`,
-        undefined,
-        'The whole thing laid out flat, before it is folded. It is always much bigger than the finished box.',
-      ),
-      stat(
-        fits ? 'Fits' : 'Does not fit',
-        fits
-          ? r.plates.length > 1
-            ? `yes, on ${r.plates.length} plates`
-            : r.rotated
-              ? 'yes, turned 90°'
-              : 'yes'
-          : `needs ${subject.sizeMm[0].toFixed(0)} × ${subject.sizeMm[1].toFixed(0)}`,
-        fits ? 'ok' : 'bad',
-        r.plates.length > 1
-          ? `The ${pieceList(r)} do not fit one plate together, so each prints on a plate of its own.`
-          : undefined,
-      ),
-      stat(
-        'Inside',
-        `${L.toFixed(0)} × ${W.toFixed(0)} × ${H.toFixed(0)} mm`,
-        undefined,
-        'What has to fit your product. Every panel in the blank is built from this.',
-      ),
-      // The trade does not work in inside dimensions. ECMA measures A x B x H centre to
-      // centre of the crease lines, which is what a dieline vendor labels "manufacture
-      // dimensions" and what a printer quotes against — so quoting it too is the
-      // difference between an output someone can compare and one they have to convert.
-      stat(
-        'ECMA',
-        `${r.ecmaDimsMm[0].toFixed(1)} × ${r.ecmaDimsMm[1].toFixed(1)} × ${r.ecmaDimsMm[2].toFixed(1)}`,
-        undefined,
-        'The industry convention: measured centre to centre of the crease lines, per the ECMA Code of Folding Carton Design Styles. Quote these to a trade printer: they are the numbers a die is cut to.',
-      ),
-      // Printing keeps its sheet/flap thicknesses here: there is no "Cutting detail"
-      // section in print mode to move them to, and the number IS the thing a printed
-      // box turns on.
-      ...(cutting
-        ? []
-        : [
-            stat('Panels · folds', `${r.net.panels.length} · ${r.net.creases.length}`),
-            stat(
-              'Sheet · flaps',
-              `${sheetThicknessMm(r.params).toFixed(2)} mm · ${sandwichThicknessMm(r.params).toFixed(2)} mm`,
-              undefined,
-              'The sheet is what a wall is built from. Anything that tucks INSIDE one, such as a dust flap, a tuck lug or a corner ear, is built thinner, because the gap it drops into is one sheet wide and PLA does not crush the way card does. It follows the sheet: one clearance under it, rounded down to whole layers.',
-            ),
-          ]),
-    );
-
-    cutStats.replaceChildren(
-      stat('Panels · folds', `${r.net.panels.length} · ${r.net.creases.length}`),
-      stat(
-        'Cut · fold line',
-        `${(r.net.lengthByOp.cut / 1000).toFixed(2)} · ` +
-          `${((r.net.lengthByOp.crease + r.net.lengthByOp.perf) / 1000).toFixed(2)} m`,
-      ),
-    );
-
+    describeStyle(r.params, r.ecmaDimsMm);
+    fitBtn.setLabel(!r.overflow ? 'Make it as big as it will go' : 'Resize to fit');
     diagnostics.set(r.diagnostics);
   }
 
@@ -1453,21 +1356,20 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     return r.pieces.map((q) => q.name).join(' and ');
   }
 
-  function updateStatus(r: SolveResult, ms: number): void {
+  function updateStatus(r: SolveResult): void {
     // The worst problem and how many there are; the blank and the sheet when there is none.
     const surface = sheetFor(r.params).name.replace(/\s*\(.*\)$/, '');
     status.setDiagnostics(
       r.diagnostics,
-      `${r.netSizeMm[0].toFixed(0)} × ${r.netSizeMm[1].toFixed(0)} mm blank · ` +
+      `${units.formatSize(Math.round(r.netSizeMm[0]), Math.round(r.netSizeMm[1]))} blank · ` +
         (r.plates.length > 1
           ? `${pieceList(r)} on ${r.plates.length} ${surface} plates`
           : `${r.rotated ? 'fits turned 90°' : 'fits'} ${surface}`),
     );
-    void ms;
   }
 
   // ---------------------------------------------------------------------------
-  // 6. STAGE — flat dieline, or the box folding itself
+  // 6. STAGE — the box folding itself, or its flat blank
   // ---------------------------------------------------------------------------
   // Top-left: the bottom centre holds the fold panel for good, and on a narrow stage the
   // status line down there overlapped it every time.
@@ -1650,11 +1552,16 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // on the box. The heading stays in the DOM for screen readers and comes off the
   // screen; the control labels itself.
   foldPanel.root.classList.add('fb-panel--bare');
+  // The same for the dieline's panel: the colour key and its two switches name themselves, and
+  // the view bar over the stage already says "Flat". A heading made the panel taller, on top
+  // of the blank it describes.
   const dielinePanel = stagePanel({
-    title: 'Dieline',
+    title: 'Flat',
     body: [dielineToggles],
     open: false,
+    titleHidden: true,
   });
+  dielinePanel.root.classList.add('fb-panel--bare');
 
   function legendChip(label: string, colour: string): HTMLElement {
     return el('span', { className: 'fb-legend__chip' }, [
@@ -1685,28 +1592,33 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     }
   }
 
-  /** One chip per operation the drawing actually contains, in cut order. */
+  /** One chip per operation the drawing actually contains, in cut order. The logo's chip is in
+   *  the theme's ink, the colour the dieline draws it in (`.fb-flat__mark`): the file's ENGRAVE
+   *  black was a swatch nobody could see on the dark panel. */
   function renderLegend(ops: Set<Op>): void {
     const order: Op[] = ['cut', 'crease', 'perf', 'engrave', 'film'];
     dielineLegend.replaceChildren(
-      ...order.filter((op) => ops.has(op)).map((op) => legendChip(opLabel(op), OP_COLOR[op])),
+      ...order
+        .filter((op) => ops.has(op))
+        .map((op) => legendChip(opLabel(op), op === 'engrave' ? 'var(--text)' : OP_COLOR[op])),
     );
   }
 
-  const modes = modeBar<'flat' | 'fold'>({
-    modes: [
-      { value: 'fold', label: 'Fold' },
-      { value: 'flat', label: 'Dieline' },
-    ],
-    value: 'fold',
-    onChange: (m) => {
-      wantedMode = m;
-      showMode(m);
+  const viewBar = previewBar<'flat' | 'fold'>({
+    label: 'View',
+    modes: {
+      label: 'View',
+      options: [{ value: 'fold', label: '3D' }, { value: 'flat', label: 'Flat' }],
+      value: 'fold',
+      onChange: (m) => {
+        wantedMode = m;
+        showMode(m);
+      },
     },
   });
 
   /** What the model is standing on. Printing it flat is a print like any other, so the
-   *  stage shows the bed chosen in "Sheet and printer" — at t = 0 that is literally the
+   *  stage shows the bed chosen under Printing — at t = 0 that is literally the
    *  print, blank on the plate, which is the one view that answers "will it fit". Cutting
    *  from card gets the plain grid instead: a Bambu plate under a paper box would be a
    *  lie about the process. */
@@ -1716,16 +1628,17 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   }
 
   function showMode(m: 'flat' | 'fold'): void {
-    mode = m;
     // The bar is not the source of truth — this is — and a rebuild can move the mode
     // without anyone having clicked. Reflect it, or the pill lies about what is on
     // screen. `setValue` does not re-enter `onChange`.
-    modes.setValue(m);
+    viewBar.setValue(m);
     const isFlat = m === 'flat';
     flat.root.classList.toggle('hidden', !isFlat);
     stageCanvas.classList.toggle('hidden', isFlat);
     foldPanel.setOpen(!isFlat);
     dielinePanel.setOpen(isFlat);
+    // Nothing to draw behind the flat view.
+    viewer.setPaused(isFlat);
     if (isFlat) stop();
   }
 
@@ -1766,38 +1679,40 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       show(rows.h, params.sheetId === id);
     }
     show(controls.hangTab as HTMLElement, !!uses.hangTab);
-    // Relabelled rather than rebuilt, so the field keeps its place in the section and its
-    // listener. `setFieldOptions` keeps the current mode when the new list still has it
-    // and falls back to the first when it does not — which is what stops a carton-only
-    // mode surviving a switch to a mailer as a setting that silently does nothing.
-    setFieldOptions(controls.hangTab as HTMLElement, hangOptions(params.style), params.hangTab);
+    // Relabelled rather than rebuilt, so each field keeps its place and its listener. They show
+    // what the solver uses, which is the pick only when this box offers it.
+    const hang = hangMode(params);
+    const hangs = !!uses.hangTab && hang !== 'none';
+    relist(controls.hangTab as HTMLElement, hangOptions(params.style), hang);
     const faces = styleMeta(params.style).windowFaces ?? [];
-    setFieldOptions(
+    relist(
       controls.windowFace as HTMLElement,
       faces.map((f) => ({ value: f.id, label: f.label })),
-      params.windowFace,
+      windowHost(params),
     );
     // Only worth asking when there is more than one answer.
     show(controls.windowFace as HTMLElement, !!uses.window && params.window && faces.length > 1);
     show(controls.lidWings, !!uses.lidWings);
-    show(controls.hangHole as HTMLElement, !!uses.hangTab && params.hangTab !== 'none');
-    show(controls.hangEnd as HTMLElement, !!uses.hangEnd && params.hangTab !== 'none');
-    show(controls.hangTabHeight, !!uses.hangTab && (params.hangTab === 'single' || params.hangTab === 'double'));
+    show(controls.hangHole as HTMLElement, hangs);
+    show(controls.hangEnd as HTMLElement, !!uses.hangEnd && hangs);
+    show(controls.hangTabHeight, hangs && hang !== 'hole');
     show(controls.roofPitch, !!uses.roof);
 
-    // The logo. Which rows are live follows the one choice at the top of the section —
-    // and the whole section goes when the style has no face to put one on. A divider is a
+    // The logo. Which rows are live follows the one choice at the top of its category —
+    // and the whole category goes when the style has no face to put one on. A divider is a
     // set of slotted strips with no panels at all: the control would have looked live,
     // done nothing, and raised a warning about a box the user had not asked to change.
+    // Its two rail categories (Logo, Font) follow `logoPossible` and `typing`, and a
+    // category with nothing showing leaves the rail on its own.
     const logoFaceList = result ? logoFaces(result.net, params.style) : [];
-    show(logoSection, logoFaceList.length > 0);
-    const logoOn = params.logo !== 'none';
-    const typing = params.logo === 'text';
-    show(logoText, typing);
-    show(logoSymbols, typing);
-    show(fontPicker, typing);
-    show(logoDrop, params.logo === 'svg');
-    show(logoName, params.logo === 'svg' && params.logoSvg !== '');
+    const logoPossible = logoFaceList.length > 0;
+    show(logoControls.kind as HTMLElement, logoPossible);
+    const logoOn = logoPossible && params.logo !== 'none';
+    const typing = logoPossible && params.logo === 'text';
+    show(logoRow, typing);
+    show(fontChoice, typing);
+    show(logoDrop, logoPossible && params.logo === 'svg');
+    show(logoName, logoPossible && params.logo === 'svg' && params.logoSvg !== '');
     show(logoControls.scale, logoOn);
     show(logoControls.rotation, logoOn);
     // Faces come off the BUILT net, so a panel a size has squeezed away is never offered
@@ -1810,34 +1725,22 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // none at all and hid itself. Two lists in one function with one of them named `faces`:
     // the same trap as reaching into a migrated control's container by its old name.
     if (logoFaceList.length) {
-      setFieldOptions(
+      relist(
         logoControls.face as HTMLElement,
         logoFaceList.map((f) => ({ value: f.id, label: f.label })),
-        logoFaceList.some((f) => f.id === params.logoFace) ? params.logoFace : logoFaceList[0]?.id,
+        logoHost(result!.net, params),
       );
     }
     show(logoControls.face as HTMLElement, logoOn && logoFaceList.length > 1);
-    // Last, because it reads the face the two lines above may just have changed.
-    describeLogo();
-    // A section with every row hidden is an empty box with a heading on it.
-    show(
-      optionsSection,
-      anyHandle ||
-        !!uses.lid ||
-        !!uses.divider ||
-        !!uses.window ||
-        !!uses.roof ||
-        !!uses.hangTab,
-    );
     // The sentence under the export buttons says what THIS mode's file is, not what this
     // build can do. The 100 mm check rectangle only exists in the cut files, and the embed
     // carries both halves — so a MakerWorld user on "3D print it" was being told to find a
     // rectangle in a file that has never contained one.
     setExportNote(footer, exportNote(params.makeMode));
 
-    // The whole right column follows the one decision at the top of it. Nothing to
-    // follow in the print-only build: `printing` is always true and those sections were
-    // never built, so all of this is dead code the bundler drops with the rest.
+    // Card and Cutting while cutting, Printing while printing, and the Download that makes that
+    // file. A category with nothing showing leaves the rail, so its rows are what is hidden.
+    // In the print-only build the cut half was never built, and the bundler drops all of this.
     if (CUT) {
       const ui = cutUI!;
       const perf = params.foldMode === 'perf';
@@ -1846,14 +1749,61 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       show(ui.perfCut, perf && !params.perfAuto);
       show(ui.perfGap, perf && !params.perfAuto);
       const printing = params.makeMode === 'print';
-      show(ui.cutSection, !printing);
-      show(ui.cutAdvancedSection, !printing);
-      show(printSection, printing);
-      for (const [id, btn] of exportButtons) {
-        show(btn, id === 'zip' ? !printing : printing);
-      }
+      show(ui.cardSet, !printing);
+      show(ui.cuttingSet, !printing);
+      show(printingSet, printing);
+      setExportLabel(footer, 'box', exportLabel(params.makeMode));
     }
+    // A category whose rows were all just hidden leaves the rail, and one that has something
+    // again comes back; the open one falls back to the first that is shown.
+    rail.refresh();
   }
+
+  // ---------------------------------------------------------------------------
+  // 6b. Undo, redo and Reset
+  // ---------------------------------------------------------------------------
+  // The project carries the unit, so it is a setting like any other.
+  units.onChange((unit) => {
+    if (unit === params.units) return;
+    params = { ...params, units: unit };
+    showParams();
+    if (result) updateStatus(result);
+    history.note();
+  });
+
+  /** Every SVG used so far. A step names its logo by number: sixty steps are not sixty copies of
+   *  a big drawing. */
+  const svgs: string[] = [];
+  function svgNumber(source: string): number {
+    const known = svgs.indexOf(source);
+    return known < 0 ? svgs.push(source) - 1 : known;
+  }
+  const historyRow = historyControls({ onUndo: () => history.undo(), onRedo: () => history.redo() });
+  const history = undoHistory({
+    snapshot: () => JSON.stringify({ ...params, logoSvg: svgNumber(params.logoSvg) }),
+    // Our own step, not a file: not `readSettings`, which is for what comes from outside.
+    apply: (step) => {
+      const saved = JSON.parse(step) as Omit<BoxParams, 'logoSvg'> & { logoSvg: number };
+      const next: BoxParams = { ...saved, logoSvg: svgs[saved.logoSvg]! };
+      useSettings(next, next.style !== params.style);
+    },
+    onState: (s) => historyRow.setState(s),
+    keys: true,
+  });
+
+  // Resets the settings and keeps what was brought in, the words and the SVG, how the box is made
+  // and the unit: none of those is a setting that went wrong.
+  const reset = button({
+    label: 'Reset',
+    icon: ICONS.rotateLeft,
+    emphasis: 'secondary',
+    onClick: () => {
+      const { makeMode, units: unit, logoText: words, logoSvg, logoSvgModes } = params;
+      const kept = { makeMode, units: unit, logoText: words, logoSvg, logoSvgModes };
+      useSettings(printOnly({ ...DEFAULT_PARAMS, ...kept, sheetId: defaultSheet(makeMode) }), true);
+      toast('Settings reset', { kind: 'ok' });
+    },
+  });
 
   // ---------------------------------------------------------------------------
   // 7. CHROME
@@ -1863,25 +1813,14 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // card. A banner every visitor dismisses is 139 px of the panel that the style picker
   // needed more.
 
-  // Declared once and used twice: `sidebarFooter` renders one button per entry and has
-  // no API for showing a subset, so the buttons are paired back up by position further
-  // down. Two literals that had to agree by hand is how the print-only build would have
-  // shipped a 3MF button wired to the zip exporter.
-  // One button per make mode: the cut files, and the 3MF every generator offers. No STL: the
+  // One Download, for the file the make mode makes: the cut files, or the 3MF. No STL: the
   // hinge is the sheet's first layer, and only the 3MF carries the slicer settings that keep
-  // it one layer, the logo's second colour and the plates. Inside MakerLab the labels start
+  // it one layer, the logo's second color and the plates. Inside MakerLab the label starts
   // with "Export", which the kit passes through untouched: nothing is downloaded in the host.
-  const EXPORT_FORMATS = MAKERLAB
-    ? [
-        { id: 'zip', label: 'Export cut files' },
-        { id: '3mf', label: 'Export 3MF' },
-      ]
-    : CUT
-      ? [
-          { id: 'zip', label: 'Cut files' },
-          { id: '3mf', label: '3MF' },
-        ]
-      : [{ id: '3mf', label: '3MF' }];
+  function exportLabel(make: BoxParams['makeMode']): string {
+    if (CUT && make === 'cut') return MAKERLAB ? 'Export cut files' : 'cut files';
+    return MAKERLAB ? 'Export 3MF' : '3MF';
+  }
 
   /* The licence line for the MakerLab artifacts.
 
@@ -1954,21 +1893,23 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   };
 
   const footer = sidebarFooter({
-    formats: EXPORT_FORMATS,
-    // The note follows the make mode from here on: `syncVisibility` sets it on every
-    // rebuild. This is only its opening value.
+    // The label and the note follow the make mode from here on: `syncVisibility` sets both on
+    // every rebuild. These are only their opening values.
+    formats: [{ id: 'box', label: exportLabel(params.makeMode) }],
     exportNote: exportNote(params.makeMode),
-    onExport: async (format) => {
-      if (!result) return toast('Nothing to export yet', { kind: 'warn' });
-      // A box with an error would not fold: refused in that error's own words, which the
-      // export panel shows.
-      assertExportable(result.diagnostics);
+    onExport: async () => {
+      // The box as the settings stand, never the last one drawn. A refusal (it would not fold,
+      // or could not be built) is thrown in its own words, which the export panel shows.
+      const result = await settled();
+      // The settings that box was built from: the ones on screen can move on while a host answers.
+      const params = result.params;
+      const cutting = CUT && params.makeMode === 'cut';
       // Too big for the sheet or plate is said, never refused: the user knows what they
       // will lay it out on (solve.ts, the `sheet` warning).
       if (result.overflow) {
         const what = fitSubject(result);
         const [w, h] = what.sizeMm.map((v) => v.toFixed(0));
-        const on = result.params.makeMode === 'cut' ? 'sheet' : 'plate';
+        const on = cutting ? 'sheet' : 'plate';
         toast(`The ${what.name} is ${w} × ${h} mm, bigger than the ${on}. Exported anyway.`, { kind: 'warn' });
       }
       // Said in every print toast when the pieces print apart.
@@ -1988,7 +1929,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         const built = result;
         let doneToast = '';
 
-        if (format === '3mf') {
+        if (!cutting) {
           // The OBJ route: the host builds the 3MF from an OBJ and an MTL of colours. Never a
           // .3mf of our own inside a zip, which the SDK guide forbids and MakerWorld's review
           // made the clicker and the keycap generator stop doing.
@@ -2006,10 +1947,10 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
                 buildId: import.meta.env.VITE_BUILD_ID,
               },
             });
-            const logo = stats.logoRings ? ' The logo is a second colour in the first layer.' : '';
+            const logo = stats.logoRings ? ' The logo is a second color in the first layer.' : '';
             doneToast =
               `Exported to MakerLab: ${stats.sheetMm.toFixed(2)} mm sheet, ${stats.hingeMm.toFixed(2)} mm hinges.${onPlates}${logo} ` +
-              'Free for personal use; selling prints needs a commercial licence.';
+              'Free for personal use; selling prints needs a commercial license.';
             return printExport({
               fileName: `${baseName}.obj`,
               buffer: objs.length === 1 ? textToArrayBuffer(objs[0]!) : objs.map(textToArrayBuffer),
@@ -2025,33 +1966,29 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           return;
         }
 
-        if (format === 'zip') {
-          // A 2D export: the host goes straight to its download dialog instead of asking
-          // which FDM printer a laser cut is for (see `cutExport`).
-          const sent = await exportToHost(makerlabLink, makerlabReport, async () => {
-            const files = buildCutFiles(built, {
-              title: name,
-              params,
-              buildId: import.meta.env.VITE_BUILD_ID,
-            });
-            doneToast =
-              `Exported ${files.baseName}.zip to MakerLab: SVG, DXF and an assembly sheet. ` +
-              'Free for personal use; selling boxes needs a commercial licence.';
-            return cutExport({
-              fileName: `${files.baseName}.zip`,
-              buffer: bytesToArrayBuffer(files.zip),
-              coverImage: await renderCoverDataUrl(),
-              description: `${name}: cut files (SVG, DXF and a README with the settings). ${LICENSE_NOTE}`,
-            });
-          }, { what: 'the cut files' });
-          if (sent) toast(doneToast, { kind: 'ok' });
-          return;
-        }
-
-        throw new Error('Unknown format: ' + format);
+        // A 2D export: the host goes straight to its download dialog instead of asking
+        // which FDM printer a laser cut is for (see `cutExport`).
+        const sent = await exportToHost(makerlabLink, makerlabReport, async () => {
+          const files = buildCutFiles(built, {
+            title: name,
+            params,
+            buildId: import.meta.env.VITE_BUILD_ID,
+          });
+          doneToast =
+            `Exported ${files.baseName}.zip to MakerLab: SVG, DXF and an assembly sheet. ` +
+            'Free for personal use; selling boxes needs a commercial license.';
+          return cutExport({
+            fileName: `${files.baseName}.zip`,
+            buffer: bytesToArrayBuffer(files.zip),
+            coverImage: await renderCoverDataUrl(),
+            description: `${name}: cut files (SVG, DXF and a README with the settings). ${LICENSE_NOTE}`,
+          });
+        }, { what: 'the cut files' });
+        if (sent) toast(doneToast, { kind: 'ok' });
+        return;
       }
 
-      if (format === '3mf') {
+      if (!cutting) {
         const baseName = `${params.style}-${params.lengthMm}x${params.widthMm}x${params.heightMm}-printable`;
         // Centred on the plate picked, and a second plate where Studio puts that bed's second.
         const plate = sheetFor(params);
@@ -2079,7 +2016,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         }
 
         const logo = stats.logoRings
-          ? ' The logo is inlaid into the first layer: print it in two colours, or pause and swap.'
+          ? ' The logo is inlaid into the first layer: print it in two colors, or pause and swap.'
           : '';
         const mountains = stats.mountains
           ? ` ${stats.mountains} fold${stats.mountains === 1 ? '' : 's'} go the other way; press those from the underside.`
@@ -2092,18 +2029,13 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         return;
       }
 
-      if (CUT && format === 'zip') {
-        const files = downloadCutFiles(result, {
-          title: name,
-          params,
-          buildId: import.meta.env.VITE_BUILD_ID,
-        });
-        toast(`${files.baseName}.zip: SVG, DXF and an assembly sheet.`, { kind: 'ok' });
-        licenseAfterExport();
-        return;
-      }
-
-      throw new Error('Unknown format: ' + format);
+      const files = downloadCutFiles(result, {
+        title: name,
+        params,
+        buildId: import.meta.env.VITE_BUILD_ID,
+      });
+      toast(`${files.baseName}.zip: SVG, DXF and an assembly sheet.`, { kind: 'ok' });
+      licenseAfterExport();
     },
     // The host draws Save and Open itself once it owns projects; two Save buttons that do
     // different things is worse than either one alone. `Boolean(...)` and not `isDesktop()`:
@@ -2117,7 +2049,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     onLoad: (file?: File) =>
       file &&
       readProjectFile(file, (data) => {
-        applyParams(data);
+        openSettings(data as Record<string, unknown>);
         toast('Project loaded', { kind: 'ok' });
       }, PROJECT_FILE),
     onHelp: () => {
@@ -2132,13 +2064,16 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         // lasers it cannot export for promises something it does not do.
         content: [
           CUT
-            ? 'Pick a box, set the size, then say how you are making it: cut from card, or printed ' +
-              'flat on a 3D printer. The button under the model runs the fold both ways: it folds a ' +
-              'flat blank up, and unfolds a finished box back to the sheet, so you can watch it ' +
-              'either way.'
-            : 'Pick a box, set the size, and print it flat as a thin sheet you fold once. The button ' +
-              'under the model runs the fold both ways: it folds a flat blank up, and unfolds a ' +
-              'finished box back to the sheet, so you can watch it either way.',
+            ? 'Pick a box and how you are making it, cut from card or printed flat on a 3D printer, ' +
+              'then set its size. Every setting is on the left, one category at a time; anything to ' +
+              'watch out for is on the right, over the download. The button under the model ' +
+              'runs the fold both ways: it folds a flat blank up, and unfolds a finished box back to ' +
+              'the sheet.'
+            : 'Pick a box, set its size, and print it flat as a thin sheet you fold once. Every ' +
+              'setting is on the left, one category at a time; anything to watch out for is on the ' +
+              'right, over the download. The ' +
+              'button under the model runs the fold both ways: it folds a flat blank up, and unfolds ' +
+              'a finished box back to the sheet.',
           'Six styles need no glue at all, and each carries the ECMA code of the trade structure ' +
           'it is built from. The mailer (ECMA B20.01.00.50) locks itself by rolling each end down ' +
           'over the corner ears and pushing two tabs through the floor; the webbed tray ' +
@@ -2164,11 +2099,11 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
             'card. Fold lines come out as grooves down to one layer.',
           cutting
             ? 'Boxes eat a lot of paper, far more than anyone expects. If the blank does not fit, ' +
-              'press "Resize to fit" rather than hunting for the number by hand. On A4 or a 12 in ' +
-              'mat this is a small-box tool.'
+              'press "Resize to fit" under Size rather than hunting for the number by hand. On A4 or ' +
+              'a 12 in mat this is a small-box tool.'
             : 'A blank is much wider than the box it makes: a mailer\u2019s is L + 4H across before ' +
-              'it is anything else. If it does not fit the plate, press "Resize to fit" rather than ' +
-              'hunting for the number by hand.',
+              'it is anything else. If it does not fit the plate, press "Resize to fit" under Size ' +
+              'rather than hunting for the number by hand.',
           ...(cutting
             ? [
                 'No cutter can crease, so fold lines come out as a laser score, a perforation, or a ' +
@@ -2199,80 +2134,118 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // ---------------------------------------------------------------------------
   // 8. ASSEMBLE
   // ---------------------------------------------------------------------------
-  // Three sections, not six. The old layout put twenty-five controls in front of
-  // someone who wanted a box: a "closure" section that meant nothing until you knew
-  // which style you had picked, a window section open by default on a style with no
-  // window, and the two numbers that actually matter — the card thickness and the
-  // sheet — on the far side of the screen. What is left on top is the handful a style
-  // genuinely uses; everything that has a defensible default is one click down.
-  // NOT numbered, and that is the fix rather than the omission: this section hides itself
-  // when a style has no options at all — a webbed tray has none — and the panel then read
-  // "1 · Box, 2 · Size, 4 · Logo", which is a missing step the user goes looking for.
-  const optionsSection = section({
-    title: 'Options',
-    body: [
-      controls.handle,
-      controls.handleHeight,
-      controls.lidHeight,
-      controls.dividerCols,
-      controls.dividerRows,
-      controls.window,
-      controls.windowFace,
-      controls.windowScale,
-      controls.lidWings,
-      controls.hangTab,
-      controls.hangHole,
-      controls.hangEnd,
-    ],
-  });
+  /** Everything under Printing, in one box: hidden as one, the category leaves the rail. */
+  const printingSet = el('div', { className: 'fb-set' }, [
+    plateField,
+    customRows.plate.w,
+    customRows.plate.h,
+    // Inside MakerLab the layer height is fixed (see `MAKERLAB_LAYER_HEIGHT_MM`), so it is
+    // not offered: a dropdown with one live answer is a control that lies. Help says why,
+    // and the layer steppers say what it comes to.
+    ...(MAKERLAB ? [] : [printControls.layerHeight]),
+    printControls.sheetLayers,
+    printControls.flapLayers,
+    printControls.hingeLayers,
+    printControls.hingeWidth,
+  ]);
 
-  const advancedSection = collapsibleSection({
-    title: 'Fine tuning',
-    open: false,
-    body: [
-      controls.basis,
-      controls.lidPlay,
-      controls.tuckDepth,
-      controls.tuckLock,
-      controls.thumbNotch,
-      ...(CUT ? [controls.glueTab!] : []),
-      controls.hangTabHeight,
-      controls.roofPitch,
-      controls.windowRadius,
-      ...(CUT ? [controls.filmInsert!, controls.filmMargin!] : []),
-    ],
-  });
-
-
-  // Phase 2. Collapsed, because it is a second way to make the same box rather than a
-  // step in making it — but its own section rather than buried in "fine tuning",
-  // because the thickness it produces has to agree with the caliper the blank was
-  // built for, and that is worth a sentence on screen.
-  const printSection = section({
-    title: 'Sheet and printer',
-    body: [
-      plateField,
-      customRows.plate.w,
-      customRows.plate.h,
-      plateAlert.root,
-      fitHostPrint,
-      // Inside MakerLab the layer height is fixed (see `MAKERLAB_LAYER_HEIGHT_MM`), so it is
-      // said rather than offered: a dropdown with one live answer is a control that lies.
-      //
-      // The note says nothing about the hinge. Raising "Hinge layers" to meet "Sheet layers"
-      // is one click away and leaves a plain slab with no groove in it, and a fixed note that
-      // justifies itself by a hinge the box does not have is a note that has to be read
-      // against the state beside it. This reason holds in every state.
-      MAKERLAB
-        ? el('p', {
-            className: 'fb-note',
-            text: 'Layer height is fixed at 0.20 mm here. MakerLab does not let an app set the first layer height, and Bambu’s stock profiles leave it at 0.20 mm, so the sheet is built at 0.20 mm to match.',
-          })
-        : printControls.layerHeight,
-      printControls.sheetLayers,
-      printControls.hingeLayers,
-      printControls.flapLayers,
-      printControls.hingeWidth,
+  /*
+    The rail: every setting, one category open at a time, each a thing the customer would name,
+    in the order they think about a box. Which box and how big; how it closes and what it
+    carries; what goes on it; then how it is made. A category this box does not have leaves the
+    rail on its own (`syncVisibility` ends in `rail.refresh()`): a tray has no lid.
+  */
+  const rail = settingsRail({
+    label: 'Box settings',
+    // The rail is the whole left panel: it runs edge to edge and the open category scrolls.
+    flush: true,
+    items: [
+      {
+        id: 'box',
+        label: 'Box',
+        icon: ICONS.box,
+        body: [
+          styleCards.root,
+          el('div', { className: 'fb-style-meta' }, [styleBadge, styleCode]),
+          // Under the badge that says the box has one.
+          ...(CUT ? [controls.glueTab!] : []),
+        ],
+      },
+      {
+        id: 'size',
+        label: 'Size',
+        icon: ICONS.dimensions,
+        body: [
+          controls.length,
+          controls.width,
+          controls.height,
+          controls.dividerCols,
+          controls.dividerRows,
+          fitBtn,
+          controls.basis,
+          controls.units,
+        ],
+      },
+      {
+        id: 'lid',
+        label: 'Lid',
+        icon: ICONS.lid,
+        body: [
+          controls.lidHeight,
+          controls.lidPlay,
+          controls.lidWings,
+          controls.tuckDepth,
+          controls.tuckLock,
+          controls.thumbNotch,
+          // A gable box's lid is its roof.
+          controls.roofPitch,
+        ],
+      },
+      { id: 'handle', label: 'Handle', icon: ICONS.handle, body: [controls.handle, controls.handleHeight] },
+      {
+        id: 'window',
+        label: 'Window',
+        icon: ICONS.frame,
+        body: [
+          controls.window,
+          controls.windowFace,
+          controls.windowScale,
+          controls.windowRadius,
+          ...(CUT ? [controls.filmInsert!, controls.filmMargin!] : []),
+        ],
+      },
+      {
+        id: 'hang',
+        label: 'Hanger',
+        title: 'Hang tab',
+        icon: ICONS.tag,
+        body: [controls.hangTab, controls.hangHole, controls.hangEnd, controls.hangTabHeight],
+      },
+      // The logo in one place: what it is (none, words or an SVG), then where it sits and how
+      // big it is. The typeface is its own category, there while the logo is words.
+      {
+        id: 'logo',
+        label: 'Logo',
+        icon: ICONS.image,
+        body: [
+          logoControls.kind,
+          logoRow,
+          logoDrop,
+          logoName,
+          logoControls.face,
+          logoControls.scale,
+          logoControls.rotation,
+        ],
+      },
+      { id: 'font', label: 'Font', icon: ICONS.text, fill: true, body: [fontChoice] },
+      // How it is made: the one of the two that is not picked over the rail is not shown.
+      ...(cutUI
+        ? [
+            { id: 'card', label: 'Card', icon: ICONS.card, divider: true, body: [cutUI.cardSet] },
+            { id: 'cutting', label: 'Cutting', icon: ICONS.sliders, body: [cutUI.cuttingSet] },
+          ]
+        : []),
+      { id: 'printing', label: 'Printing', icon: ICONS.layers, divider: true, body: [printingSet] },
     ],
   });
 
@@ -2282,88 +2255,67 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // (2026-07-27) asked for the intro block to go, and both carry `target="_blank"` links that
     // the sandbox (`allowPopups: false`) would kill.
     topbar: MAKERLAB ? undefined : topbarLinks({ githubUrl: BRAND.urls.github, themeToggle: false }),
+    // On a narrow screen: the preview, then what the build found, with Download pinned at the foot
+    // beside a Settings button that opens the rail in a drawer. Not under a desktop host, which
+    // mounts and tears this down as often as it likes: the narrow layout watches the window for
+    // the life of the page, so it is for a shell built once per page, as the web and MakerLab do.
+    phone: !host,
+    // On a narrow screen the header is not shown, and the one choice in it has to stay in reach:
+    // it moves to the top of the right panel.
+    phoneKeep: makeRow ? [makeRow] : [],
     left: {
-      scroll: [
-        ...(MAKERLAB
-          ? []
-          : [
-              generatorHeader({
-                title: 'Fold-Up Box Generator',
-                description: CUT
-                  ? 'Glue-free boxes from real dielines. Cut them from card, or print them flat.'
-                  : 'Glue-free boxes from real dielines, printed flat as a sheet that folds itself up.',
-              }),
-            ]),
-        section({
-          title: 'Box',
-          body: [
-            styleCards.root,
-            el('div', { className: 'fb-style-meta' }, [styleBadge, styleCode]),
-          ],
-        }),
-        section({
-          title: 'Size',
-          body: [controls.units, controls.length, controls.width, controls.height],
-        }),
-        optionsSection,
-        logoSection,
-        advancedSection,
-        // The Updates drawer. Under the last section rather than in the sticky footer:
-        // most of what is in it arrived as an email about a box someone had already
-        // printed, so it earns a button — but not one competing with Export for the block
-        // that is on screen the whole time.
-        changelogButton({ entries: CHANGELOG, title: 'Fold-Up Box updates' }),
+      // Slim chrome round a panel that is the rail and nothing else.
+      compact: true,
+      header: [
+        // The name alone: the rail under it says what the tool does, and every line up here
+        // pushes the rail's last categories off a laptop screen.
+        ...(MAKERLAB ? [] : [generatorHeader({ title: 'Fold-Up Box Generator', hideCredit: true })]),
+        // Cutting or printing, pinned over the rail rather than inside a category: it decides
+        // which categories the rail ends in (Card and Cutting, or Printing) and which file
+        // Download makes, so it stays in sight whichever category is open. Inside the Box
+        // category it was the first row of the tallest one, and the scrollbar a laptop screen
+        // gave that category squeezed "Cut from card" down to "Cut from c…". The print-only
+        // build has no choice.
+        ...(makeRow ? [makeRow] : []),
       ],
+      scroll: [rail],
+      footer: [buttonRow(historyRow, reset)],
+      // "Made by Vostok Labs" and the Updates drawer, pinned at the foot: most of what is in
+      // Updates arrived as an email about a box someone had already folded, so it is the
+      // answer to "has my bug been fixed". Text, not a link, inside MakerLab's sandbox.
+      credit: panelCredit({
+        title: 'Fold-Up Box Generator',
+        hostOwnsLinks: MAKERLAB,
+        updates: { entries: CHANGELOG, title: 'Updates' },
+      }),
     },
     stage: [
       stageCanvas,
       flat.root,
-      modes.root,
-      el('p', { className: 'vl-stage__label', text: 'Live preview' }),
-      status.root,
+      stageTools([stageRow([viewBar.root])]),
+      el('div', { className: 'fb-status' }, [status.root]),
       foldPanel.root,
       dielinePanel.root,
     ],
-    right: {
-      scroll: [
-        // One decision at the top, and everything under it follows from it. Cutting
-        // and printing want different materials, different sheets and different
-        // files, and the panel only made sense once it stopped offering both at once.
-        // One decision at the top in the full app. In the print-only build there is
-        // no decision left to make, so the question and the whole cut half of the
-        // panel are not built at all — `printSection` becomes the top of the column.
-        ...(CUT ? [cutUI!.makeMode, cutUI!.cutSection] : []),
-        printSection,
-        section({ title: 'Does it fit?', body: [readout, diagnostics.root] }),
-        // LAST, under the answer rather than over it. "Cutting detail" is dash size,
-        // kerf and fold mode — set once and rarely touched — and it is now always
-        // expanded, so leaving it above "Does it fit?" pushed the one readout people
-        // actually watch a full section further down the scroll.
-        ...(CUT ? [cutUI!.cutAdvancedSection] : []),
-      ],
-      footer: [footer],
-    },
+    // What the build found, at the foot, over the Download it is about.
+    right: { scroll: [el('div', { className: 'fb-notes' }, [diagnostics.root])], footer: [footer] },
   });
 
   container.append(shell.root);
 
-  // `exportPanel` renders one button per format, in the order they were declared, and
-  // has no API for showing a subset. Pairing them back up by that order lets the
-  // download row follow the make-mode switch instead of offering a 3MF next to a
-  // laser-cutter setting — which is the same "both halves at once" problem the sheet
-  // dropdown had.
-  const exportButtons: [string, HTMLElement][] = [
-    ...shell.root.querySelectorAll<HTMLElement>('.vl-export__buttons button'),
-  ].map((btn, i) => [EXPORT_FORMATS[i]?.id ?? '', btn]);
-
-  const viewer = createViewer(stageCanvas, { frameMul: 1.9, framePad: 20 });
+  // `onDemand`: a still box is drawn once, not sixty times a second.
+  const viewer = createViewer(stageCanvas, { frameMul: 1.9, framePad: 20, onDemand: true });
+  // Someone turning the box keeps their angle, even when a new one lands a moment later.
+  viewer.controls.addEventListener('start', () => { refitNext = false; });
 
   showMode('fold');
   // Open on the finished box: that is what the user came to make. The scrubber and
   // the play button are right there to take it apart.
   setProgress(1);
 
-  rebuild(true);
+  triggerRebuild(true);
+  loop.flush();
+  history.reset();
 
   /**
    * Hand the host the three things it needs to own projects for this generator.
@@ -2379,7 +2331,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
    */
   host?.registerProject?.({
     getState: () => params,
-    applyState: (loaded) => applyParams(loaded),
+    applyState: (loaded) => openSettings(loaded as Record<string, unknown>),
     capturePreview,
     suggestName: () => styleMeta(params.style).name,
   });
@@ -2404,8 +2356,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   }
 
   /**
-   * Put `params` on every control and keep only what the controls can show. Load project, the
-   * host's project list, the units switch and "Resize to fit" all end here.
+   * Put `params` on every control and keep only what the controls can show. Load, the host's
+   * project list, undo, Reset, the units switch and "Resize to fit" all end here.
    *
    * The kit's `syncControls` does the one-to-one fields and writes each control's clamped,
    * stepped value back into `params` (each caller has just made a new one), so a file saying
@@ -2413,6 +2365,10 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
    * by hand below, and clamps the same way where its control can.
    */
   function showParams(): void {
+    styleCards.setValue(params.style);
+    describeStyle(params);
+    // First, so every length below is written in it.
+    units.set(params.units);
     syncControls(params, {
       units: controls.units,
       dimBasis: controls.basis,
@@ -2474,39 +2430,39 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     params.logoRotation = Number(logoControls.rotation.getValue()) as BoxParams['logoRotation'];
     printControls.layerHeight.setValue(String(params.layerHeightMm));
     params.layerHeightMm = Number(printControls.layerHeight.getValue());
-    // Not read back: their lists follow the style and still hold the last style's here, so a
-    // value the new style offers could be lost. `syncVisibility` re-lists them on the rebuild
-    // that follows, and the solver ignores a value the style does not offer.
-    controls.hangTab.setValue(params.hangTab);
-    controls.windowFace.setValue(params.windowFace);
+    // The hang tab's, the window's and the logo's lists follow the box, so the build that comes
+    // next lists them again (`syncVisibility`), each showing what this box uses.
     // One setting, two lists: sheets of card and build plates. `setValue` ignores an id its
     // list does not have.
     for (const f of [...(cutUI ? [cutUI.sheetField] : []), plateField]) f.setValue(params.sheetId);
     // `false`: this is reflecting state that already changed, not making a choice.
-    fontPicker.setValue(params.logoFont, false);
-    fontPicker.setSample(params.logoText.trim() || 'Your word');
-    logoName.textContent = params.logoSvg ? 'Logo from the saved project' : '';
-    // Last: re-listing the fold modes for the machine can settle `foldMode` through the
-    // field's own change handler, which replaces `params`.
-    if (CUT) setFieldOptions(cutUI!.foldMode, foldModeOptions(params.machineId), params.foldMode);
+    fontChoice.setValue(params.logoFont, false);
+    fontChoice.setSample(fontSample(params.logoText));
+    showLogoName();
+    if (CUT) relist(cutUI!.foldMode, foldModeOptions(params.machineId), params.foldMode);
     refreshSheetRows();
   }
 
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
-  /** Put a saved parameter blob back on screen. Both load paths — the web's file picker
-   *  and the host's project browser — come through here, so they cannot drift apart. */
-  function applyParams(data: unknown): void {
-    params = printOnly({ ...DEFAULT_PARAMS, ...(data as Partial<BoxParams>) });
+  /** The one way a whole set of settings reaches the screen: onto the controls, then the logo,
+   *  whose load ends in the rebuild. */
+  function useSettings(next: BoxParams, refit = false): void {
+    params = next;
+    if (refit) refitNext = true;
     showParams();
-    styleCards.setValue(params.style);
-    describeStyle(params);
-    // A project carries its logo with it — the words and the face id, or the SVG source
-    // verbatim — so it has to be re-resolved before the box is built. `refreshArtwork`
-    // ends in a rebuild, so this is the one path that does not call `triggerRebuild`
-    // itself; calling both would build the box twice, once without the logo.
     void refreshArtwork();
+  }
+
+  /** A project file or a host's project: checked, shown, and a history of its own. */
+  function openSettings(raw: Record<string, unknown>): void {
+    const { params: next, lostFont } = readSettings(raw);
+    useSettings(printOnly(next), true);
+    history.reset();
+    if (lostFont && params.logo === 'text') {
+      toast('This version does not have the font the logo was saved with. Pick another under Font.', { kind: 'warn' });
+    }
   }
 
   /** A still of the stage for the host's project list. Undefined rather than a throw: a
@@ -2521,8 +2477,6 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     }
   }
 
-  void mode;
-
   return () => {
     // Dialogs, drawers and toasts render on <body>, outside the container the host clears,
     // so a stranded one would outlive the generator that opened it. The Updates panel is a
@@ -2530,7 +2484,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     closeAllDialogs();
     closeAllDrawers();
     stop();
-    clearTimeout(rebuildQueued);
+    history.dispose();
     rig?.dispose();
     // The viewer holds the WebGL context. Mounting four generators and leaving without
     // this is four contexts the browser keeps until it starts dropping the oldest.

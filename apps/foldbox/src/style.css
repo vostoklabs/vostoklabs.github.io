@@ -37,8 +37,9 @@ body {
   place-items: center;
   /* Room at the bottom for the dieline's own control panel, which floats in the
      stage's bottom-centre slot. Without it the panel sat squarely on the blank it
-     was describing. */
-  padding: var(--space-5) var(--space-5) 9.25rem;
+     was describing. Room at the top for the view buttons and the status line under it: a
+     square plate on a narrow stage drew its top edge under the status line. */
+  padding: 6.25rem var(--space-5) 9.25rem;
 }
 
 .fb-flat svg {
@@ -96,6 +97,13 @@ body {
   user-select: none;
 }
 
+/* The status line's place: clear of the view buttons over it. */
+.fb-status {
+  position: absolute;
+  inset: var(--space-2) 0 0;
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------ fold panel -- */
 
 /* ---- the fold control, now in the stage's bottom-centre panel ---- */
@@ -112,14 +120,6 @@ body {
      the room more than the label does. */
   min-width: 4.6rem;
   padding-inline: var(--space-3);
-}
-
-/* Two toggles side by side rather than stacked — the dieline panel is short and
-   wide, and stacking them made it tall enough to cover the blank it describes. */
-.fb-toggle-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
 }
 
 /* Placement only — the track, thumb and fill come from `.vl-slider` in the kit. */
@@ -159,6 +159,26 @@ body {
 }
 
 /* --------------------------------------------------------------- panels -- */
+
+/* Cutting or printing: the full width of the panel it sits in. On a narrow screen it moves to
+   the top of the right panel, whose kept rows sit at their own width on the left. */
+.fb-make {
+  align-self: stretch;
+}
+
+/* What the build found, at the foot of the right panel, over the Download it is about. The
+   panel's scroll is a flex column, so an auto margin takes up the space above the notes and
+   collapses to nothing once the logo and the notes fill it. */
+.fb-notes {
+  margin-top: auto;
+}
+
+/* One set of rows that is shown and hidden as one: the rail's own spacing, inside it. */
+.fb-set {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
 
 /* No margin-top: `.vl-section__body` is a flex column with a 12px row gap already,
    and a margin on top of a gap is how one row ends up 20px from its neighbour while
@@ -217,7 +237,6 @@ body {
      OUTSIDE its border box, so an 8px gap leaves 6px of clear air to the Symbol
      button and the focused field reads as touching it. 12px leaves 10px. */
   gap: var(--space-3);
-  margin-top: var(--space-3);
 }
 
 .fb-logo-row > :first-child {
@@ -231,103 +250,8 @@ body {
   white-space: nowrap;
 }
 
-.fb-fit,
-.fb-wide {
+.fb-fit {
   width: 100%;
-}
-
-/* The one alert in the app that has to be unmissable: the blank does not fit the
-   sheet, which is the normal state on A4 and the thing that stops a person dead.
-   A tint plus a hairline, not a bar — see `.vl-diag` in the kit. `color-mix` against `--panel`
-   rather than a hex, so it lands correctly in both themes and follows a palette
-   change; `--text` stays the body colour, because `--red` as text is unreadable on
-   the light panel. */
-.fb-alert {
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line));
-  border-radius: var(--radius-box);
-  background: color-mix(in srgb, var(--red) 9%, var(--panel));
-  color: var(--text);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.fb-alert__title {
-  margin: 0;
-  font-size: var(--fs-strong);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-/* Two lines, not a wrapped sentence. The blank and the surface are a COMPARISON —
-   side by side and lined up, the problem is obvious without reading; run together as
-   prose at 300 px it wrapped with "mm" orphaned on a line of its own. */
-.fb-alert__detail {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-compact);
-  line-height: 1.5;
-  white-space: pre-line;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The fix button sits directly under the alert that explains why it is there — it
-   used to be two sections further down, under a heading of its own, which is why a
-   reviewer read the warning and still went hunting for what to change.
-
-   Both margins go to zero: the section body is a flex column with its own 12px row
-   gap, and the host's 8px plus the button's own 12px stacked on top of it put 32px
-   between the alert and its own fix. */
-.fb-fitbtn {
-  margin-top: 0;
-}
-
-.fb-fitbtn > .fb-fit {
-  width: 100%;
-  margin-top: 0;
-}
-
-/* -------------------------------------------------------------- results -- */
-
-.fb-readout {
-  display: grid;
-  gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  overflow: hidden;
-}
-
-.fb-stat {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background: var(--panel);
-}
-
-.fb-stat__label {
-  color: var(--muted);
-  font-size: var(--fs-body);
-}
-
-.fb-stat__value {
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: var(--fs-body);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.fb-stat--ok .fb-stat__value {
-  color: var(--green);
-}
-
-.fb-stat--bad .fb-stat__value {
-  color: var(--red);
 }
 
 /* ------------------------------------------------------- stage fold panel -- */

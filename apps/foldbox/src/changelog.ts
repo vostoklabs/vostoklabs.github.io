@@ -21,6 +21,19 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-24',
+    title: 'A new look, with undo',
+    changes: [
+      { kind: 'changed', text: 'Every setting now sits in one category on the left. Warnings and the download are on the right.' },
+      { kind: 'added', text: 'Undo and redo, also on Ctrl+Z and Ctrl+Shift+Z, and Reset.' },
+      { kind: 'added', text: 'A layout made for phones.' },
+      { kind: 'fixed', text: 'Typing 13/16 with inches on gives 13/16, not 1 3/16.' },
+      { kind: 'fixed', text: 'A damaged project file opens with safe values in place of the bad ones.' },
+      { kind: 'fixed', text: 'A loaded box is framed in the preview.' },
+      { kind: 'fixed', text: 'The preview rests when nothing moves, which saves battery.' },
+    ],
+  },
+  {
     date: '2026-10-24',
     changes: [
       { kind: 'fixed', text: 'Mailer + flaps: the tuck flap keeps its flap layers at any sheet thickness or groove width' },
@@ -47,13 +60,13 @@ export const CHANGELOG: ChangelogEntry[] = [
       { kind: 'changed', text: 'New symbol set — solid shapes that engrave and cut cleanly, and nothing you export owes anyone a credit' },
       { kind: 'added', text: 'A blank that will not fit now says so next to Machine and Sheet of card, not only over the preview' },
       { kind: 'fixed', text: 'Clicking into Words no longer crowds the Symbol button beside it' },
-      { kind: 'added', text: 'Every download carries a third-party notices file listing the fonts and their licences' },
+      { kind: 'added', text: 'Every download carries a third-party notices file listing the fonts and their licenses' },
       { kind: 'changed', text: 'Hand holes in the ends have been removed: they never cut a hole worth carrying a box by' },
       { kind: 'added', text: '185 fonts for the logo instead of eight, with search and a filter by style — every row shows your own word' },
       { kind: 'changed', text: 'Smaller locking nibs on the rolled ends — about half as long and a fifth less proud — so the ends thread into their slots instead of fighting them' },
       { kind: 'changed', text: 'A blank that will not fit says so in one line, right above the button that fixes it' },
       { kind: 'changed', text: 'Settings column tightened: the fit readout is visible without scrolling, and "Cutting detail" is always open' },
-      { kind: 'changed', text: 'Fewer standing notes and headings, and no coloured bars down the side of every message' },
+      { kind: 'changed', text: 'Fewer standing notes and headings, and no colored bars down the side of every message' },
     ],
   },
   {
@@ -74,7 +87,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-09-12',
     changes: [
       { kind: 'added', text: 'Put a logo on the box: text, a symbol, or an SVG you drop in' },
-      { kind: 'added', text: 'Printed boxes inlay the logo into the first layer as a second colour' },
+      { kind: 'added', text: 'Printed boxes inlay the logo into the first layer as a second color' },
       { kind: 'added', text: 'Two machine-agnostic profiles: any laser, any cutting machine' },
       { kind: 'changed', text: 'Folds say what they are in your software: Laser Cut, dashed, or Laser Line' },
       { kind: 'fixed', text: 'A Laser Line fold is one whole line, and both lines at a double-ply end' },
@@ -87,7 +100,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { kind: 'fixed', text: 'Webbed corners were missing a fold line where the web meets the wall' },
       { kind: 'added', text: 'Dropping an SVG opens the import window: see what came in, switch parts off' },
       { kind: 'changed', text: 'Less standing text: the detail moved into the ? tips it belongs in' },
-      { kind: 'changed', text: 'The dieline panel puts the colour key and the switches side by side' },
+      { kind: 'changed', text: 'The dieline panel puts the color key and the switches side by side' },
     ],
   },
   {

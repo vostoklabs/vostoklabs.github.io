@@ -342,8 +342,8 @@ export function solve(input: BoxParams, artwork: Artwork | null = null): SolveRe
       // was already able to find it.
       fix:
         cube > 20
-          ? `Press "Resize to fit" below and it will find the biggest version that fits. Or pick a bigger sheet: a cube up to about ${cube} mm fits this one in this style.`
-          : 'Press "Resize to fit" below, or pick a larger sheet: this box will not fit any orientation of the current one.',
+          ? `Press "Resize to fit" under Size and it will find the biggest version that fits. Or pick a bigger sheet: a cube up to about ${cube} mm fits this one in this style.`
+          : 'Press "Resize to fit" under Size, or pick a larger sheet: this box will not fit any orientation of the current one.',
     });
   }
 
@@ -468,7 +468,7 @@ export function solve(input: BoxParams, artwork: Artwork | null = null): SolveRe
       level: 'info',
       code: 'logo-lines',
       message: 'The logo is outlines only, and a printer has nothing to fill.',
-      fix: 'Strokes engrave and draw fine, but only filled shapes print as a second colour. Use text, or fill the shapes in the SVG.',
+      fix: 'Strokes engrave and draw fine, but only filled shapes print as a second color. Use text, or fill the shapes in the SVG.',
     });
   }
 
