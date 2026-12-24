@@ -19,9 +19,9 @@ export function noAmsPauses(
   const { base, halo } = snapLayers(params.baseThickness, params.haloThickness, params.layerHeight);
   if (hasHalo) {
     return [
-      { z: base, label: 'halo colour' },
-      { z: base + halo, label: 'text colour' },
+      { z: base, label: 'outline' },
+      { z: base + halo, label: 'letters' },
     ];
   }
-  return [{ z: base, label: 'text colour' }];
+  return [{ z: base, label: 'letters' }];
 }

@@ -2,7 +2,7 @@ import type { BuildParams, Outline } from '../types';
 import type { CutRing } from '@vostok/export';
 import type { LineBox } from '@vostok/fonts/textLayout';
 import { snapLayers } from './noAms';
-import { csOf, ringsOf, extrude, withScope, type Keep } from '@vostok/manifold';
+import { bevelExtrude, csOf, extrude, fillSectionHoles, ringsOf, withScope, type Keep } from '@vostok/manifold';
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -18,41 +18,6 @@ function getMeshData(solid: any): { vertProperties: Float32Array; triVerts: Uint
   return { vertProperties: m.vertProperties, triVerts: m.triVerts };
 }
 
-/**
- * Extrude a 2D cross-section with an optional bevelled TOP edge. A straight body
- * up to (height - chamfer), then a few inward-inset slices approximating a 45°
- * chamfer. offset(-inset) shrinks each glyph about its OWN outline, so letters
- * bevel in place instead of sliding toward the word centre. chamfer ≤ 0 = plain
- * extrude (identical to before, so it's free when the toggle is off).
- */
-function bevelExtrude(wasm: any, cs: any, height: number, chamfer: number, keep: Keep): any {
-  if (chamfer <= 0.05) return keep(extrude(wasm, cs, height));
-  const baseH = Math.max(0.01, height - chamfer);
-  let solid = keep(extrude(wasm, cs, baseH));
-
-  const components = (cs.decompose() as any[]) ?? [cs];
-  for (const comp of components) {
-    const compCS = keep(comp);
-    const b = compCS.bounds() as { min: [number, number]; max: [number, number] };
-    const W = b.max[0] - b.min[0];
-    const H = b.max[1] - b.min[1];
-    if (W <= 0.01 || H <= 0.01) continue;
-
-    const cx = (b.min[0] + b.max[0]) / 2;
-    const cy = (b.min[1] + b.max[1]) / 2;
-
-    const scaleX = Math.max(0.01, (W - 2 * chamfer) / W);
-    const scaleY = Math.max(0.01, (H - 2 * chamfer) / H);
-
-    const centered = keep(compCS.translate([-cx, -cy]));
-    const topCap = keep(
-      keep(extrude(wasm, centered, chamfer + 0.01, 0, 0, [scaleX, scaleY])).translate([cx, cy, baseH - 0.005]),
-    );
-    solid = keep(solid.add(topCap));
-  }
-  return solid;
-}
-
 function bboxOfContours(contours: number[][][]): LineBox {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const poly of contours) {
@@ -65,31 +30,6 @@ function bboxOfContours(contours: number[][][]): LineBox {
   }
   if (!Number.isFinite(minX)) return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
   return { minX, maxX, minY, maxY };
-}
-
-function signedArea(poly: number[][]): number {
-  let a = 0;
-  for (let i = 0, n = poly.length; i < n; i++) {
-    const p = poly[i]!;
-    const q = poly[(i + 1) % n]!;
-    a += p[0]! * q[1]! - q[0]! * p[1]!;
-  }
-  return a / 2;
-}
-
-/**
- * Drop every interior hole from a 2D shape, keeping only the outer (positive-area)
- * loops. Manifold winds outer boundaries CCW (positive) and holes CW (negative),
- * so refilling with the Positive rule yields solid blobs. This is what stops the
- * plate outline from trapping air pockets (e.g. between a short 2nd line and the
- * body) that used to show up as a phantom second hole.
- */
-function fillHoles(wasm: any, cs: any, keep: Keep): any {
-  const polys = ringsOf(cs) as number[][][];
-  const outers = polys.filter((p) => signedArea(p) > 0);
-  if (outers.length === polys.length) return cs; // already hole-free
-  if (outers.length === 0) return cs;
-  return keep(csOf(wasm, outers, 'Positive'));
 }
 
 /**
@@ -238,7 +178,7 @@ export function buildProfiles(wasm: any, textContours: number[][][], params: Bui
   const smoothR = params.smoothing;
   let plateCS = keep(plateSrc.offset(plateMargin + smoothR, 'Round', 2.0, 24));
   if (smoothR > 0.05) plateCS = keep(plateCS.offset(-smoothR, 'Round', 2.0, 24));
-  const plateNoHole = fillHoles(wasm, plateCS, keep);
+  const plateNoHole = fillSectionHoles(wasm, plateCS, keep);
 
   const holeR = params.holeDia / 2;
   const holeCS = keep(keep(CrossSection.circle(holeR, 32)).translate([holeX, holeY]));
@@ -301,7 +241,7 @@ export function buildKeychain(
 
   const { parts, outline } = withScope((keep) => {
     const p = buildProfiles(wasm, textContours, params, keep);
-    if (p.emptyText) warnings.push('Text geometry is empty or degenerate. Check your characters.');
+    if (p.emptyText) warnings.push('There are no letters to print.');
 
     const colorScheme = params.colorScheme;
 

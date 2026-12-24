@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.json && vite build",
     "build:offline": "node ../../scripts/offline.mjs name-keychain",
     "preview": "vite preview",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "esbuild tests/symbols.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/symbols.test.mjs --log-level=error && node node_modules/.cache/symbols.test.mjs && node tests/mount.test.mjs"
   },
   "dependencies": {
     "@vostok/brand": "workspace:*",
@@ -16,7 +17,9 @@
     "@vostok/fonts": "workspace:*",
     "@vostok/manifold": "workspace:*",
     "@vostok/plates": "workspace:*",
+    "@vostok/symbols": "workspace:*",
     "@vostok/ui-kit": "workspace:*",
+    "@vostok/viewer": "workspace:*",
     "manifold-3d": "^3.0.1",
     "three": "^0.171.0"
   },

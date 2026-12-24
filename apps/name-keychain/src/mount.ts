@@ -5,37 +5,52 @@ import './style.css';
 
 import {
   el,
+  appShell,
   toast,
   licenseAfterExport,
   topbarLinks,
   segmentedControl,
-  selectField,
   sliderRow,
   toggleSwitch,
+  textField,
+  nudgePad,
   readParamsFromHash,
-  dpad,
+  readProjectFile,
+  markProject,
   dialog,
   generatorHeader,
-  qualityCallout,
+  panelCredit,
   sidebarFooter,
-  isDesktop,
+  settingsRail,
   closeAllDialogs,
   promptDialog,
   hostAssetUrl,
   bindExternalLinks,
   button,
+  buttonRow,
   listRow,
   section,
   filamentRow,
-  symbolPickerButton,
   fontChooser,
   buildLoop,
   workerClient,
-  type SymbolItem,
+  busyChip,
+  undoHistory,
+  historyControls,
+  syncControls,
+  previewBar,
+  stageTools,
+  stageRow,
+  stageStatus,
+  ICONS,
+  type DesktopHost,
+  type Diagnostic,
+  type ProjectShape,
 } from '@vostok/ui-kit';
-import { BRAND } from '@vostok/brand';
-import { createViewer } from './viewer/viewer';
+import { insertSymbolButton } from '@vostok/ui-kit/symbols';
+import { createViewer } from '@vostok/viewer';
 import { mountPlatePicker } from '@vostok/plates';
+import { downloadFile } from '@vostok/export';
 import { buildThreeMF, downloadThreeMF } from './export/threemfExport';
 import { buildKeychainSvg, downloadKeychainSvg } from './export/svgExport';
 // Fonts, the opentype loader and the text-to-contours layout all live in
@@ -47,19 +62,43 @@ import {
   importFontBuffer,
   toPickerFont,
   fontSupportsText,
-  fontFamilyFor,
   curatedFonts,
   getHorizontalContours,
   getVerticalContours,
-  getFontUrl,
-  FALLBACK_FONT_ID,
 } from '@vostok/fonts';
-import type { GeometryRequest, GeometryResult } from './types';
+import type { GeometryRequest, GeometryResult, PartMesh } from './types';
+import { DEFAULT_SETTINGS, readSettings, TAB_ANGLE, TAB_MOVE_MAX, TYPED_MAX, type KeychainSettings } from './settings';
+import { diagnose } from './diagnose';
+import { lettersOf } from './symbols';
 import { noAmsPauses } from './geometry/noAms';
-import type { DesktopHost } from '@vostok/ui-kit';
+import { CHANGELOG } from './changelog';
 
-type Layout = 'horizontal' | 'vertical';
-type LetterStyle = 'raised' | 'engraved';
+/** A project file is the settings with the app's id. Files from before the id have none, and open
+ *  by carrying these keys, which every version has saved. */
+const PROJECT_FILE: ProjectShape = {
+  app: 'name-keychain',
+  keys: ['name', 'font', 'baseThickness'] satisfies (keyof KeychainSettings)[],
+};
+
+/** A build with the settings it was made from: the settings may have moved on since. */
+interface Built extends GeometryResult {
+  s: KeychainSettings;
+  diagnostics: Diagnostic[];
+}
+
+/** Each font's natural line gap differs; this is what the Line spacing slider multiplies.
+ *  Pixel and condensed faces want a tighter one. */
+function baseLineFactor(fontId: string): number {
+  if (fontId === 'vt323' || fontId === 'press-start-2p') return 0.44;
+  if (fontId === 'creepster') return 0.55;
+  return 0.62;
+}
+
+/** Two horizontal lines: the only time the second line's own settings mean anything. */
+const twoLines = (s: KeychainSettings) => s.secondLine.trim() !== '' && s.layout === 'horizontal';
+
+/** Where the filament is changed by hand, lowest first: none with an AMS. */
+const handPauses = (s: KeychainSettings) => (s.printMode === 'noams' ? noAmsPauses(s) : []);
 
 /**
  * The generator, as something that can be started and stopped.
@@ -81,178 +120,10 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // address bar and so no way back. One delegated listener, and a no-op on the web.
   bindExternalLinks(host);
 
-  const state = {
-    name: 'Name',
-    secondLine: '',
-    font: 'luckiest-guy',
-    layout: 'horizontal' as Layout,
-    style: 'raised' as LetterStyle,
-    plateShape: 'outline' as 'outline' | 'rectangle',
-    size: 18,
-    line2Scale: 1.0,
-    line2Align: 'center' as 'left' | 'center' | 'right',
-    baseThickness: 2.0,
-    textThickness: 1.6,
-    outlineWidth: 2.5,
-    smoothing: 2.0,
-    ringStyle: 'loop' as 'loop' | 'corner',
-    holeDia: 4.0,
-    ringThickness: 2.2,
-    ringPosX: 0,
-    ringPosY: 0,
-    ringAngle: 180,
-    haloWidth: 1.2,
-    haloThickness: 0.8,
-    plate: '#1d2027',
-    halo: '#5b9dff',
-    text: '#f2f4f8',
-    haloOn: true,
-    colorScheme: 'plate-halo-text' as 'single' | 'plate-text' | 'plate-halo-text',
-
-    // Typography
-    lineSpacing: 1.0, // multiplier on the font's default line gap
-    letterSpacing: 0, // tracking, fraction of the em
-    boldness: 0, // glyph dilation in mm
-
-    // Edge finish
-    chamferOn: true,
-    chamfer: 0.4, // mm
-
-    // Print mode
-    printMode: 'ams' as 'ams' | 'noams',
-    layerHeight: 0.2,
-  };
-
-  // Check for shared URL hash parameters
-  const shared = readParamsFromHash();
-  if (shared) {
-    Object.assign(state, shared);
-  }
+  let state: KeychainSettings = { ...DEFAULT_SETTINGS };
 
   // ---------------------------------------------------------------------------
-  // Main thread app logic
-  // ---------------------------------------------------------------------------
-  // The container is given to us. On the web it is still #app; inside a host app it is
-  // whatever element the host mounted us into.
-  const app = container;
-
-  const nameInput = el('input', { className: 'nk-name-input', attrs: { type: 'text', maxlength: '18', value: state.name, 'aria-label': 'Name' } });
-  const secondInput = el('input', { className: 'nk-second-input', attrs: { type: 'text', maxlength: '18', placeholder: 'Optional second line', 'aria-label': 'Second line', value: state.secondLine } });
-
-  const FA_ICONS = [
-    { name: 'Smile', char: '\uf118' },
-    { name: 'Laugh', char: '\uf599' },
-    { name: 'Heart', char: '\uf004' },
-    { name: 'Star', char: '\uf005' },
-    { name: 'Cat', char: '\uf6be' },
-    { name: 'Dog', char: '\uf6d3' },
-    { name: 'Paw', char: '\uf1b0' },
-    { name: 'Horse', char: '\uf6f0' },
-    { name: 'Frog', char: '\uf52e' },
-    { name: 'Dragon', char: '\uf6d5' },
-    { name: 'Fish', char: '\uf578' },
-    { name: 'Spider', char: '\uf717' },
-    { name: 'Rocket', char: '\uf135' },
-    { name: 'Space Shuttle', char: '\uf197' },
-    { name: 'Meteor', char: '\uf753' },
-    { name: 'Lightning', char: '\uf0e7' },
-    { name: 'Fire', char: '\uf06d' },
-    { name: 'Sun', char: '\uf185' },
-    { name: 'Moon', char: '\uf186' },
-    { name: 'Cloud', char: '\uf0c2' },
-    { name: 'Snowflake', char: '\uf2dc' },
-    { name: 'Tree', char: '\uf1bb' },
-    { name: 'Leaf', char: '\uf06c' },
-    { name: 'Seedling', char: '\uf4d8' },
-    { name: 'Flower', char: '\uf5bb' },
-    { name: 'Skull', char: '\uf187' },
-    { name: 'Ghost', char: '\uf6e2' },
-    { name: 'Gamepad', char: '\uf11b' },
-    { name: 'Dice', char: '\uf522' },
-    { name: 'Chess Knight', char: '\uf439' },
-    { name: 'Crown', char: '\uf521' },
-    { name: 'Gem', char: '\uf3a5' },
-    { name: 'Ring', char: '\uf70b' },
-    { name: 'Music', char: '\uf001' },
-    { name: 'Guitar', char: '\uf7a6' },
-    { name: 'Coffee', char: '\uf0f4' },
-    { name: 'Pizza', char: '\uf818' },
-    { name: 'Ice Cream', char: '\uf810' },
-    { name: 'Apple', char: '\uf3d1' },
-    { name: 'Car', char: '\uf1b9' },
-    { name: 'Motorcycle', char: '\uf21c' },
-    { name: 'Bicycle', char: '\uf206' },
-    { name: 'Plane', char: '\uf072' },
-    { name: 'Anchor', char: '\uf13d' },
-    { name: 'Trophy', char: '\uf091' },
-    { name: 'Camera', char: '\uf030' },
-    { name: 'Palette', char: '\uf53f' },
-    { name: 'Magic', char: '\uf0d0' },
-    { name: 'Bomb', char: '\uf1e2' },
-    { name: 'Poo', char: '\uf2fe' },
-    { name: 'Yin Yang', char: '\uf6ad' },
-    { name: 'Peace', char: '\uf67c' },
-  ];
-
-  const SYMBOL_ITEMS: SymbolItem[] = FA_ICONS.map((icon) => ({
-    id: icon.name.toLowerCase().replace(/\s+/g, '-'),
-    label: icon.name,
-    char: icon.char,
-  }));
-
-  // Clicking the trigger blurs the text field, so the caret has to be captured on
-  // pointerdown — by click time document.activeElement is the button and the
-  // selection offsets are gone. Without this the symbol could only ever land at
-  // the very end of the line.
-  let symbolTarget = nameInput;
-  let symbolCaret = { start: nameInput.value.length, end: nameInput.value.length };
-  function captureSymbolCaret() {
-    const active = document.activeElement === secondInput ? secondInput : nameInput;
-    symbolTarget = active;
-    symbolCaret = {
-      start: active.selectionStart ?? active.value.length,
-      end: active.selectionEnd ?? active.value.length,
-    };
-  }
-
-  const emojiToggle = symbolPickerButton({
-    items: SYMBOL_ITEMS,
-    fontFamily: fontFamilyFor(FALLBACK_FONT_ID),
-    label: 'Insert Symbol',
-    className: 'vl-btn vl-btn--secondary nk-emoji-toggle',
-    title: 'Insert a symbol',
-    // A modal, not the default drawer: unmount only closes dialogs opened through
-    // `dialog()` (see the teardown at the bottom), and a stray drawer would leak.
-    placement: 'modal',
-    stayOpen: true,
-    onPick: (item) => {
-      const { value } = symbolTarget;
-      symbolTarget.value = value.slice(0, symbolCaret.start) + item.char + value.slice(symbolCaret.end);
-      // Leave the caret after what was just inserted so symbols can be typed in a
-      // row, and keep focus in the field the user was editing.
-      const next = symbolCaret.start + item.char.length;
-      symbolTarget.focus();
-      symbolTarget.setSelectionRange(next, next);
-      symbolCaret = { start: next, end: next };
-      symbolTarget.dispatchEvent(new Event('input'));
-    },
-  });
-  emojiToggle.addEventListener('pointerdown', captureSymbolCaret);
-
-  const stage = el('section', { className: 'nk-stage' });
-  const statusEl = el('div', { className: 'nk-status show', text: 'Loading worker...' });
-
-  function showStatus(txt: string) {
-    statusEl.textContent = txt;
-    statusEl.classList.add('show');
-  }
-
-  function hideStatus() {
-    statusEl.classList.remove('show');
-  }
-
-  // ---------------------------------------------------------------------------
-  // Worker setup
+  // Build: the text is laid out here, where the fonts are, and the solids are made in the worker.
   // ---------------------------------------------------------------------------
   // Each request carries an id and gets its own reply, so a reply always reaches the build that
   // asked for it, and a worker that dies fails that build instead of leaving it waiting. The
@@ -261,321 +132,328 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     () => new Worker(new URL('./workers/geometry.worker.ts', import.meta.url), { type: 'module' }),
   );
 
+  /** The next build shows a new model (first build, Load, Reset), so the camera frames it. */
+  let refitNext = false;
+
   // One build at a time, from the state as it is when the build starts, so a burst of edits
   // costs one build and an edit made during a build is built straight after it. Export awaits
   // `loop.settled()`: the build of what the controls show now, never just the last to finish.
-  const loop = buildLoop<GeometryResult>({
-    run: runRebuild,
+  const loop = buildLoop<Built>({
+    run: runBuild,
     debounceMs: 80,
-    onStart: () => showStatus('Generating 3D model...'),
+    // An error in here stops Download, in its own words.
+    diagnose: (built) => built.diagnostics,
+    onStart: () => busy.show(),
+    onIdle: () => busy.hide(),
     onResult: (built) => {
-      viewer.setParts(built.parts, true);
-      hideStatus();
+      viewer.setParts(
+        built.parts.map((p) => ({ name: p.name, positions: p.vertProperties, indices: p.triVerts, color: p.colorRgb })),
+        refitNext,
+      );
+      // Framing the new model puts the camera back to 3D, so the view bar says so.
+      if (refitNext) viewBar.setValue('3d');
+      refitNext = false;
+      status.setDiagnostics(built.diagnostics, describe(built));
     },
     onError: (err) => {
+      // A failed build must not leave the next slider move to jump the camera.
+      refitNext = false;
       console.error(err);
-      hideStatus();
-      toast(err.message, { kind: 'error' });
+      status.set(`Could not build the model: ${err.message}`, 'error');
     },
   });
 
-  // Each font's natural line gap differs; this is the default the user's Line spacing
-  // slider multiplies. Pixel/condensed faces want a tighter default.
-  function baseLineFactor(fontId: string): number {
-    if (fontId === 'vt323' || fontId === 'press-start-2p') return 0.44;
-    if (fontId === 'creepster') return 0.55;
-    return 0.62;
-  }
-
-  function triggerRebuild() {
+  /** Every change ends here: it rebuilds, and becomes one undo step once changes stop. */
+  function triggerRebuild(refit = false) {
+    if (refit) refitNext = true;
     loop.request();
+    history.note();
   }
 
-  /** One build of the current state: the text is laid out here, the solids built in the worker. */
-  async function runRebuild(): Promise<GeometryResult> {
+  async function runBuild(): Promise<Built> {
+    const s = { ...state };
     const [font, fallbackFont] = await Promise.all([
-      getFont(state.font),
-      getFont('icon-fallback').catch(() => null)
+      getFont(s.font),
+      getFont('icon-fallback').catch(() => null),
     ]);
+    const gap = 2 * (s.holeDia / 2 + s.ringThickness) + 2;
+    const res = s.layout === 'vertical'
+      ? getVerticalContours(font, fallbackFont, s.name, s.size, s.lineSpacing, s.letterSpacing, { symbolShift: s.symbolShift })
+      : getHorizontalContours(
+        font, fallbackFont, s.name, s.secondLine, s.size, s.size * s.line2Scale, gap, s.line2Align,
+        baseLineFactor(s.font) * s.lineSpacing, s.letterSpacing, { symbolShift: s.symbolShift },
+      );
 
-    const gap = 2 * (state.holeDia / 2 + state.ringThickness) + 2;
-    const line2Sz = state.size * state.line2Scale;
-    // User's Line spacing slider scales the font's natural default.
-    const lineFactor = baseLineFactor(state.font) * state.lineSpacing;
-
-    const res = state.layout === 'vertical'
-      ? getVerticalContours(font, fallbackFont, state.name, state.size, state.lineSpacing, state.letterSpacing)
-      : getHorizontalContours(font, fallbackFont, state.name, state.secondLine, state.size, line2Sz, gap, state.line2Align, lineFactor, state.letterSpacing);
-
-    return worker.call({
+    const built = await worker.call({
       type: 'build',
       textContours: res.contours,
       params: {
-        name: state.name,
-        secondLine: state.secondLine,
-        font: state.font,
-        layout: state.layout,
-        style: state.style,
-        size: state.size,
-        line2Scale: state.line2Scale,
-        baseThickness: state.baseThickness,
-        textThickness: state.textThickness,
-        outlineWidth: state.outlineWidth,
-        smoothing: state.smoothing,
-        ringStyle: state.ringStyle,
-        holeDia: state.holeDia,
-        ringThickness: state.ringThickness,
-        ringPosX: state.ringPosX,
-        ringPosY: state.ringPosY,
-        ringAngle: state.ringAngle,
-        haloWidth: state.haloWidth,
-        haloThickness: state.haloThickness,
-        colorScheme: state.colorScheme,
-        plateColor: state.plate,
-        haloColor: state.halo,
-        textColor: state.text,
-        plateShape: state.plateShape,
-        lineSpacing: state.lineSpacing,
-        letterSpacing: state.letterSpacing,
-        boldness: state.boldness,
-        chamfer: state.chamferOn ? state.chamfer : 0,
-        printMode: state.printMode,
-        layerHeight: state.layerHeight,
+        name: s.name,
+        secondLine: s.secondLine,
+        font: s.font,
+        layout: s.layout,
+        style: s.style,
+        size: s.size,
+        line2Scale: s.line2Scale,
+        baseThickness: s.baseThickness,
+        textThickness: s.textThickness,
+        outlineWidth: s.outlineWidth,
+        smoothing: s.smoothing,
+        ringStyle: s.ringStyle,
+        holeDia: s.holeDia,
+        ringThickness: s.ringThickness,
+        ringPosX: s.ringPosX,
+        ringPosY: s.ringPosY,
+        ringAngle: s.ringAngle,
+        haloWidth: s.haloWidth,
+        haloThickness: s.haloThickness,
+        colorScheme: s.colorScheme,
+        plateColor: s.plate,
+        haloColor: s.halo,
+        textColor: s.text,
+        plateShape: s.plateShape,
+        lineSpacing: s.lineSpacing,
+        letterSpacing: s.letterSpacing,
+        boldness: s.boldness,
+        chamfer: s.chamferOn ? s.chamfer : 0,
+        printMode: s.printMode,
+        layerHeight: s.layerHeight,
         lines: res.lines,
       },
     });
+    return { ...built, s, diagnostics: diagnose(built, fontSupportsText(s.font, printedLetters(s))) };
+  }
+
+  /** The status line when nothing is wrong: the size of what will print, and its colours. */
+  function describe({ s, parts }: Built): string {
+    const [x, y, z] = sizeOf(parts);
+    const colors = s.colorScheme === 'single' ? 1 : parts.length;
+    return `${x.toFixed(1)} × ${y.toFixed(1)} × ${z.toFixed(1)} mm · ${colors} ${colors === 1 ? 'color' : 'colors'}`;
   }
 
   // ---------------------------------------------------------------------------
-  // Controls & Dynamic Visibility
+  // Settings (left panel). Every control is held by the name of its setting, so a loaded project
+  // reaches all of them through `showSettings()`.
   // ---------------------------------------------------------------------------
-  const ringAngleSlider = sliderRow({
-    label: 'Tab rotation', min: 0, max: 360, step: 5, value: state.ringAngle, unit: '°',
-    help: 'Rotate the direction of the loop tab (90° = perpendicular top, 180° = left).',
-    onInput: (v) => { state.ringAngle = v; triggerRebuild(); }
-  });
+  const percent = {
+    format: (v: number) => `${Math.round(v * 100)}%`,
+    parse: (typed: number) => typed / 100,
+  };
 
-  const holeDpad = dpad({
-    readout: `X: ${state.ringPosX.toFixed(1)} mm, Y: ${state.ringPosY.toFixed(1)} mm`,
-    rotateStep: 5,
-    onMove: (dir) => {
-      const step = 0.5;
-      if (dir === 'up') state.ringPosY += step;
-      else if (dir === 'down') state.ringPosY -= step;
-      else if (dir === 'left') state.ringPosX -= step;
-      else if (dir === 'right') state.ringPosX += step;
-      holeDpad.setReadout(`X: ${state.ringPosX.toFixed(1)} mm, Y: ${state.ringPosY.toFixed(1)} mm`);
-      triggerRebuild();
-    },
-    onRotate: (deltaDeg) => {
-      let next = ((state.ringAngle ?? 180) + deltaDeg) % 360;
-      if (next < 0) next += 360;
-      state.ringAngle = next;
-      holeDpad.setReadout(`X: ${state.ringPosX.toFixed(1)} mm, Y: ${state.ringPosY.toFixed(1)} mm`);
-      triggerRebuild();
-    },
-    onReset: () => {
-      state.ringPosX = 0;
-      state.ringPosY = 0;
-      state.ringAngle = 180;
-      holeDpad.setReadout(`X: 0.0 mm, Y: 0.0 mm`);
-      triggerRebuild();
-    }
-  });
+  const controls = {
+    // Text (right panel)
+    name: textField({
+      label: 'Name', value: state.name, placeholder: DEFAULT_SETTINGS.name,
+      onInput: (v) => { state.name = v || DEFAULT_SETTINGS.name; applyVisibility(); showSample(); triggerRebuild(); },
+    }),
+    secondLine: textField({
+      label: 'Second line', value: state.secondLine, placeholder: 'Optional',
+      onInput: (v) => { state.secondLine = v; applyVisibility(); showSample(); triggerRebuild(); },
+    }),
 
-  const line2ScaleSlider = sliderRow({
-    label: 'Subtitle scale',
-    min: 0.3,
-    max: 1.5,
-    step: 0.1,
-    value: state.line2Scale,
-    onInput: (v) => { state.line2Scale = v; triggerRebuild(); }
-  });
+    // Size
+    size: sliderRow({
+      label: 'Letter height', min: 10, max: 28, step: 1, value: state.size, unit: 'mm',
+      onInput: (v) => { state.size = v; triggerRebuild(); },
+    }),
+    textThickness: sliderRow({
+      label: 'Letter thickness', min: 0.6, max: 4, step: 0.2, value: state.textThickness, unit: 'mm',
+      onInput: (v) => { state.textThickness = v; triggerRebuild(); },
+    }),
+    baseThickness: sliderRow({
+      label: 'Plate thickness', min: 1, max: 4, step: 0.2, value: state.baseThickness, unit: 'mm',
+      onInput: (v) => { state.baseThickness = v; showPauses(); triggerRebuild(); },
+    }),
 
-  const line2AlignControl = segmentedControl<'left' | 'center' | 'right'>({
-    value: state.line2Align,
-    options: [
-      { value: 'left', label: 'Left' },
-      { value: 'center', label: 'Center' },
-      { value: 'right', label: 'Right' },
-    ],
-    onChange: (v) => { state.line2Align = v; triggerRebuild(); }
-  });
+    // Lettering
+    style: segmentedControl<KeychainSettings['style']>({
+      label: 'Letters', value: state.style,
+      help: 'Raised letters stand up from the plate. Flush letters are set into it.',
+      options: [{ value: 'raised', label: 'Raised' }, { value: 'engraved', label: 'Flush' }],
+      onChange: (v) => { state.style = v; applyVisibility(); triggerRebuild(); },
+    }),
+    layout: segmentedControl<KeychainSettings['layout']>({
+      label: 'Direction', value: state.layout,
+      options: [{ value: 'horizontal', label: 'Across' }, { value: 'vertical', label: 'Down' }],
+      onChange: (v) => {
+        // A tab still pointing where the old direction puts it follows the new one: out of the
+        // left side across, up from the top down. One the customer has turned stays turned.
+        if (state.ringAngle === TAB_ANGLE[state.layout]) {
+          state.ringAngle = TAB_ANGLE[v];
+          controls.ringAngle.setValue(state.ringAngle);
+        }
+        state.layout = v;
+        applyVisibility();
+        triggerRebuild();
+      },
+    }),
+    boldness: sliderRow({
+      label: 'Boldness', min: -0.3, max: 0.7, step: 0.05, value: state.boldness, unit: 'mm',
+      onInput: (v) => { state.boldness = v; triggerRebuild(); },
+    }),
+    letterSpacing: sliderRow({
+      label: 'Letter spacing', min: -0.08, max: 0.4, step: 0.02, value: state.letterSpacing, ...percent,
+      onInput: (v) => { state.letterSpacing = v; triggerRebuild(); },
+    }),
+    symbolShift: sliderRow({
+      label: 'Symbol position', min: -0.5, max: 0.5, step: 0.02, value: state.symbolShift, ...percent,
+      help: 'Moves your symbols up or down. At 0% they are level with the middle of the letters.',
+      onInput: (v) => { state.symbolShift = v; triggerRebuild(); },
+    }),
+    lineSpacing: sliderRow({
+      label: 'Line spacing', min: 0.5, max: 1.8, step: 0.05, value: state.lineSpacing, ...percent,
+      onInput: (v) => { state.lineSpacing = v; triggerRebuild(); },
+    }),
+    line2Scale: sliderRow({
+      label: 'Second line size', min: 0.3, max: 1.5, step: 0.1, value: state.line2Scale, ...percent,
+      onInput: (v) => { state.line2Scale = v; triggerRebuild(); },
+    }),
+    line2Align: segmentedControl<KeychainSettings['line2Align']>({
+      label: 'Second line position', value: state.line2Align,
+      options: [
+        { value: 'left', label: 'Left' },
+        { value: 'center', label: 'Center' },
+        { value: 'right', label: 'Right' },
+      ],
+      onChange: (v) => { state.line2Align = v; triggerRebuild(); },
+    }),
 
-  const haloWidthSlider = sliderRow({
-    label: 'Halo outline width',
-    min: 0.2,
-    max: 4.0,
-    step: 0.1,
-    value: state.haloWidth,
-    unit: 'mm',
-    help: 'Width of the coloured outline that hugs each letter (3-colour schemes).',
-    onInput: (v) => { state.haloWidth = v; triggerRebuild(); }
-  });
+    // Plate
+    plateShape: segmentedControl<KeychainSettings['plateShape']>({
+      label: 'Shape', value: state.plateShape,
+      options: [{ value: 'outline', label: 'Outline' }, { value: 'rectangle', label: 'Rectangle' }],
+      onChange: (v) => { state.plateShape = v; triggerRebuild(); },
+    }),
+    outlineWidth: sliderRow({
+      label: 'Border width', min: 0.5, max: 6, step: 0.1, value: state.outlineWidth, unit: 'mm',
+      onInput: (v) => { state.outlineWidth = v; triggerRebuild(); },
+    }),
+    smoothing: sliderRow({
+      label: 'Fill gaps', min: 0, max: 4, step: 0.5, value: state.smoothing, unit: 'mm',
+      help: 'Joins letters that stand apart into one plate.',
+      onInput: (v) => { state.smoothing = v; triggerRebuild(); },
+    }),
+    chamferOn: toggleSwitch({
+      label: 'Bevel edges', checked: state.chamferOn,
+      onChange: (on) => { state.chamferOn = on; applyVisibility(); triggerRebuild(); },
+    }),
+    chamfer: sliderRow({
+      label: 'Bevel size', min: 0.15, max: 1, step: 0.05, value: state.chamfer, unit: 'mm',
+      onInput: (v) => { state.chamfer = v; triggerRebuild(); },
+    }),
 
-  const haloThicknessSlider = sliderRow({
-    label: 'Halo thickness',
-    min: 0.2,
-    max: 2.0,
-    step: 0.1,
-    value: state.haloThickness,
-    unit: 'mm',
-    help: 'Height of the coloured halo band (raised style). Also sets the 2nd no-AMS pause layer.',
-    onInput: (v) => { state.haloThickness = v; refreshNoAmsReadout(); triggerRebuild(); }
-  });
+    // Keyring
+    ringStyle: segmentedControl<KeychainSettings['ringStyle']>({
+      label: 'Hole', value: state.ringStyle,
+      options: [{ value: 'loop', label: 'On a tab' }, { value: 'corner', label: 'In the corner' }],
+      onChange: (v) => { state.ringStyle = v; triggerRebuild(); },
+    }),
+    holeDia: sliderRow({
+      label: 'Hole size', min: 2, max: 8, step: 0.5, value: state.holeDia, unit: 'mm',
+      onInput: (v) => { state.holeDia = v; triggerRebuild(); },
+    }),
+    ringThickness: sliderRow({
+      label: 'Tab width', min: 1, max: 6, step: 0.2, value: state.ringThickness, unit: 'mm',
+      help: 'How much plastic there is round the hole.',
+      onInput: (v) => { state.ringThickness = v; triggerRebuild(); },
+    }),
+    ringAngle: sliderRow({
+      label: 'Tab angle', min: 0, max: 360, step: 5, value: state.ringAngle, unit: '°',
+      onInput: (v) => { state.ringAngle = v; triggerRebuild(); },
+    }),
 
-  // --- Typography ---
-  const boldnessSlider = sliderRow({
-    label: 'Boldness',
-    min: -0.3, max: 0.7, step: 0.05, value: state.boldness, unit: 'mm',
-    help: 'Fattens (or thins) the letter strokes.',
-    onInput: (v) => { state.boldness = v; triggerRebuild(); },
-  });
+    // Colors
+    colorScheme: segmentedControl<KeychainSettings['colorScheme']>({
+      label: 'How many', value: state.colorScheme,
+      options: [
+        { value: 'single', label: '1' },
+        { value: 'plate-text', label: '2' },
+        { value: 'plate-halo-text', label: '3' },
+      ],
+      onChange: (v) => {
+        state.colorScheme = v;
+        state.haloOn = v === 'plate-halo-text';
+        applyVisibility();
+        triggerRebuild();
+      },
+    }),
+    plate: filamentRow({
+      label: 'Plate', value: state.plate,
+      onChange: (hex) => { state.plate = hex; triggerRebuild(); },
+    }),
+    halo: filamentRow({
+      label: 'Outline', value: state.halo,
+      onChange: (hex) => { state.halo = hex; triggerRebuild(); },
+    }),
+    text: filamentRow({
+      label: 'Letters', value: state.text,
+      onChange: (hex) => { state.text = hex; triggerRebuild(); },
+    }),
+    haloWidth: sliderRow({
+      label: 'Outline width', min: 0.2, max: 4, step: 0.1, value: state.haloWidth, unit: 'mm',
+      onInput: (v) => { state.haloWidth = v; triggerRebuild(); },
+    }),
+    haloThickness: sliderRow({
+      label: 'Outline height', min: 0.2, max: 2, step: 0.1, value: state.haloThickness, unit: 'mm',
+      onInput: (v) => { state.haloThickness = v; showPauses(); triggerRebuild(); },
+    }),
 
-  const letterSpacingSlider = sliderRow({
-    label: 'Letter spacing',
-    min: -0.08, max: 0.4, step: 0.02, value: state.letterSpacing,
-    format: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)}`,
-    help: 'Squash letters together or spread them apart.',
-    onInput: (v) => { state.letterSpacing = v; triggerRebuild(); },
-  });
+    // Printing
+    printMode: segmentedControl<KeychainSettings['printMode']>({
+      label: 'Change colors', value: state.printMode,
+      options: [{ value: 'ams', label: 'With an AMS' }, { value: 'noams', label: 'By hand' }],
+      onChange: (v) => { state.printMode = v; showPauses(); triggerRebuild(); },
+    }),
+  };
 
-  const lineSpacingSlider = sliderRow({
-    label: 'Line spacing',
-    min: 0.5, max: 1.8, step: 0.05, value: state.lineSpacing,
-    format: (v) => `${Math.round(v * 100)}%`,
-    help: 'Gap between the first and second line.',
-    onInput: (v) => { state.lineSpacing = v; triggerRebuild(); },
-  });
-
-  // --- Edge finish ---
-  const chamferSlider = sliderRow({
-    label: 'Chamfer size',
-    min: 0.15, max: 1.0, step: 0.05, value: state.chamfer, unit: 'mm',
-    help: 'How deep the bevel cuts into the top edges.',
-    onInput: (v) => { state.chamfer = v; triggerRebuild(); },
-  });
-  const chamferToggle = toggleSwitch({
-    label: 'Chamfer edges',
-    checked: state.chamferOn,
-    help: 'Bevels the top edges of the plate and letters for a softer, more finished look.',
-    onChange: (val) => { state.chamferOn = val; updateControlsVisibility(); triggerRebuild(); },
-  });
-
-  // Edge smoothing lives up top (not in Advanced): it's the fix when a font's letters
-  // come out visually disconnected — raise it to fuse them into one solid plate.
-  const smoothingSlider = sliderRow({
-    label: 'Edge smoothing', min: 0.0, max: 4.0, step: 0.5, value: state.smoothing, unit: 'mm',
-    help: 'Fills tight gaps between letters and rounds the plate outline. If your letters look disconnected or the plate breaks into pieces, raise this until it’s one solid shape.',
-    onInput: (v) => { state.smoothing = v; triggerRebuild(); },
-  });
-
-  // --- Print mode (AMS vs manual filament swap) ---
-  const noAmsReadout = el('p', { className: 'nk-hint nk-noams-readout' });
-  function refreshNoAmsReadout() {
-    const pauses = noAmsPauses({
-      colorScheme: state.colorScheme,
-      style: state.style,
-      baseThickness: state.baseThickness,
-      haloThickness: state.haloThickness,
-      layerHeight: state.layerHeight,
-    });
-    if (state.printMode !== 'noams') {
-      noAmsReadout.textContent = 'Each colour prints on its own extruder automatically.';
-    } else if (pauses.length === 0) {
-      noAmsReadout.textContent = 'Add a second colour (raised style) to use manual swaps.';
-    } else {
-      noAmsReadout.textContent =
-        'Pause & swap filament at: ' + pauses.map((p) => `${p.z.toFixed(1)} mm → ${p.label}`).join(', ') + '.';
-    }
-  }
-  const printModeControl = segmentedControl<'ams' | 'noams'>({
-    value: state.printMode,
-    options: [
-      { value: 'ams', label: 'AMS / auto' },
-      { value: 'noams', label: 'Manual swap' },
-    ],
-    onChange: (v) => { state.printMode = v; updateControlsVisibility(); refreshNoAmsReadout(); triggerRebuild(); },
-  });
-
-  const plateColorField = filamentRow({
-    label: 'Plate',
-    value: state.plate,
-    onChange: (value) => {
-      state.plate = value;
-      if (viewer) viewer.setPartColor('plate', value);
-      triggerRebuild();
-    },
-  });
-  const haloColorField = filamentRow({
-    label: 'Halo',
-    value: state.halo,
-    onChange: (value) => {
-      state.halo = value;
-      if (viewer) viewer.setPartColor('halo', value);
-      triggerRebuild();
-    },
-  });
-  const textColorField = filamentRow({
-    label: 'Text',
-    value: state.text,
-    onChange: (value) => {
-      state.text = value;
-      if (viewer) viewer.setPartColor('text', value);
-      triggerRebuild();
-    },
-  });
-
-  function updateControlsVisibility() {
-    const line2Visible = state.secondLine.trim() !== '' && state.layout === 'horizontal';
-    line2ScaleSlider.classList.toggle('hidden', !line2Visible);
-    line2AlignControl.classList.toggle('hidden', !line2Visible);
-
-    // Line spacing matters when there are two horizontal lines, or a vertical stack.
-    const lineSpacingVisible = line2Visible || state.layout === 'vertical';
-    lineSpacingSlider.classList.toggle('hidden', !lineSpacingVisible);
-
-    const haloVisible = state.colorScheme === 'plate-halo-text';
-    haloWidthSlider.classList.toggle('hidden', !haloVisible);
-    haloThicknessSlider.classList.toggle('hidden', !haloVisible);
-
-    haloColorField.classList.toggle('hidden', state.colorScheme !== 'plate-halo-text');
-    textColorField.classList.toggle('hidden', state.colorScheme === 'single');
-
-    chamferSlider.classList.toggle('hidden', !state.chamferOn);
-
-    // No-AMS only applies to raised multicolour prints.
-    const noAmsApplies = state.style === 'raised' && state.colorScheme !== 'single';
-    printModeControl.classList.toggle('hidden', !noAmsApplies);
-    noAmsReadout.classList.toggle('hidden', !noAmsApplies);
-    refreshNoAmsReadout();
+  // The fields stop typing at a keychain's length, but take a longer line as it is: a symbol goes
+  // in past the limit, and a saved name must come back whole.
+  for (const row of [controls.name, controls.secondLine]) {
+    row.field.maxLength = TYPED_MAX;
+    row.classList.add('nk-text');
   }
 
+  // One control over two settings, so `showSettings()` syncs it by hand.
+  const tabMove = nudgePad({
+    label: 'Move the tab',
+    x: { label: 'X', value: state.ringPosX, max: TAB_MOVE_MAX },
+    y: { label: 'Y', value: state.ringPosY, max: TAB_MOVE_MAX },
+    onChange: (x, y) => { takeTabMove(x, y); triggerRebuild(); },
+  });
+  function takeTabMove(x: number, y: number) {
+    // The boxes hand over what is typed as it is typed, past the limit included.
+    state.ringPosX = Math.min(TAB_MOVE_MAX, Math.max(-TAB_MOVE_MAX, x));
+    state.ringPosY = Math.min(TAB_MOVE_MAX, Math.max(-TAB_MOVE_MAX, y));
+  }
+
+  /** Where to change the filament, when it is done by hand. */
+  const pauses = el('p', { className: 'vl-hint' });
+  function showPauses() {
+    const at = handPauses(state);
+    pauses.hidden = !at.length;
+    pauses.textContent = `The printer pauses at ${at.map((p) => `${p.z.toFixed(1)} mm for the ${p.label}`).join(', then at ')}.`;
+  }
+
+  /** What the font cards write: the name's letters, cut short to fit a card. */
   function fontSampleText(): string {
-    const t = state.name.trim() || 'Aa';
+    const t = lettersOf(state.name).trim() || 'Aa';
     return t.length > 8 ? t.slice(0, 7) + '…' : t;
   }
-
-  /** Everything that will be printed, both lines in full: what a face must be able to set, as
-   *  opposed to the shortened first line the cards show. */
-  const fontCheckText = () => state.name + (state.secondLine || '');
+  /** Every letter that is printed, which a font has to have. The second line is not used Down. */
+  const printedLetters = (s: KeychainSettings) => lettersOf(s.name + (twoLines(s) ? s.secondLine : ''));
 
   // The whole font block: the curated cards in the user's own name, "Browse all" for the
-  // library, and "Import a font". Declared before the host persistence below, whose
-  // load paths update it.
-  const chooser = fontChooser({
+  // library, and "Import a font".
+  const fonts = fontChooser({
     fonts: FONTS.map(toPickerFont),
     curated: curatedFonts().map((f) => f.id),
     value: state.font,
     sample: fontSampleText(),
-    checkText: fontCheckText(),
+    checkText: printedLetters(state),
     supports: (f, text) => fontSupportsText(f.id, text),
-    onChange: (id) => {
-      state.font = id;
-      triggerRebuild();
-    },
+    onChange: (id) => { state.font = id; triggerRebuild(); },
     onImport: async (file) => {
-      const { fonts, files, failed } = await importFontFiles(file);
+      const { fonts: imported, files, failed } = await importFontFiles(file);
       // Keep the file, not just the parsed font, so the host can restore it with the project.
       if (host) {
         for (const [name, bytes] of files) {
@@ -586,33 +464,145 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           }
         }
       }
-      return { fonts: fonts.map(toPickerFont), failed };
+      return { fonts: imported.map(toPickerFont), failed };
     },
     // The host's own file picker opens instead of the browser's, when it has one.
     host,
     fill: true,
   });
-
-  /** <style> tags leak past unmount unless they are tracked and removed. */
-  const injectedStyles: HTMLStyleElement[] = [];
-
-  const fallbackUrl = getFontUrl(FALLBACK_FONT_ID);
-  if (fallbackUrl) {
-    const style = document.createElement('style');
-    style.textContent = `@font-face { font-family: '${fontFamilyFor(FALLBACK_FONT_ID)}'; src: url(${fallbackUrl}); }`;
-    document.head.append(style);
-    injectedStyles.push(style);
+  function showSample() {
+    fonts.setSample(fontSampleText(), printedLetters(state));
   }
+
+  const rail = settingsRail({
+    label: 'Keychain settings',
+    flush: true,
+    items: [
+      {
+        id: 'size', label: 'Size', icon: ICONS.dimensions,
+        body: [controls.size, controls.textThickness, controls.baseThickness],
+      },
+      { id: 'font', label: 'Font', icon: ICONS.text, fill: true, body: [fonts] },
+      {
+        id: 'lettering', label: 'Lettering', icon: ICONS.lettering,
+        body: [
+          controls.style, controls.layout, controls.boldness, controls.letterSpacing, controls.symbolShift, controls.lineSpacing,
+          controls.line2Scale, controls.line2Align,
+        ],
+      },
+      {
+        id: 'plate', label: 'Plate', icon: ICONS.frame,
+        body: [controls.plateShape, controls.outlineWidth, controls.smoothing, controls.chamferOn, controls.chamfer],
+      },
+      {
+        id: 'keyring', label: 'Keyring', icon: ICONS.link,
+        body: [controls.ringStyle, controls.holeDia, controls.ringThickness, controls.ringAngle, tabMove],
+      },
+      {
+        id: 'colors', label: 'Colors', icon: ICONS.droplet,
+        body: [
+          controls.colorScheme, controls.plate, controls.halo, controls.text, controls.haloWidth, controls.haloThickness,
+        ],
+      },
+      { id: 'printing', label: 'Printing', icon: ICONS.layers, body: [controls.printMode, pauses] },
+    ],
+  });
+
+  /** Hide what does not apply, never grey it. */
+  function applyVisibility() {
+    const two = twoLines(state);
+    const down = state.layout === 'vertical';
+    const outline = state.colorScheme === 'plate-halo-text';
+    const raised = state.style === 'raised';
+    controls.secondLine.hidden = down;
+    controls.line2Scale.hidden = !two;
+    controls.line2Align.hidden = !two;
+    controls.lineSpacing.hidden = !two && !down;
+    const text = down ? state.name : state.name + state.secondLine;
+    controls.symbolShift.hidden = lettersOf(text) === text;
+    controls.chamfer.hidden = !state.chamferOn;
+    controls.halo.hidden = !outline;
+    controls.haloWidth.hidden = !outline;
+    // Flush letters and their outline are all set to one depth.
+    controls.haloThickness.hidden = !outline || !raised;
+    controls.text.hidden = state.colorScheme === 'single';
+    // Colours can only be changed by hand where each has layers of its own.
+    controls.printMode.hidden = !raised || state.colorScheme === 'single';
+    showPauses();
+    rail.refresh();
+  }
+
+  /**
+   * Put `state` into every control, and keep only what the controls can show. The one way
+   * settings reach the screen without the customer touching a control: `useSettings()` below.
+   */
+  function showSettings() {
+    syncControls(state, controls);
+    tabMove.setValue({ x: state.ringPosX, y: state.ringPosY });
+    const { x, y } = tabMove.getValue();
+    takeTabMove(x, y);
+    state.haloOn = state.colorScheme === 'plate-halo-text';
+    fonts.setValue(state.font);
+    showSample();
+    applyVisibility();
+  }
+
+  /** The one path for settings that come from anywhere but a control. */
+  function useSettings(next: KeychainSettings, refit = false) {
+    state = next;
+    showSettings();
+    triggerRebuild(refit);
+  }
+
+  /** A project file, a share link or a host's project: checked, shown, and a history of its own. */
+  function openSettings(raw: Record<string, unknown>) {
+    const { settings, lostSymbols, lostFont } = readSettings(raw, (id) => FONTS.some((f) => f.id === id));
+    useSettings(settings, true);
+    history.reset();
+    if (lostSymbols) {
+      toast(`${lostSymbols === 1 ? '1 symbol is' : `${lostSymbols} symbols are`} no longer available. Add another with Insert symbol.`, { kind: 'warn' });
+    }
+    if (lostFont) {
+      toast('This design uses a font of your own. Import the font again to get the same letters.', { kind: 'warn' });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Text (right panel)
+  // ---------------------------------------------------------------------------
+  const insertSymbol = insertSymbolButton({ fields: [controls.name, controls.secondLine] });
+
+  const textSection = section({ title: 'Text', body: [controls.name, controls.secondLine, insertSymbol] });
+
+  // ---------------------------------------------------------------------------
+  // Undo, redo and Reset
+  // ---------------------------------------------------------------------------
+  const historyRow = historyControls({ onUndo: () => history.undo(), onRedo: () => history.redo() });
+  const history = undoHistory({
+    snapshot: () => JSON.stringify(state),
+    // Our own step, not a file: not `readSettings`, which is for what comes from outside.
+    apply: (step) => useSettings(JSON.parse(step) as KeychainSettings),
+    onState: (s) => historyRow.setState(s),
+    keys: true,
+  });
+
+  // Resets the settings and keeps what was typed: the text is the customer's, not a setting.
+  const reset = button({
+    label: 'Reset',
+    icon: ICONS.rotateLeft,
+    emphasis: 'secondary',
+    onClick: () => {
+      useSettings({ ...DEFAULT_SETTINGS, name: state.name, secondLine: state.secondLine }, true);
+      toast('Settings reset', { kind: 'ok' });
+    },
+  });
 
   // ---------------------------------------------------------------------------
   // Host persistence
   //
   // On the web, Save writes a JSON file to Downloads and an imported font lives until you
   // close the tab. Inside a host, the host stores the project's parameters, its preview and
-  // its fonts.
-  //
-  // Every one of these is a no-op without a host, so the browser build behaves exactly as
-  // it always did.
+  // its fonts. Every one of these is a no-op without a host.
   // ---------------------------------------------------------------------------
 
   /** The id of the project currently open, so Save overwrites rather than piling up copies. */
@@ -621,15 +611,12 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   /** Fonts the user imported, tracked so they can be re-registered on the next mount. */
   const importedFontAssets: { role: string; path: string; originalName: string }[] = [];
 
-  /** A still of the viewer, for the Open list. `preserveDrawingBuffer` is already on. */
+  /** A still of the viewer, for the Open list. */
   function capturePreview(): string | undefined {
-    const canvas = stage.querySelector('canvas');
-    if (!(canvas instanceof HTMLCanvasElement)) return undefined;
     try {
-      return canvas.toDataURL('image/png');
+      return stageCanvas.querySelector('canvas')?.toDataURL('image/png');
     } catch {
-      // A tainted canvas would throw. Nothing here draws cross-origin images, but a
-      // missing preview is not worth failing a save over.
+      // A missing preview is not worth failing a save over.
       return undefined;
     }
   }
@@ -656,18 +643,6 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not save the project', { kind: 'error' });
     }
-  }
-
-  /** Applies a loaded parameter blob to the live UI. Shared by both load paths. */
-  function applyLoadedState(loaded: Record<string, unknown>) {
-    Object.assign(state, loaded);
-    nameInput.value = state.name;
-    secondInput.value = state.secondLine;
-    holeDpad.setReadout(`X: ${state.ringPosX.toFixed(1)} mm, Y: ${state.ringPosY.toFixed(1)} mm`);
-    updateControlsVisibility();
-    chooser.setSample(fontSampleText(), fontCheckText());
-    chooser.setValue(state.font);
-    triggerRebuild();
   }
 
   async function openFromHost() {
@@ -705,40 +680,12 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     try {
       const project = await host.loadProject(projectId);
       await restoreFonts(project.assets);
-      applyLoadedState(project.params as Record<string, unknown>);
+      openSettings(project.params as Record<string, unknown>);
       currentProjectId = project.id;
       toast(`Opened "${project.name}"`, { kind: 'ok' });
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Could not open the project', { kind: 'error' });
     }
-  }
-
-  /**
-   * Hand the host the three things it needs to own projects for this generator.
-   *
-   * Everything built on them — autosave, the unsaved dot, Save, Open, Rename, Delete,
-   * Start fresh — is then the host's, drawn once in its own chrome for every generator it
-   * hosts, instead of a fourth copy of that machinery living in here. Optional and absent
-   * on the web, where the block below keeps working exactly as it always has.
-   */
-  host?.registerProject?.({
-    getState: () => state,
-    applyState: async (loaded, assets) => {
-      // Fonts first. Applying the parameters before the typeface they name is registered
-      // would lay the name out in the fallback face and then never rebuild it.
-      if (assets) await restoreFonts(assets);
-      applyLoadedState(loaded as Record<string, unknown>);
-    },
-    assets: () => importedFontAssets,
-    capturePreview,
-    suggestName: () => state.name.trim() || 'Keychain',
-  });
-
-  // Only when the host is *not* owning projects: with `registerProject` the host opens the
-  // arriving project itself, and doing it here as well would open it twice.
-  if (!host?.registerProject) {
-    const arrivingWith = host?.initialProjectId?.();
-    if (arrivingWith) void openProject(arrivingWith);
   }
 
   /**
@@ -763,7 +710,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         toast(`Could not load the font "${asset.originalName}"`, { kind: 'warn' });
       }
     }
-    chooser.setFonts(FONTS.map(toPickerFont), curatedFonts().map((f) => f.id));
+    fonts.setFonts(FONTS.map(toPickerFont), curatedFonts().map((f) => f.id));
   }
 
   /**
@@ -776,234 +723,32 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     return hostAssetUrl(host, path);
   }
 
+  // ---------------------------------------------------------------------------
+  // Download, Save, Load
+  // ---------------------------------------------------------------------------
+  const slug = (fallback: string) => state.name.trim().replace(/[^a-z0-9]+/gi, '-').toLowerCase() || fallback;
+
   async function handleExport(formatId: string) {
-    // Read once the build is in, so the file is named for the model inside it.
-    const baseName = () => `${state.name.trim().replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'name'}-keychain`;
     // Both formats take the build of what the controls show now: `settled()` waits for one still
-    // running, and refuses, with its reason, when it failed, rather than handing over the model
-    // from before it.
-    if (formatId === '3mf') {
-      const { parts } = await loop.settled();
-      const fn = `${baseName()}.3mf`;
-      if (host) {
-        // With a host the file goes to the host's own export path rather than the browser's
-        // download bar.
-        const { indexed } = await host.exportToLibrary(
-          { name: fn, bytes: buildThreeMF(parts) },
-          { designer: 'Name Keychain Generator' },
-        );
-        toast(indexed ? 'Exported to your library' : `Exported as ${fn}`, { kind: 'ok' });
-      } else {
-        downloadThreeMF(parts, fn);
-        licenseAfterExport({ badge: '✓ 3MF Export started' });
-      }
-    } else if (formatId === 'svg') {
-      const { outline } = await loop.settled();
-      const fn = `${baseName()}.svg`;
-      if (host) {
-        const { indexed } = await host.exportToLibrary(
-          { name: fn, bytes: new TextEncoder().encode(buildKeychainSvg(outline)) },
-          { designer: 'Name Keychain Generator' },
-        );
-        toast(indexed ? 'Exported to your library' : `Exported as ${fn}`, { kind: 'ok' });
-      } else {
-        downloadKeychainSvg(outline, fn);
-        licenseAfterExport({ badge: '✓ SVG Export started' });
-      }
-    } else if (formatId === 'stl') {
-      toast('STL multi-part export is zipped in 3MF, download 3MF for Orca/Bambu separate plates.', { kind: 'warn' });
+    // running, and refuses, with its reason, when it failed or carries an error. The name is
+    // read after it, so the file is named for the model inside it.
+    const { parts, outline, s } = await loop.settled();
+    const svg = formatId === 'svg';
+    const fn = `${slug('name')}-keychain.${svg ? 'svg' : '3mf'}`;
+    if (host) {
+      // With a host the file goes to the host's own export path rather than the browser's
+      // download bar.
+      const bytes = svg ? new TextEncoder().encode(buildKeychainSvg(outline)) : buildThreeMF(parts, handPauses(s));
+      const { indexed } = await host.exportToLibrary({ name: fn, bytes }, { designer: 'Name Keychain Generator' });
+      toast(indexed ? 'Exported to your library' : `Exported as ${fn}`, { kind: 'ok' });
+      return;
     }
+    if (svg) downloadKeychainSvg(outline, fn);
+    else downloadThreeMF(parts, fn, handPauses(s));
+    licenseAfterExport({ badge: svg ? 'SVG download started' : '3MF download started' });
   }
 
-  nameInput.addEventListener('input', () => {
-    state.name = nameInput.value || 'Name';
-    chooser.setSample(fontSampleText(), fontCheckText());
-    triggerRebuild();
-  });
-  secondInput.addEventListener('input', () => {
-    state.secondLine = secondInput.value;
-    updateControlsVisibility();
-    // The second line is not on the cards, but it is in their missing-glyph check, which
-    // this re-runs.
-    chooser.setSample(fontSampleText(), fontCheckText());
-    triggerRebuild();
-  });
-
-  // Advanced tuning. The inner `nk-advanced__body` div keeps its own indented,
-  // bordered look (see style.css) as the one child of the kit's section body.
-  const advanced = section({
-    title: 'Advanced (Fine-tuning)',
-    body: [
-      el('div', { className: 'nk-advanced__body' }, [
-        sliderRow({
-          label: 'Text thickness', min: 0.6, max: 4.0, step: 0.2, value: state.textThickness, unit: 'mm',
-          onInput: (v) => { state.textThickness = v; triggerRebuild(); },
-        }),
-        sliderRow({
-          label: 'Border outline width', min: 0.5, max: 6.0, step: 0.1, value: state.outlineWidth, unit: 'mm',
-          help: 'How much plate sticks out around the letters (the coloured border of the keychain).',
-          onInput: (v) => { state.outlineWidth = v; triggerRebuild(); },
-        }),
-        sliderRow({
-          label: 'Plate thickness', min: 1.0, max: 4.0, step: 0.2, value: state.baseThickness, unit: 'mm',
-          help: 'Overall thickness of the backing plate.',
-          onInput: (v) => { state.baseThickness = v; refreshNoAmsReadout(); triggerRebuild(); },
-        }),
-        sliderRow({
-          label: 'Loop thickness', min: 1.0, max: 6.0, step: 0.2, value: state.ringThickness, unit: 'mm',
-          help: 'How chunky the keyring loop is (material around the hole).',
-          onInput: (v) => { state.ringThickness = v; triggerRebuild(); },
-        }),
-        haloWidthSlider,
-        haloThicknessSlider,
-      ]),
-    ],
-  });
-  advanced.classList.add('nk-advanced');
-
-  // Dismissable "best print quality" callout — returns null once the user has closed it.
-  const qualityCard = qualityCallout({
-    html: `For the best quality printed keychain, please use the print profile and instructions available on <a href="${BRAND.urls.makerworld}" target="_blank" rel="noopener">MakerWorld</a>.`,
-    storageKey: 'nk-quality-callout',
-  });
-
-  const controlsScroll = el('div', { className: 'vl-panel__scroll' }, [
-    generatorHeader({
-      title: 'Name Keychain Generator',
-      description: 'Make a personalized plate-style name keychain with live font and colour preview.',
-    }),
-    ...(qualityCard ? [qualityCard] : []),
-    // Text
-    section({
-      title: 'Text',
-      body: [
-        nameInput,
-        secondInput,
-        emojiToggle,
-        line2AlignControl,
-      ],
-    }),
-
-    // Layout & style
-    section({
-      title: 'Layout & style',
-      body: [
-        segmentedControl<Layout>({
-          label: 'Layout',
-          help: 'Letters in a row (Horizontal) or stacked in a column under the ring (Vertical).',
-          value: state.layout,
-          options: [{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }],
-          onChange: (value) => { state.layout = value; updateControlsVisibility(); triggerRebuild(); }
-        }),
-        segmentedControl<LetterStyle>({
-          label: 'Letter style',
-          help: 'Raised = letters stand up off the plate. Engraved = letters are inlaid flush into the plate.',
-          value: state.style,
-          options: [{ value: 'raised', label: 'Raised' }, { value: 'engraved', label: 'Engraved' }],
-          onChange: (value) => { state.style = value; updateControlsVisibility(); triggerRebuild(); }
-        }),
-        segmentedControl<'outline' | 'rectangle'>({
-          label: 'Plate shape',
-          help: 'Outline hugs the letters like a sticker; Rectangle is a plain rounded rectangle behind them.',
-          value: state.plateShape,
-          options: [{ value: 'outline', label: 'Outline' }, { value: 'rectangle', label: 'Rectangle' }],
-          onChange: (value) => { state.plateShape = value; triggerRebuild(); }
-        }),
-        smoothingSlider,
-        chamferToggle,
-        chamferSlider,
-      ],
-    }),
-
-    // Typography
-    section({
-      title: 'Typography',
-      body: [boldnessSlider, letterSpacingSlider, lineSpacingSlider, line2ScaleSlider],
-    }),
-
-    // Colours
-    section({
-      title: 'Colours',
-      body: [
-        selectField({
-          label: 'Colour scheme',
-          help: 'Single = one filament. 2 colours adds a separate name colour. 3 colours adds a coloured outline (halo) around the name.',
-          value: state.colorScheme,
-          options: [
-            { value: 'single', label: 'Single colour' },
-            { value: 'plate-text', label: '2 colours (Plate + Name)' },
-            { value: 'plate-halo-text', label: '3 colours (Plate + Name + Outline)' },
-          ],
-          onChange: (value) => {
-            state.colorScheme = value as 'single' | 'plate-text' | 'plate-halo-text';
-            state.haloOn = value === 'plate-halo-text';
-            updateControlsVisibility();
-            triggerRebuild();
-          }
-        }),
-        plateColorField,
-        haloColorField,
-        textColorField,
-      ],
-    }),
-
-    // Size & keyring
-    section({
-      title: 'Size & keyring',
-      body: [
-        sliderRow({
-          label: 'Text size', min: 10, max: 28, value: state.size, unit: 'mm',
-          onInput: (value) => { state.size = value; triggerRebuild(); }
-        }),
-        segmentedControl<'loop' | 'corner'>({
-          label: 'Keyring',
-          help: 'Loop Tab adds a protruding tab with a hole; Corner Hole punches the hole into the top corner of the name.',
-          value: state.ringStyle,
-          options: [{ value: 'loop', label: 'Loop Tab' }, { value: 'corner', label: 'Corner Hole' }],
-          onChange: (val) => { state.ringStyle = val; triggerRebuild(); }
-        }),
-        sliderRow({
-          label: 'Hole diameter', min: 2.0, max: 8.0, step: 0.5, value: state.holeDia, unit: 'mm',
-          help: 'Diameter of the keyring hole. Match your split ring or clip.',
-          onInput: (v) => { state.holeDia = v; triggerRebuild(); }
-        }),
-        ringAngleSlider,
-        el('div', { className: 'nk-nudge' }, [
-          el('span', { className: 'vl-hint', text: 'Nudge loop position' }),
-          holeDpad.root,
-        ]),
-      ],
-    }),
-
-    // Advanced (collapsed)
-    advanced,
-
-    // Reset everything to defaults (reloads at the clean URL so every control resets).
-    el('div', { className: 'vl-section nk-reset-section' }, [
-      button({
-        label: 'Reset all settings',
-        emphasis: 'secondary',
-        className: 'nk-reset-btn',
-        onClick: () => {
-          if (window.confirm('Reset all settings to their defaults? Your current design will be cleared.')) {
-            window.location.href = window.location.pathname;
-          }
-        },
-      }),
-    ]),
-  ]);
-
-  const controls = el('aside', { className: 'vl-panel vl-panel--left' }, [
-    controlsScroll
-  ]);
-
-  // Right column = pick the font (the "source" of the look), then export.
-  const controlsRightScroll = el('div', { className: 'vl-panel__scroll' }, [
-    // The column is the font: the cards take all of it and scroll themselves.
-    section({ title: 'Font', body: [chooser], fill: true }),
-  ]);
-
-  const controlsRightExport = sidebarFooter({
+  const footer = sidebarFooter({
     // The host draws Save and Open itself when it owns projects; two Save buttons that
     // do different things is worse than either one alone. `Boolean(...)`, not `isDesktop()`:
     // a desktop host without the capability still needs these.
@@ -1012,44 +757,25 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     onExport: handleExport,
     onSave: () => {
       if (host) { void saveToHost(); return; }
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${state.name.trim().replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'keychain'}-project.json`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      downloadFile(JSON.stringify(markProject(PROJECT_FILE, state), null, 2), `${slug('keychain')}-project.json`, 'application/json');
       toast('Project saved', { kind: 'ok' });
     },
     onLoad: (file?: File) => {
       if (host) { void openFromHost(); return; }
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const loaded = JSON.parse(reader.result as string);
-          Object.assign(state, loaded);
-          nameInput.value = state.name;
-          secondInput.value = state.secondLine;
-          holeDpad.setReadout(`X: ${state.ringPosX.toFixed(1)} mm, Y: ${state.ringPosY.toFixed(1)} mm`);
-          updateControlsVisibility();
-          chooser.setSample(fontSampleText(), fontCheckText());
-          chooser.setValue(state.font);
-          triggerRebuild();
-          toast('Project loaded', { kind: 'ok' });
-        } catch {
-          toast('Invalid project file', { kind: 'error' });
-        }
-      };
-      reader.readAsText(file);
+      void readProjectFile(file, (data) => {
+        openSettings(data as Record<string, unknown>);
+        toast('Project loaded', { kind: 'ok' });
+      }, PROJECT_FILE);
     },
     onHelp: () => {
       dialog({
         title: 'Name Keychain Generator help',
         content: el('div', {}, [
-          el('p', { text: 'Type a name in the Text section, pick a font from the right panel, and customise the style, colours, and keyring options.' }),
-          el('p', { text: 'When you\'re happy with the preview, click Export 3MF to download a print-ready file. Open the 3MF in your slicer (Bambu Studio, Orca, PrusaSlicer) and assign filament colours.' }),
-          el('p', { text: 'Download SVG saves the flat keychain for a laser cutter, in millimetres: red hairlines are cuts (the keyring hole, then the outline), the black fill is the name to engrave, and the blue fill is the halo when the 3-colour scheme is on. Run the engrave before the cut.' }),
-          el('p', { text: 'Use Save / Load project to keep your settings as a JSON file and resume later.' }),
+          el('p', { text: 'Type a name on the right. Every setting is on the left, one category at a time.' }),
+          el('p', { text: 'Download 3MF gives a file for your slicer, with each color as its own part. For the best print, use the print profile on our MakerWorld page.' }),
+          el('p', { text: 'Download SVG gives the flat keychain for a laser cutter, in millimeters: red lines are cuts (the keyring hole, then the edge), the black fill is the name to engrave, and the blue fill is its outline when there are 3 colors. Engrave before you cut.' }),
+          el('p', { text: 'Save keeps your design as a file; Load opens it again.' }),
         ]),
         actions: [{ label: 'Got it', primary: true }],
       });
@@ -1057,95 +783,110 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     themeStorageKey: 'name-keychain-theme',
   });
 
-  const controlsRight = el('aside', { className: 'vl-panel vl-panel--right' }, [
-    controlsRightScroll,
-    controlsRightExport
-  ]);
-
-  stage.className = 'vl-stage nk-stage';
-  stage.append(
-    el('p', { className: 'vl-stage__label', text: 'Live 3D Preview' }),
-    statusEl,
-    el('p', { className: 'vl-stage__hint', text: 'Hold left click to rotate, right click to pan, scroll to zoom.' })
-  );
-
-  app.append(el('main', { className: 'vl-app', attrs: { style: 'position: relative;' } }, [
-    topbarLinks({
-      githubUrl: BRAND.urls.github,
-      boostUrl: BRAND.urls.makerworld,
-      themeToggle: false,
-      themeStorageKey: 'name-keychain-theme'
-    }),
-    controls,
-    stage,
-    controlsRight
-  ]));
-
-  // Update controls on shared preset load
-  if (shared) {
-    nameInput.value = state.name;
-    secondInput.value = state.secondLine;
-    holeDpad.setReadout(`X: ${state.ringPosX.toFixed(1)} mm, Y: ${state.ringPosY.toFixed(1)} mm`);
-  }
-
-  // Initialize 3D Viewer
-  const viewer = createViewer(stage);
-
-  // Build plate picker (top-right of the stage); the plate is shared across generators.
-  mountPlatePicker(stage, viewer);
-  updateControlsVisibility();
-
-  // Update theme changes
-  const observer = new MutationObserver(() => {
-    const theme = (document.documentElement.getAttribute('data-theme') as 'dark' | 'light') || 'dark';
-    viewer.setTheme(theme);
+  // ---------------------------------------------------------------------------
+  // Stage
+  // ---------------------------------------------------------------------------
+  // `every`: each problem on a line of its own with what to do about it, never only the first.
+  const status = stageStatus('Building…', { every: true });
+  // Waits a moment before it shows, so a quick build never flashes it.
+  const busy = busyChip({ defaultText: 'Building…', delay: 250 });
+  const stageCanvas = el('div', { className: 'nk-stage-canvas' });
+  const viewBar = previewBar<'3d' | 'top'>({
+    label: 'View',
+    modes: {
+      label: 'View',
+      options: [{ value: '3d', label: '3D' }, { value: 'top', label: 'Top' }],
+      value: '3d',
+      onChange: (v) => viewer.setView(v === 'top' ? 'top' : 'iso'),
+    },
   });
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-  // The first model. Starting the worker and loading its WASM are part of this build, so a
-  // failure there is reported like any failed build.
-  triggerRebuild();
+  const shell = appShell({
+    topbar: topbarLinks({ themeToggle: false }),
+    // The phone layout watches the window for as long as the page lives, so it is for the web
+    // page alone: a host takes the generator down again.
+    phone: !host,
+    left: {
+      compact: true,
+      header: [generatorHeader({ title: 'Name Keychain', hideCredit: true })],
+      scroll: [rail],
+      footer: [buttonRow(historyRow, reset)],
+      credit: panelCredit({ title: 'Name Keychain', updates: { entries: CHANGELOG, title: 'Updates' } }),
+    },
+    stage: [
+      stageCanvas,
+      stageTools([stageRow([viewBar.root])]),
+      busy,
+      status.root,
+      el('p', { className: 'vl-stage__hint', text: 'Hold left click to rotate, right click to pan, scroll to zoom.' }),
+    ],
+    right: { scroll: [textSection], footer: [footer] },
+  });
+  container.append(shell.root);
 
-  // Show What's New dialog once.
-  //
-  // Not inside a host. This one is a hand-rolled `dialog()` rather than the kit's
-  // `showWhatsNew`, so `setHostEnv` does not reach it — it would pop over the host on
-  // first open. Release notes are web-only chrome, like the rest of what the kit hides.
-  if (!isDesktop() && !localStorage.getItem('nk_whats_new_v3')) {
-    localStorage.setItem('nk_whats_new_v3', '1');
-    dialog({
-      title: 'What\'s New!',
-      content: el('div', { attrs: { style: 'display: flex; flex-direction: column; gap: 16px; margin-top: 8px;' } }, [
-        el('div', {}, [
-          el('strong', { text: 'Custom Font Import' }),
-          el('p', { text: 'You can now import your own .ttf or .otf files directly into the generator using the new "Import a font" button.', attrs: { style: 'margin-top: 4px; line-height: 1.4;' } })
-        ]),
-        el('div', {}, [
-          el('strong', { text: 'Cyrillic & Non-English Support' }),
-          el('p', { text: 'Fonts with non-English characters are now fully supported. Unsupported fonts are marked with ⚠ in the preview panel so you know exactly what works.', attrs: { style: 'margin-top: 4px; line-height: 1.4;' } })
-        ]),
-        el('div', {}, [
-          el('strong', { text: 'Solid Icon Symbols' }),
-          el('p', { text: 'You can now insert dozens of solid FontAwesome symbols directly into your keychains using the "Insert Symbol" button! They scale perfectly and extrude into solid 3D plastic.', attrs: { style: 'margin-top: 4px; line-height: 1.4;' } })
-        ]),
-      ]),
-      actions: [{ label: 'Awesome!', primary: true }],
-    });
+  // `frame` keeps the model at the same share of the stage whatever its size.
+  const viewer = createViewer(stageCanvas, { frame: { fill: 0.6 }, forceContextLoss: true });
+  mountPlatePicker(shell.stage, viewer);
+  // Someone turning the model keeps their angle, even when a new model lands a moment later.
+  viewer.controls.addEventListener('start', () => { refitNext = false; });
+
+  // The first model: the design a share link carries, or the one the generator starts with.
+  // Starting the worker and loading its WASM are part of this build, so a failure there is
+  // reported like any failed build.
+  openSettings(readParamsFromHash() ?? { ...DEFAULT_SETTINGS });
+
+  /**
+   * Hand the host the three things it needs to own projects for this generator.
+   *
+   * Everything built on them — autosave, the unsaved dot, Save, Open, Rename, Delete,
+   * Start fresh — is then the host's, drawn once in its own chrome for every generator it
+   * hosts, instead of a fourth copy of that machinery living in here. Optional and absent
+   * on the web, where the block below keeps working exactly as it always has.
+   */
+  host?.registerProject?.({
+    getState: () => state,
+    applyState: async (loaded, assets) => {
+      // Fonts first. Applying the parameters before the typeface they name is registered
+      // would lay the name out in the fallback face and then never rebuild it.
+      if (assets) await restoreFonts(assets);
+      openSettings(loaded as Record<string, unknown>);
+    },
+    assets: () => importedFontAssets,
+    capturePreview,
+    suggestName: () => state.name.trim() || 'Keychain',
+  });
+
+  // Only when the host is *not* owning projects: with `registerProject` the host opens the
+  // arriving project itself, and doing it here as well would open it twice.
+  if (!host?.registerProject) {
+    const arrivingWith = host?.initialProjectId?.();
+    if (arrivingWith) void openProject(arrivingWith);
   }
 
   return () => {
-    // The Open-a-project list is a dialog, and dialogs live on <body> — outside the
+    // The Open-a-project list is a dialog, and dialogs live on <body>, outside the
     // container the host clears. Unmounting with one open would strand it.
     closeAllDialogs();
-    observer.disconnect();
+    history.dispose();
     loop.dispose();
     worker.dispose();
     viewer.dispose();
-    // The icon fallback face adds a <style> tag to <head>. It lives outside the container,
-    // so replaceChildren() would not touch it and every mount would leave another behind.
     // An imported font stays registered for the session: its id comes from the file, so
     // the next mount finds it rather than adding another.
-    for (const style of injectedStyles) style.remove();
     container.replaceChildren();
   };
+}
+
+/** The size of all the parts together, mm. */
+function sizeOf(parts: readonly PartMesh[]): [number, number, number] {
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (const { vertProperties: v } of parts) {
+    for (let i = 0; i < v.length; i++) {
+      const axis = i % 3;
+      if (v[i]! < lo[axis]!) lo[axis] = v[i]!;
+      if (v[i]! > hi[axis]!) hi[axis] = v[i]!;
+    }
+  }
+  return parts.length ? [hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!] : [0, 0, 0];
 }

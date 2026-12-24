@@ -1,139 +1,27 @@
-@import '@vostok/fonts/fonts.css';
+/* App-specific styles only: everything structural comes from @vostok/ui-kit/styles.css. */
 
-/* Every bundled font, including VL-icon-fallback, now comes from @vostok/fonts
-   above. The local NK-icon-fallback rule that used to live here pointed at
-   ./fonts/, which moved into the shared package — a dead URL, which is why the
-   symbol picker rendered tofu boxes. */
-
-/* The page frame — background, text colour, fonts, margin — comes from the kit's
-   root.css. A generator only adds this: it fills the viewport, so the page itself
-   never scrolls (the panels do). */
+/* A generator fills the viewport, so the page itself never scrolls (the panels do). */
 body {
   overflow: hidden;
 }
 
-/* ---- Keychain-specific hint text ---- */
-.nk-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  line-height: 1.35;
-}
-.nk-noams-readout { color: var(--accent); }
-
-/* ---- Text inputs ---- */
-.nk-name-input,
-.nk-second-input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 9px var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 1.05rem;
-}
-
-.nk-second-input {
-  font: inherit;
-}
-
-/* ---- Stage (3D viewport) — keychain adds a radial gradient bg ---- */
-.nk-stage {
-  background: radial-gradient(circle at center, var(--panel-2), var(--bg) 70%);
-}
-
-.nk-stage canvas {
+/* The viewer mounts its canvas here; it fills the stage behind the overlays. */
+.nk-stage-canvas {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
+  inset: 0;
+  z-index: 0;
 }
 
-/* ---- Status overlay ---- */
-.nk-status {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 20;
-  color: var(--text);
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 1.2rem;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  border: 1px solid var(--line);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-box);
-  pointer-events: none;
-  display: none;
+/* The symbol font first, so a symbol in the text shows in its field too; it has no letters. */
+.nk-text input {
+  font-family: 'VL-icon-fallback', var(--font-body, inherit);
 }
 
-.nk-status.show {
-  display: block;
-}
-
-/* ---- Mobile responsive ---- */
-@media (max-width: 760px) {
-  body {
-    overflow-y: auto;
-  }
-  .nk-stage {
-    min-height: 300px;
-  }
-}
-
-.hidden {
-  display: none !important;
-}
-
-/* ---- Advanced section ---- */
-.nk-advanced {
-  /* No special borders needed since it's a vl-section now */
-}
-.nk-advanced__hint { color: var(--muted); font-family: var(--font-body); font-weight: 400; font-size: 0.75rem; }
-.nk-advanced__body {
-  padding: var(--space-3) var(--space-3) var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  border-top: 1px solid var(--line);
-}
-.nk-advanced__summary::-webkit-details-marker { display: none; }
-.nk-advanced__summary::after {
-  content: '⌄';
-  margin-left: auto;
-  font-size: 1.1rem;
-  line-height: 1;
-  color: var(--muted);
-  transition:
-    transform var(--dur-in-md) var(--ease-standard);
-}
-.nk-advanced[open] .nk-advanced__summary::after { transform: rotate(180deg); }
-.nk-nudge { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-
-/* ---- Emoji Picker ---- */
-.nk-emoji-toggle {
-  align-self: flex-start;
-  padding: 4px 8px;
-  font-size: 0.8rem;
-  margin-top: -8px;
-  margin-bottom: 8px;
-}
-
-/* Saved-project list, desktop only.
-   The web build has no host and never opens this dialog, so these rules are inert there —
-   cheaper than a second stylesheet for four selectors. */
+/* The saved projects a desktop host lists. */
 .nk-project-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   max-height: 60vh;
   overflow-y: auto;
-  margin-top: 8px;
 }
-
