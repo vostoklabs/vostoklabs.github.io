@@ -108,7 +108,7 @@ export function computeRowLayout(widths, gapMM = FIT_TEST_GAP_MM) {
 // ---------------------------------------------------------------- Manifold-backed geometry
 //
 // These three are deliberately small, local reimplementations of pieces of `./manifold.js`
-// (geomToManifold / manifoldToGeom / extrudePrism) rather than imports of it: that file's
+// (geomToManifold / manifoldToGeom / legendPrism) rather than imports of it: that file's
 // `geomToManifold`/`manifoldToGeom` read a module-level `api` set once by `initManifold()`,
 // and importing anything from that file drags in its top-level `manifold-3d/manifold.wasm?url`
 // import, which only a Vite build can resolve. Taking `api` as a parameter instead is what

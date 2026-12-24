@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { readdirSync, existsSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
+import { leaveOutFonts } from '@vostok/fonts/vite';
 
 // Our CSP-safe manifold rebuild (see packages/manifold-noeval/README.md).
 const MANIFOLD_NOEVAL = resolve(__dirname, '../../packages/manifold-noeval');
@@ -17,6 +18,10 @@ const TRADEMARKED_ICONS = new Set([
   'googledrive.svg', 'googlesheets.svg', 'instagram.svg',
   'twitch.svg', 'x.svg', 'youtube.svg'
 ]);
+
+// The face the embedded build leaves out, to keep its package small: 7 MB of rarer Chinese
+// characters. The common ones are in Noto Sans SC, which stays.
+const EMBEDDED_LEAVES_OUT = ['source-han-sans-cn-light'];
 
 // Lists public/icons/*.svg so the gallery updates whenever you drop new icons in, minus the
 // brand icons the embedded build omits.
@@ -154,7 +159,11 @@ export default defineConfig(({ mode }) => ({
   // Relative asset URLs so the build works under any subpath (e.g. GitHub Pages
   // serves this app at /<repo-name>/, not at the domain root).
   base: './',
-  plugins: [iconsManifestPlugin(mode === 'makerworld'), makerlabPlugin(mode === 'makerworld')],
+  plugins: [
+    iconsManifestPlugin(mode === 'makerworld'),
+    makerlabPlugin(mode === 'makerworld'),
+    ...(mode === 'makerworld' ? [leaveOutFonts(EMBEDDED_LEAVES_OUT)] : []),
+  ],
   /*
     Build-time feature flag, `false` in every mode. Code fenced with `if (__KEYCAP_ARTWORK__)`
     folds to `if (false)` and those branches drop out of the bundle.

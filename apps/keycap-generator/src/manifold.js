@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import ManifoldModule from 'manifold-3d';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { csOf, extrude, withScope } from '@vostok/manifold';
+import { csOf, extrude, ringsOf, withScope } from '@vostok/manifold';
 import { weldPositions } from './meshUtils.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -83,62 +83,88 @@ function embolden(cs, bold, keep) {
   return grown;
 }
 
-/** One cross-section stood up as a prism from bottomZ to bottomZ + height. The caller owns the
- *  solid; what is made on the way is freed when it is done with, and by the scope if a step
- *  throws (a second free is a no-op there). */
-function prismOf(cs, bottomZ, height, bold) {
-  return withScope((keep) => {
-    const section = embolden(keep(cs), bold, keep);
-    const solidRaw = keep(extrude(api, section, height));
-    const solid = solidRaw.translate([0, 0, bottomZ]);
-    solidRaw.delete();
-    section.delete();
-    return solid;
-  });
-}
+/**
+ * The smallest gap or touch that survives being cut and written: a file keeps 0.0001 mm. Well
+ * under what a nozzle can draw, so an outline moved by it is the same outline.
+ */
+const SEAM_MM = 0.002;
 
-// 2D contours -> vertical prism spanning bottomZ .. bottomZ + height.
-// NonZero fill matches SVG and cleanly unions any self-overlapping paths.
-export function extrudePrism(contours, bottomZ, height, bold = 0) {
-  return prismOf(csOf(api, contours, 'NonZero'), bottomZ, height, bold);
+/**
+ * Whether an outline touches itself at a point: two of its corners on one spot, as written. Corners
+ * that follow each other onto one spot are only a very short side.
+ */
+function touchesItself(section) {
+  const seen = new Set();
+  for (const ring of ringsOf(section)) {
+    const spots = ring.map(([x, y]) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)}`);
+    for (let i = 0; i < spots.length; i++) {
+      if (spots[i] === spots[(i + 1) % spots.length]) continue;
+      if (seen.has(spots[i])) return true;
+      seen.add(spots[i]);
+    }
+  }
+  return false;
 }
 
 /**
- * Extrude a flat 2-D BufferGeometry (z ≈ 0, as produced by SVGLoader.pointsToStroke)
- * into a watertight solid Manifold spanning bottomZ .. bottomZ + height.
- *
- * Each triangle of the ribbon mesh becomes a tiny 2-D polygon contour, forced to CCW
- * winding. Feeding the whole set to CrossSection with the NonZero fill rule lets
- * Manifold union all overlapping triangles into one clean filled region — robust to
- * the miter-join self-overlaps that pointsToStroke produces (which broke the previous
- * boundary-edge wall builder, where shared edges got count ≥ 2 and walls never closed).
+ * The lines of a drawing as one clean outline. Each line comes as a ribbon of flat triangles
+ * (three's pointsToStroke) that overlap at the joins and, rounded, do not quite meet along their
+ * sides: united as they are they leave hairline slits, hundreds in some icons. Growing the whole by
+ * `SEAM_MM` and shrinking it back closes them, and the points that then say nothing are dropped.
  */
-export function extrudeStrokeGeom(flatGeom, bottomZ, height, bold = 0) {
-  const pos = flatGeom.getAttribute('position');
-  const idx = flatGeom.getIndex();
-
-  const contours = [];
-  const getTri = idx
-    ? (t) => [idx.array[t * 3], idx.array[t * 3 + 1], idx.array[t * 3 + 2]]
-    : (t) => [t * 3, t * 3 + 1, t * 3 + 2];
-  const nTris = (idx ? idx.array.length : pos.count) / 3;
-
-  for (let t = 0; t < nTris; t++) {
-    const [ia, ib, ic] = getTri(t);
-    const ax = pos.getX(ia), ay = pos.getY(ia);
-    const bx = pos.getX(ib), by = pos.getY(ib);
-    const cx = pos.getX(ic), cy = pos.getY(ic);
-    // Signed area: positive = CCW, negative = CW. Skip degenerate triangles.
-    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-    if (Math.abs(area) < 1e-12) continue;
-    contours.push(area > 0
-      ? [[ax, ay], [bx, by], [cx, cy]]
-      : [[ax, ay], [cx, cy], [bx, by]]);
+function ribbonSection(strokeGeoms, keep) {
+  const triangles = [];
+  for (const geom of strokeGeoms) {
+    const pos = geom.getAttribute('position');
+    const idx = geom.getIndex();
+    const corners = idx ? idx.count : pos.count;
+    const before = triangles.length;
+    for (let i = 0; i < corners; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => {
+        const v = idx ? idx.getX(i + k) : i + k;
+        return [pos.getX(v), pos.getY(v)];
+      });
+      // Signed area: positive = CCW, negative = CW. A triangle with none has nothing to add.
+      const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      if (Math.abs(area) < 1e-12) continue;
+      triangles.push(area > 0 ? [a, b, c] : [a, c, b]);
+    }
+    if (triangles.length === before) throw new Error('Stroke geometry produced no usable triangles.');
   }
+  if (!triangles.length) return null;
+  return keep(csOf(api, triangles, 'NonZero'));
+}
 
-  if (!contours.length) {
-    throw new Error('Stroke geometry produced no usable triangles.');
-  }
-
-  return prismOf(csOf(api, contours, 'NonZero'), bottomZ, height, bold);
+/**
+ * A legend's outline stood up as one prism from bottomZ to bottomZ + height: the filled shapes and
+ * the drawn lines together, or null when there is neither. The caller owns the solid.
+ *
+ * NonZero fill matches SVG and unions paths that cross. Fills and lines are united flat, before
+ * they are stood up: two prisms united as solids keep slivers where their walls cross.
+ *
+ * @param {Array<Array<[number, number]>>} contours  filled shapes, in mm
+ * @param {THREE.BufferGeometry[]} strokeGeoms  lines, as flat triangles in mm
+ */
+export function legendPrism(contours, strokeGeoms, bottomZ, height, bold = 0) {
+  return withScope((keep) => {
+    const lines = ribbonSection(strokeGeoms, keep);
+    let section = contours.length ? keep(csOf(api, contours, 'NonZero')) : lines;
+    if (!section) return null;
+    if (lines) {
+      const whole = section === lines ? lines : keep(section.add(lines));
+      const grown = keep(whole.offset(SEAM_MM, 'Miter', 2));
+      const back = keep(grown.offset(-SEAM_MM, 'Miter', 2));
+      section = keep(back.simplify(SEAM_MM));
+    }
+    if (section.isEmpty()) return null;
+    section = embolden(section, bold, keep);
+    // Thinned away to nothing: an empty solid, which takes nothing from the cap. Standing up an
+    // empty outline gives an invalid one instead, and the cap it is cut from comes out empty too.
+    if (section.isEmpty()) return api.Manifold.union([]);
+    // Two shapes that meet at a corner (a pixel letter's diagonals) share one upright edge between
+    // four walls, which no solid can have. A hair wider, they join there.
+    for (let i = 0; i < 3 && touchesItself(section); i++) section = keep(section.offset(SEAM_MM, 'Miter', 2));
+    const solid = keep(extrude(api, section, height));
+    return solid.translate([0, 0, bottomZ]);
+  });
 }

@@ -18,6 +18,25 @@ export function weldPositions(geom, tol = 1e-3) {
 }
 
 /**
+ * A loaded cap as the closed, indexed solid a file needs. The converted caps are indexed, but each
+ * face of the CAD model has vertices of its own, so no edge is shared: drawn it looks whole, in a
+ * file it is a shell of loose faces. Welded, a hair-thin triangle can end up with two corners on
+ * one vertex; it covers nothing, so it goes.
+ */
+export function closedSolid(geom) {
+  const g = weldPositions(geom);
+  const idx = g.getIndex().array;
+  const kept = [];
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [idx[i], idx[i + 1], idx[i + 2]];
+    if (a !== b && b !== c && c !== a) kept.push(a, b, c);
+  }
+  g.setIndex(kept);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
  * The transform that lays a profile out the way it has to be PRINTED, or null when the way
  * it's modelled is already the way it prints.
  *

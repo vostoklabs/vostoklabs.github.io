@@ -63,9 +63,17 @@ export function createExports(ctx) {
    * quiet reminder after. Every export path in this file ends here — single cap, blank cap,
    * A-Z batch, host or browser — because a path that forgets to call it is a silent export,
    * which is the thing the invariant exists to prevent. Both no-op inside a desktop host.
+   *
+   * Embedded, the licence is sold through the host, so the app's own offer opens instead: the
+   * kit's window links to other shops.
    */
   function nudgeLicense() {
-    if (ctx.pro()?.hasLicence?.()) return; // owns the lifetime licence: nothing left to pitch
+    const pro = ctx.pro();
+    if (pro?.hasLicence?.()) return; // owns the lifetime licence: nothing left to pitch
+    if (MAKERLAB) {
+      pro?.offerLicence?.();
+      return;
+    }
     licenseAfterExport({ lifetimeHref: BRAND.urls.keycapLifetimeLicence });
   }
 
@@ -237,7 +245,7 @@ export function createExports(ctx) {
       () => parts,
       baseName,
       carve.opts.singleColor
-        ? 'Exported 3MF ✓  Single-colour cap with an engraved legend, one filament.'
+        ? 'Exported 3MF ✓  Single-color cap with an engraved legend, one filament.'
         : `Exported 3MF ✓  Open in your slicer and assign ${count} filaments.`,
       `Keycap in ${count} colour${filaments === 1 ? '' : 's'}, made with the Keycap Legend Generator.`
     );
@@ -254,7 +262,7 @@ export function createExports(ctx) {
         return blankParts(shell, stem, capColor);
       },
       blankFileName(ctx.state().profileTag, ctx.state().unitId),
-      'Exported blank keycap ✓  Single-colour cap with no legend.',
+      'Exported blank keycap ✓  Single-color cap with no legend.',
       'Blank keycap, made with the Keycap Legend Generator.'
     );
   }

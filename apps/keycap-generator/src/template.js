@@ -16,7 +16,6 @@ export const TEMPLATE = `
     <!-- The frame (the panels, their scroll areas and the stage) is the kit's appShell(), built
          in mount.js. These holders carry what goes into each part. -->
     <div id="kcLeft">
-      <div id="keycapAppHeader"></div>
       <!-- The lifetime licence offer, on top of the rail (the paid build's host). -->
       <div id="kcLicenceMount"></div>
 
@@ -26,13 +25,14 @@ export const TEMPLATE = `
              app and the paid modes read and listen to it. -->
         <select id="profileSelect" hidden aria-hidden="true" tabindex="-1"></select>
         <div id="unitFieldMount"></div>
+        <!-- MX or low-profile MX stem (kit selectField, mount.js). -->
+        <div id="stemTypeMount"></div>
         <!-- Mode-specific controls belonging to this category (the paid modes' host). -->
         <div id="kcProfileExtra"></div>
         <!-- Per-profile print note, filled from index.json. No dismiss button: it's how the
              cap has to be printed, not a suggestion. -->
         <p class="profile-note" id="profileNote" hidden></p>
         <div id="homingBumpMount"></div>
-        <div id="exportBlankMount"></div>
       </div>
 
       <div data-rail="layout">
@@ -97,8 +97,6 @@ export const TEMPLATE = `
       <div data-rail="fit">
         <!-- Print-quality callout, built in mount.js from the kit's qualityCallout(). -->
         <div id="qualityCalloutMount"></div>
-        <!-- MX or low-profile MX stem (kit segmentedControl, mount.js). -->
-        <div id="stemTypeMount"></div>
         <!-- Stem fit tolerance (kit stepperRow), then the Keycap / Fit test switch right under the
              value it previews: pressing a real switch is the only way to answer "what number do
              I type" for this control. -->
@@ -106,11 +104,14 @@ export const TEMPLATE = `
         <div id="fitTestMount" class="kc-fit-row"></div>
         <!-- The fit test's step (kit segmentedControl, mount.js), shown only while it is open. -->
         <div id="fitTestStepMount" class="kc-fit-row" hidden></div>
-        <p class="fit-help" id="fitTestNote" hidden>Fit test shows the stems only. Legend and placement settings wait until you switch back to Keycap.</p>
+        <p class="fit-help" id="fitTestNote" hidden>Only the stems are shown and printed. Switch back to Keycap for the legend and its settings.</p>
         <!-- Print settings: what the exported 3MF tells the slicer (kit segmentedControl). -->
         <div id="printSettingsMount"></div>
       </div>
     </div>
+
+    <!-- Undo, redo and Reset, pinned under the settings (mount.js). -->
+    <div id="keycapHistory"></div>
 
     <!-- Bottom-left credit strip: who made this, and what changed. The kit's
          panelCredit(), pinned under the left panel's scroll area. -->

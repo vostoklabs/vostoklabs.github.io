@@ -151,7 +151,7 @@ export function carveReport({ footprints, top, surfaceVariation, through, single
     : through
     ? `Ready · ${word} ${sizes} · shine-through: legend + stem print in the legend filament (use transparent to light up).`
     : single
-      ? `Ready · ${word} ${sizes} · single colour: legend engraved ${depth} mm deep, prints in one filament.`
+      ? `Ready · ${word} ${sizes} · single color: legend engraved ${depth} mm deep, prints in one filament.`
       : `Ready · ${word} ${sizes} · ${depth} mm deep.`;
   // Walls cut shorter than the stem (Wall height): the cap stands on its stem, its walls in the
   // air. The raised line above already says it its own way.

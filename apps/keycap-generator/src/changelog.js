@@ -13,6 +13,19 @@
 */
 export const CHANGELOG = [
   {
+    date: '2026-12-24',
+    changes: [
+      { kind: 'added', text: 'A phone layout: the keycap first, Download always in reach, and the settings behind one button.' },
+      { kind: 'changed', text: 'Fit test shows only the settings that change the test print.' },
+      { kind: 'changed', text: 'The stem type is under Keycap.' },
+      { kind: 'changed', text: 'Export blank keycap sits under the main download button.' },
+      { kind: 'fixed', text: 'A saved wide key opens with its legend at the size and place you gave it.' },
+      { kind: 'fixed', text: 'A project with a keycap this version does not have says so.' },
+      { kind: 'fixed', text: 'The view stays still while you try stem fits in Fit test.' },
+      { kind: 'fixed', text: 'Blank keycaps and icon legends export as clean, closed solids.' },
+    ],
+  },
+  {
     date: '2026-10-08',
     changes: [
       { kind: 'added', text: 'Round, round tapered and square caps.' },

@@ -113,6 +113,8 @@ const lock = app.createRebuildLock(loop, () => loop.request());
 const alphabetButton = { disabled: false, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; } };
 const elements = { alphabetSet: alphabetButton };
 const statuses = [];
+/** The embedded app's own panel, when a check stands one up: it holds the licence offer. */
+let pro = null;
 const COVER = `data:image/png;base64,${'C'.repeat(200)}`;
 const exportsApi = app.createExports({
   $: (id) => elements[id],
@@ -121,7 +123,7 @@ const exportsApi = app.createExports({
   setBusy: () => {},
   busyText: () => {},
   cover: () => COVER,
-  pro: () => null,
+  pro: () => pro,
   begin: lock.begin,
   end: lock.end,
   busy: lock.held,
@@ -239,11 +241,20 @@ const broke = await hostAnswering(() => { throw new Error('MakerLab SDK not read
 check('MakerLab throws anything else: a failure too, never an unhandled rejection',
   broke.statuses.at(-1) === 'err:Export failed: MakerLab SDK not ready' && !broke.nudges, told(broke));
 
+// Inside MakerLab the licence is sold through the host: the website's window, with its links to
+// other shops, never opens there.
+let offers = 0;
+pro = { hasLicence: () => false, offerLicence: () => { offers++; } };
 const sent = await hostAnswering(() => ({ success: true, format: 'obj' }));
-check('MakerLab answers sent: "Sent the keycap to MakerLab", the host\'s success toast and the licence nudge',
+check('MakerLab answers sent: "Sent the keycap to MakerLab", the host\'s success toast and the app\'s own licence offer',
   sent.statuses.at(-1) === ':Sent the keycap to MakerLab' && sent.sdkToasts.length === 1
-    && sent.sdkToasts[0].type === 'success' && sent.sdkToasts[0].message === 'Exported the keycap' && sent.nudges === 1,
-  told(sent));
+    && sent.sdkToasts[0].type === 'success' && sent.sdkToasts[0].message === 'Exported the keycap' && offers === 1,
+  `${told(sent)}; offers ${offers}`);
+check('…and not the website\'s licence window', sent.nudges === 0, told(sent));
+pro = { ...pro, hasLicence: () => true };
+await hostAnswering(() => ({ success: true, format: 'obj' }));
+check('…and neither for someone who holds the licence', offers === 1, `offers ${offers}`);
+pro = null;
 
 loop.dispose();
 console.log(failures ? `\n${failures} FAILED, ${passes} passed` : `\nall ${passes} export path checks pass: every button writes the golden's files, under their names`);

@@ -29,19 +29,11 @@
          row: Help / Light mode) is pushed off-screen. That is appShell({ contained }) in
          mount.js; and with the bar outside it, the shell has no bar row (`--no-topbar`), which
          would otherwise soak up every spare pixel as blank space under the panels. */
-      /* Below the kit's stacking breakpoint the PAGE scrolls, so nothing above may pin
-         itself to the viewport. Above it the panels scroll individually and the height chain
-         further up is exactly right — which is why this is scoped rather than removed.
-
-         Measured before this rule, at 390px: the four stacked rows were squeezed into one
-         screen, leaving the settings column 165px tall with the whole of Placement & size
-         inside it, the stage 165px, and `body { overflow: hidden }` swallowing the rest. */
-      @media (max-width: 760px) {
+      /* Under 900px the kit's phone layout scrolls the page, so nothing above may pin itself to
+         the window or clip it: the pinned Download bar sticks to the page. */
+      @media (max-width: 900px) {
         html, body { height: auto; }
-        body { height: auto; min-height: 100dvh; overflow: visible; }
-        .kc-root { height: auto; min-height: 0; overflow: visible; flex: 0 1 auto; }
-        /* The stage needs a real height of its own once it is a row rather than a column. */
-        #viewport { min-height: 46vh; }
+        .kc-root { overflow: visible; }
       }
       #viewport { position: relative; min-width: 0; overflow: hidden; background: var(--bg); }
       #viewport canvas { display: block; width: 100%; height: 100%; }
@@ -130,9 +122,14 @@
       #iconSearchClear:hover { color: var(--text); background: var(--panel); }
       #iconCount { font-size: 11px; color: var(--muted); margin: 0 0 8px; }
       #gallery {
-        display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
-        max-height: 42vh; overflow-y: auto; padding-right: 4px;
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+        max-height: 42vh; overflow: hidden auto; padding-right: 4px;
         align-content: start;
+      }
+      /* Beside the stage it takes what the panel has left over the footer, so the panel itself
+         does not scroll round it. */
+      @media (min-width: 901px) {
+        #gallery { max-height: max(180px, calc(100dvh - 540px)); }
       }
       #gallery::-webkit-scrollbar { width: 8px; }
       #gallery::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
@@ -322,9 +319,8 @@
       .fit-help strong { color: var(--text); }
       /* The rows the Fit test switch and its step sit in: placement only, on our own element. */
       .kc-fit-row { margin-top: 10px; }
-      /* Controls that only shape a keycap, while Fit test shows stems. `inert` (mount.js,
-         setFitTestLock) is what stops them; this only says so. */
-      .kc-fit-locked { opacity: .4; transition: opacity var(--dur-hover) var(--ease-standard); }
+      /* The licence offer sits over the rail, which runs edge to edge. */
+      #kcLicenceMount:has(> :not([hidden])) { padding: var(--space-4) var(--space-4) 0; }
 
       /* Section header with an inline reset control */
       .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
@@ -348,13 +344,6 @@
       code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 
 
-      /* The credit strip is the kit's panelCredit(), pinned outside the left panel's
-         scroll area so it stays in the bottom corner. Empty only if a host removed it. */
-      #keycapCredit:empty { display: none; }
-      /* Undo, back to the start, redo: over the credit strip, the width of the panel. */
-      #keycapCredit > .kc-history { padding: var(--space-3) var(--space-4) 0; }
-
-
       /* Open-a-project list — desktop host only, where saved projects are real stored
          things rather than a JSON file the user has to keep track of themselves. */
       .kc-project-list { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
@@ -375,11 +364,10 @@
       }
       .switch-row[hidden], .switch-block[hidden], .profile-note[hidden] { display: none; }
 
-      /* These two used to carry `style="margin-top:…"` in the markup. A style ATTRIBUTE needs
+      /* This used to be a `style="margin-top:…"` in the markup. A style ATTRIBUTE needs
          `style-src 'unsafe-inline'` under a strict CSP even when the markup was written by our
-         own script. Two rules here avoid it. (Setting .style.* from JS is CSSOM, not an inline
+         own script. A rule here avoids it. (Setting .style.* from JS is CSSOM, not an inline
          style, and is unaffected.) */
-      #exportBlank { margin-top: 16px; }
       #alphabetSet { margin-top: 8px; }
 
       /* The shine-through guide: three pictures, a line under each. */

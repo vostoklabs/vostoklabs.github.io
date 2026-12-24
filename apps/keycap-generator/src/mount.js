@@ -25,7 +25,7 @@ import {
   button, dropZone, toast, themeColorHex, captureCover, stageStatus,
   nudgePad, busyChip, panelCredit, paletteRow, segmentedControl, readProjectFile, appShell, sliderRow,
   toggleSwitch, settingsRail, stageTools, stageRow, previewBar, stepperRow, selectField, iconButton, el,
-  fontChooser, historyControls,
+  fontChooser, historyControls, buttonRow, phoneShell, closeAllDrawers,
 } from '@vostok/ui-kit';
 import { mountPlatePicker, loadPlateChoice, getPlate } from '@vostok/plates';
 import { createViewer } from '@vostok/viewer';
@@ -88,7 +88,11 @@ export function mount(container, host) {
 
   /** Scoped to the container: two generators can be mid-teardown and mid-mount at once,
    *  and a bare getElementById would happily find the other one's node. */
-  const $ = (id) => container.querySelector(`#${id}`);
+  const $ = (id) => find(`#${id}`);
+  /** On a phone the settings open in a drawer on <body>, outside the container: what is not in the
+   *  container is looked for in them (`settings`, once it is built). */
+  let settingsRoot = null;
+  const find = (selector) => container.querySelector(selector) ?? settingsRoot?.querySelector(selector) ?? null;
 
   /* The frame is the kit's appShell(); the template holds what goes in it, and each holder is
      emptied into its part. `contained`: the frame fills the box it is mounted in, under the
@@ -102,7 +106,15 @@ export function mount(container, host) {
   };
   const appFrame = appShell({
     contained: true,
-    left: { scroll: takeChildren('kcLeft'), credit: $('keycapCredit') },
+    left: {
+      compact: true,
+      // The host page already shows the app's name, so in that build there is no header; the
+      // byline is in the credit strip at the foot of the panel.
+      header: MAKERLAB ? undefined : [generatorHeader({ title: 'Keycap Legend Generator', hideCredit: true })],
+      scroll: takeChildren('kcLeft'),
+      footer: [$('keycapHistory')],
+      credit: $('keycapCredit'),
+    },
     stage: takeChildren('kcStage'),
     right: { scroll: takeChildren('kcRight'), footer: [$('keycapFooter')] },
   });
@@ -131,9 +143,11 @@ export function mount(container, host) {
   const railHolders = RAIL_ITEMS.map((it) => container.querySelector(`[data-rail="${it.id}"]`));
   const settings = settingsRail({
     label: 'Keycap settings',
+    flush: true,
     items: RAIL_ITEMS.map((it, i) => ({ ...it, body: [...railHolders[i].children] })),
   });
   railHolders[0].before(settings);
+  settingsRoot = settings;
   for (const h of railHolders) h.remove();
 
   // The size dropdown: the kit's, with the id the app and the paid modes find it by.
@@ -242,25 +256,6 @@ export function mount(container, host) {
             'No credit or attribution required',
           ],
         },
-      }));
-    }
-  }
-
-  // Mount header and footer components
-  const oldHeader = $('keycapAppHeader');
-  if (oldHeader) {
-    if (MAKERLAB) {
-      // The host page already shows the app's name, so in this build the header simply
-      // goes — the credit strip pinned at the foot of the panel (panelCredit, below) carries
-      // the byline in both builds now.
-      oldHeader.remove();
-    } else {
-      oldHeader.replaceWith(generatorHeader({
-        title: 'Keycap Legend Generator',
-        description: 'Pick an icon or letter, size it, export a two-color 3MF.',
-        // The byline lives in the credit strip at the foot of this panel. Saying "Made by
-        // Vostok Labs" at both ends of one column is one time too many.
-        hideCredit: true,
       }));
     }
   }
@@ -635,8 +630,8 @@ export function mount(container, host) {
     const r = $(rangeId);
     const n = $(numId);
     n.value = r.value;
-    r.addEventListener('input', () => { n.value = r.value; onChange(); });
-    n.addEventListener('input', () => { r.value = n.value; onChange(); });
+    r.addEventListener('input', () => { n.value = r.value; keepPlacement(); onChange(); });
+    n.addEventListener('input', () => { r.value = n.value; keepPlacement(); onChange(); });
     return {
       get: () => parseFloat(r.value),
       set: (v) => { r.value = v; n.value = v; },
@@ -673,11 +668,20 @@ export function mount(container, host) {
     emphasis: 'secondary',
     block: true,
     icon: ICONS.download,
-    title: 'The bare cap and stem, no legend, in one colour',
+    title: 'The bare cap and stem, no legend, in one color',
   });
   exportBlankBtn.id = 'exportBlank';
   exportBlankBtn.disabled = true;
-  $('exportBlankMount').replaceWith(exportBlankBtn);
+  exportPanelEl.after(exportBlankBtn); // the other file there is to take, under the first
+
+  /* A narrow window: the picture first, then the legend with Download pinned to the bottom, and
+     the settings behind a Settings button. Here, once the footer holds everything it will hold,
+     because it is split for a phone and has to go back together as it was. */
+  const panelParts = (side) => {
+    const panel = appFrame.root.querySelector(`.vl-panel--${side}`);
+    return { panel, scroll: panel.querySelector('.vl-panel__scroll'), footer: panel.querySelector('.vl-panel__footer') };
+  };
+  cleanups.push(phoneShell(appFrame.root, panelParts('left'), panelParts('right')));
 
   const alphabetSetBtn = button({ label: 'Get full alphabet set', emphasis: 'secondary', block: true });
   alphabetSetBtn.id = 'alphabetSet';
@@ -709,7 +713,7 @@ export function mount(container, host) {
   const C = {
     size: kitSlider('size', 'sizeRowMount',
       { label: 'Size', min: 3, max: 16, step: 0.1, value: 8, unit: 'mm', help: 'The legend’s longer side.' },
-      () => { rememberTextHeight(); scheduleRegen(); }),
+      () => { keepPlacement(); rememberTextHeight(); scheduleRegen(); }),
     depth: kitSlider('depth', 'depthRowMount',
       { label: 'Depth', min: 0.2, max: 1.5, step: 0.05, value: 0.5, unit: 'mm', help: 'How deep the legend goes into the top.' },
       scheduleRegen),
@@ -802,7 +806,8 @@ export function mount(container, host) {
   const FIT_TEST_IDLE_EXPORT_LABEL = MAKERLAB ? 'Export 3MF' : 'Download 3MF';
   let fitTestActive = false;
   let fitTestPieces = null;       // the last built row's pieces, kept for export
-  let fitTestSavedCamera = null;  // camera position/target from just before entering
+  let fitTestSavedCamera = null;  // camera position/target, and the view, from just before entering
+  let fitFrame = null;            // where the camera frames the row, once it has been framed
 
   /** Pooled meshes for the fit-test row, sharing capMat so a colour change follows for free —
    *  exactly like the real stem already does. Sized to whatever the current row needs: one
@@ -832,12 +837,12 @@ export function mount(container, host) {
   }
 
   const fitStepControl = segmentedControl({
-    label: 'Fit test step',
-    options: FIT_TEST_STEP_OPTIONS.map((s) => ({ value: s.toFixed(2), label: `${s.toFixed(2)} mm` })),
+    label: 'Fit test step, mm',
+    options: FIT_TEST_STEP_OPTIONS.map((s) => ({ value: s.toFixed(2), label: s.toFixed(2) })),
     value: FIT_TEST_STEP_MM.toFixed(2),
     onChange: (v) => { fitTestStep = Number(v); renderFitTest(); },
   });
-  // In a row of its own (.kc-fit-row in style.css), which setFitTestLock shows while Fit test is open.
+  // In a row of its own (.kc-fit-row in style.css), which showForFitTest shows while Fit test is open.
   const fitStepRow = $('fitTestStepMount');
   fitStepRow.append(fitStepControl);
 
@@ -856,9 +861,11 @@ export function mount(container, host) {
     return g;
   }
 
-  /** (Re)build the row for the current ladder and cap, and reframe the camera on it. Cheap
-   *  enough (a handful of small booleans) to run with no busy chip, same as applyStemTolerance. */
-  function renderFitTest() {
+  /** (Re)build the row for the current ladder and cap. Cheap enough (a handful of small booleans)
+   *  to run with no busy chip, same as applyStemTolerance. The camera frames the row once, when it
+   *  opens; `newCap` (another profile or size) follows it by frameCap's rule. A new tolerance or
+   *  step never moves the camera. */
+  function renderFitTest({ newCap = false } = {}) {
     if (!fitTestActive || !baseStemGeometry || !meta) return;
     let pieces;
     try {
@@ -907,9 +914,10 @@ export function mount(container, host) {
     );
 
     const dist = framedDistance(Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) / 2);
-    const target = new THREE.Vector3(0, (maxZ - minZ) / 2, 0);
-    controls.target.copy(target);
-    camera.position.copy(target).add(new THREE.Vector3(0.5, 0.45, 0.75).multiplyScalar(dist));
+    const prev = fitFrame;
+    fitFrame = { target: new THREE.Vector3(0, (maxZ - minZ) / 2, 0), dist };
+    if (!prev) aimCamera();
+    else if (newCap) followFrame({ position: camera.position, target: controls.target }, prev, fitFrame);
   }
 
   /** proPanel.paint() relabels the footer on every Pro mode/tab change and does not know Fit
@@ -927,27 +935,18 @@ export function mount(container, host) {
    *  - the whole `printGroup` (cap, legend, stem, every extra legend) is hidden, so whatever a
    *    rebuild sets on a single mesh's `.visible`, none of it can draw;
    *  - `canRegen()` declines while this is open, so no rebuild runs in the first place;
-   *  - the controls that only shape a keycap (the legend picker, placement, the cap toggles,
-   *    the blank export) are `inert` and dimmed, so they cannot be used and say so.
-   * Profile and size stay live (they change the stem under test), and so do the stem stepper,
-   * the colours and Print settings, which all apply to the test pieces too.
+   *  - the controls that only shape a keycap (the legend picker, placement, style, font, homing
+   *    bump, legend color, the blank export) are hidden while it is open.
+   * Profile and size stay (they change the stem under test), and so do the stem stepper, the
+   * keycap color and Print settings, which all apply to the test pieces too.
    */
-  function setFitTestLock(on) {
-    const locked = [
-      container.querySelector('.legend-section'),
-      settings.panel('legend'),
-      settings.panel('style'),
-      settings.panel('font'),
-      $('exportBlank'),
-    ];
-    for (const node of locked) {
-      if (!node) continue;
-      node.inert = on;
-      node.classList.toggle('kc-fit-locked', on);
-    }
-    const note = $('fitTestNote');
-    if (note) note.hidden = !on;
+  function showForFitTest(on) {
+    for (const id of ['legend', 'style', 'font']) settings.setVisible(id, !on);
+    container.querySelector('.legend-section').hidden = on;
+    $('fitTestNote').hidden = !on;
     fitStepRow.hidden = !on;
+    showColorRows();
+    applyModeVisibility();
   }
 
   function enterFitTest() {
@@ -966,8 +965,9 @@ export function mount(container, host) {
     if (!baseStemGeometry) { fitTestControl.setValue('cap'); return; }
     fitTestActive = true;
     printGroup.visible = false; // a carve already asked for declines when its turn comes
-    setFitTestLock(true);
-    fitTestSavedCamera = { position: camera.position.clone(), target: controls.target.clone() };
+    showForFitTest(true);
+    fitTestSavedCamera = { position: camera.position.clone(), target: controls.target.clone(), view: stageView };
+    fitFrame = null;
     if (exportBtn) exportBtn.textContent = FIT_TEST_EXPORT_LABEL;
     renderFitTest();
   }
@@ -978,17 +978,17 @@ export function mount(container, host) {
     ensureFitTestMeshes(0);
     fitTestPieces = null;
     fitTestControl.setValue('cap'); // a no-op if this IS how we got here (the user clicked it)
-    setFitTestLock(false);
+    showForFitTest(false);
     // The cap's own meshes kept whatever visibility their last rebuild gave them (single colour,
     // shine-through, extra legends), so showing the group is enough; the rebuild below then
     // applies anything that changed while the fit test was open.
     printGroup.visible = true;
     if (exportBtn) exportBtn.textContent = FIT_TEST_IDLE_EXPORT_LABEL;
-    if (fitTestSavedCamera) {
+    if (fitTestSavedCamera?.view === stageView) {
       camera.position.copy(fitTestSavedCamera.position);
       controls.target.copy(fitTestSavedCamera.target);
-      fitTestSavedCamera = null;
-    }
+    } else aimCamera(); // Top or 3D was pressed meanwhile: that view, of the keycap
+    fitTestSavedCamera = null;
     scheduleRegen();
   }
 
@@ -1196,7 +1196,7 @@ export function mount(container, host) {
     variant: 'tiles',
     columns: 2,
     label: 'Style',
-    help: 'How the legend is made: flush in a second colour, standing on the top, carved in one colour, or carved through to light up.',
+    help: 'How the legend is made: flush in a second color, standing on the top, carved in one color, or carved through to light up.',
     options: [
       { value: 'flush', label: 'Flush', image: styleDrawing('<rect x="48" y="30" width="24" height="5" fill="#5b9dff"/>') },
       { value: 'raised', label: 'Raised', image: styleDrawing('<rect x="48" y="22" width="24" height="8" fill="#5b9dff"/>') },
@@ -1213,7 +1213,7 @@ export function mount(container, host) {
   shineGuideBtn.hidden = true;
   shineGuideBtn.addEventListener('click', () => {
     const steps = [
-      ['cutaway', 'Print the legend and the stem in clear filament (transparent PLA or PETG). The cap can be any opaque colour.'],
+      ['cutaway', 'Print the legend and the stem in clear filament (transparent PLA or PETG). The cap can be any opaque color.'],
       ['parts', 'The file already puts the legend and the stem on filament 2. In the slicer, load the clear filament as filament 2.'],
       ['lit', 'On a keyboard with lights under the keys, the light comes up the stem and out through the legend.'],
     ];
@@ -1350,12 +1350,16 @@ export function mount(container, host) {
     C.depth.row.hidden = raised || $('through').checked;
     shineGuideBtn.hidden = !$('through').checked;
     stylePicker.setValue(raised ? 'raised' : $('through').checked ? 'through' : $('single').checked ? 'engraved' : 'flush');
-    // Both: the hidden input is what a paid mode reads, the row is what the user sees. Only
-    // disabling the input left the swatches live in single-colour mode, offering a choice
-    // that no longer prints.
-    $('logoColor').disabled = $('single').checked;
-    logoColorRow.setDisabled($('single').checked);
+    $('logoColor').disabled = $('single').checked; // what a paid mode reads
+    showColorRows();
     updateStemMaterial();
+  }
+
+  /** The legend's color row, and a paid mode's rows beside it, only while a legend prints in them:
+   *  an engraved one is the keycap's filament, and Fit test has none. */
+  function showColorRows() {
+    logoColorRow.hidden = $('single').checked || fitTestActive;
+    $('kcColorsExtra').hidden = fitTestActive;
   }
 
   /**
@@ -1377,6 +1381,7 @@ export function mount(container, host) {
   }
 
   function resetPlacement() {
+    keepPlacement();
     C.size.set(DEFAULTS.size);
     textHeightMM = null; // text starts again from the default, as tall as it fits
     fitTextSize();
@@ -1655,6 +1660,7 @@ export function mount(container, host) {
       lastIconSelection = { el, getText, name, kind };
       legendSourceState = kind === 'svg' ? { type: 'svg', name, svg: text } : { type: 'icon', name };
       updateSizeMax();
+      placeLoaded();
       regenNow();
     } catch (e) {
       console.error(e);
@@ -1755,6 +1761,7 @@ export function mount(container, host) {
       legendSourceState = { type: 'letter', text, fontId: currentFontId };
       updateSizeMax();
       fitTextSize();
+      placeLoaded();
       // Fit test declines the rebuild (canRegen), so nothing would ever replace this line and it
       // would sit over the fit-test status for good. The letter still applies on the way out.
       if (!fitTestActive) setStatus('Generating letter…');
@@ -2048,8 +2055,9 @@ export function mount(container, host) {
    *  down at the top, 3D from the front and above. Orbiting stays free in both. */
   let camFrame = null;
   function aimCamera() {
-    if (!camFrame) return;
-    const { target, dist } = camFrame;
+    const frame = fitTestActive ? fitFrame : camFrame;
+    if (!frame) return;
+    const { target, dist } = frame;
     controls.target.copy(target);
     if (stageView === 'top') camera.position.set(target.x, target.y + dist, target.z + dist * 0.001);
     else camera.position.copy(target).add(new THREE.Vector3(0.5, 0.45, 0.75).multiplyScalar(dist));
@@ -2061,18 +2069,22 @@ export function mount(container, host) {
    * that the angle and zoom someone chose are theirs, so a cap of about the same size (another
    * profile, a new cap size, a different stem) leaves the camera exactly where it is. Only a cap
    * that would no longer fit, or would look lost, is re-framed, and then from the same angle at
-   * the same relative zoom.
+   * the same relative zoom. While Fit test has the stage, it is the view it will hand back that
+   * follows the cap (exitFitTest).
    */
   function frameCap(target, dist) {
     const prev = camFrame;
     camFrame = { target, dist };
     if (!prev) { aimCamera(); return; }
-    const ratio = dist / prev.dist;
+    followFrame(fitTestSavedCamera ?? { position: camera.position, target: controls.target }, prev, camFrame);
+  }
+  /** Move a view from one frame to the next, unless the two are about the same size. */
+  function followFrame(view, prev, next) {
+    const ratio = next.dist / prev.dist;
     if (ratio > 0.8 && ratio < 1.25) return;
-    const offset = camera.position.clone().sub(controls.target).multiplyScalar(ratio);
-    controls.target.copy(target);
-    camera.position.copy(target).add(offset);
-    controls.update();
+    const offset = view.position.clone().sub(view.target).multiplyScalar(ratio);
+    view.target.copy(next.target);
+    view.position.copy(next.target).add(offset);
   }
 
   /**
@@ -2153,7 +2165,7 @@ export function mount(container, host) {
       // Text keeps its letter height and grows on a wider cap (fitTextSize). Anything else keeps
       // its size while it still fits the new cap; one that does not starts from this cap's own
       // size, and says so, rather than the slider simply jumping.
-      if (!fitTextSize()) {
+      if (!fitTextSize() && loadedProject?.size == null) {
         const previousSize = C.size.get();
         const max = legendSizeMax(currentLegend?.box ?? null, meta.topExtent);
         if (!previousSize || previousSize > max + 1e-6) {
@@ -2168,6 +2180,7 @@ export function mount(container, host) {
     // Nudge range follows the cap so the legend can reach the edges of wide caps/spacebars.
     setNudgeRange('offx', 'offxNum', Math.max(5, Math.ceil((meta.bbox.max[0] - meta.bbox.min[0]) / 2)));
     setNudgeRange('offy', 'offyNum', Math.max(5, Math.ceil((meta.bbox.max[1] - meta.bbox.min[1]) / 2)));
+    placeLoaded(); // the limits are this cap's from here on
 
     applyLetterLimit(); // longer legends on bigger caps
     $('exportBlank').disabled = false; // blank export needs only the shell, ready now
@@ -2180,7 +2193,7 @@ export function mount(container, host) {
     fitTestControl?.setOptionVisible('fit', !!baseStemGeometry);
     if (fitTestActive) {
       if (!baseStemGeometry) exitFitTest();
-      else renderFitTest(); // profile/size switch while open: rebuild against the new stem
+      else renderFitTest({ newCap: !retrim }); // profile/size switch while open: rebuild against the new stem
     }
   }
 
@@ -2193,6 +2206,12 @@ export function mount(container, host) {
   // Load a different keycap (profile/size) and rebuild the current legend on it.
   /** Cap loads in flight: an undo's settle waits for them (settleApply). */
   let capLoads = 0;
+  let legendLoads = 0;
+  /** What a project being loaded still asks for (placeLoaded); null when nothing is loading. */
+  let loadedProject = null;
+  /** Are the opening keycap and legend in (boot)? A project opened before that waits here. */
+  let opened = false;
+  let earlyProject = null;
   async function switchKeycap(file, label) {
     capLoads++;
     // The chip is ours only while the single cap is what's on screen. Behind a Pro mode's board
@@ -2213,6 +2232,7 @@ export function mount(container, host) {
       capLoads--;
       unitSelect.disabled = false;
       profileSelect.disabled = false;
+      finishLoad();
     }
   }
 
@@ -2253,8 +2273,8 @@ export function mount(container, host) {
    * the board, competing with it for the same Manifold instance.
    */
   let singleCapSuspended = false;
-  /** The undo row (built with the credit strip, below); hidden while a board owns the stage. */
-  let historyRow = null;
+  /** Undo, redo and Reset (built with the credit strip, below); hidden while a board owns the stage. */
+  let undoRow = null;
   function setStageOwner(owner) {
     const pro = owner === 'pro';
     // Full set taking the stage always force-exits Fit test cleanly first — a stage-owning
@@ -2266,7 +2286,7 @@ export function mount(container, host) {
     const metaEl = $('meta');
     if (metaEl) metaEl.hidden = pro; // describes one cap; meaningless for a board
     viewBar.root.hidden = pro; // aims the single cap's camera; a board has its own
-    if (historyRow) historyRow.hidden = pro; // undo is the single cap's
+    if (undoRow) undoRow.parentElement.hidden = pro; // the footer under the settings: undo is the single cap's
     if (pro) {
       // Any rebuild still queued will now decline, so the chip it was going to clear has to be
       // put away here — before the mode starts using it for progress of its own.
@@ -2285,18 +2305,20 @@ export function mount(container, host) {
    * The Pro keyboard set reuses this whole panel, so rather than a second sidebar it hides
    * the handful of controls a board has no answer for: the size dropdown (a board's widths
    * are per key), the A–Z batch (a different feature), the blank-cap export (one cap), and
-   * the homing bump (chosen per key there, not for all sixty-one).
+   * the homing bump (chosen per key there, not for all sixty-one). Fit test has no use for the
+   * last two either: it shows stems.
    */
   let singleOnlyVisible = true;
   function applyModeVisibility() {
     const show = singleOnlyVisible;
-    for (const id of ['kcUnitField', 'alphabetBlock', 'exportBlank']) {
+    for (const id of ['kcUnitField', 'alphabetBlock']) {
       const node = $(id);
       if (node) node.hidden = !show;
     }
+    $('exportBlank').hidden = !show || fitTestActive;
     const bumpRow = $('homingBumpRow');
     // Two independent reasons to hide it; the profile's is not the mode's to overwrite.
-    if (bumpRow) bumpRow.hidden = !show || currentProfile?.homingBump === false;
+    if (bumpRow) bumpRow.hidden = !show || fitTestActive || currentProfile?.homingBump === false;
     settings.refresh(); // a mode shows or hides a whole category (Layout) when it switches
   }
 
@@ -2446,7 +2468,8 @@ export function mount(container, host) {
   if (MAKERLAB) {
     if ($('kcModeTabs')) {
       proPanel = mountProFeatures({
-        container,
+        // The modes only look elements up in it, and on a phone some are in the settings drawer.
+        container: { querySelector: find },
         // The shell's own anchors. The Pro modes render INTO these rather than into an
         // overlay of their own, which is the whole point: one set of panels, one look.
         hosts: {
@@ -2740,23 +2763,25 @@ export function mount(container, host) {
   let historyApplyTimer = null;
   let historyNoteTimer = null;
   const historyStep = () => { const s = collectState(); delete s.legend; return JSON.stringify(s); };
-  historyRow = historyControls({
-    onUndo: () => historyGo(-1),
-    onRedo: () => historyGo(1),
-    onRefresh: () => historyGo(0),
-    labels: { refresh: 'Back to how this session started' },
+  const historyRow = historyControls({ onUndo: () => historyGo(-1), onRedo: () => historyGo(1) });
+  const resetBtn = button({
+    label: 'Reset',
+    icon: ICONS.rotateLeft,
+    emphasis: 'secondary',
+    title: 'Back to how this session started',
+    disabled: true,
+    onClick: () => historyGo(0),
   });
-  historyRow.classList.add('kc-history');
+  undoRow = buttonRow(historyRow, resetBtn);
+  $('keycapHistory').replaceWith(undoRow);
   function paintHistory() {
-    historyRow.setState({
-      canUndo: historyPast.length > 0,
-      canRedo: historyFuture.length > 0,
-      canRefresh: historyStart != null && historyNow !== historyStart,
-    });
+    historyRow.setState({ canUndo: historyPast.length > 0, canRedo: historyFuture.length > 0 });
+    resetBtn.setDisabled(historyStart == null || historyNow === historyStart);
   }
   /** Record the settled state as one step, unless it is the step already on screen. */
   function noteChange() {
     if (singleCapSuspended || !currentLegend) return;
+    if (loadedProject) { scheduleNote(); return; } // half loaded is not a step
     if (historyApplying) { settleApply(); return; }
     const now = historyStep();
     if (historyNow == null) { historyNow = historyStart = now; paintHistory(); return; }
@@ -2778,7 +2803,7 @@ export function mount(container, host) {
   function settleApply() {
     clearTimeout(historyApplyTimer);
     historyApplyTimer = setTimeout(() => {
-      if (capLoads > 0) { settleApply(); return; }
+      if (capLoads > 0 || legendLoads > 0) { settleApply(); return; }
       historyApplying = false;
       historyNow = historyStep();
       paintHistory();
@@ -2829,9 +2854,8 @@ export function mount(container, host) {
     clearTimeout(historyNoteTimer);
   });
   for (const id of ['capColor', 'logoColor']) $(id).addEventListener('input', scheduleNote);
-  $('keycapCredit')?.append(historyRow);
 
-  $('keycapCredit')?.append(panelCredit({
+  $('keycapCredit').replaceWith(panelCredit({
     // The name goes in both builds. Two lines is the shape of this strip — it is what fills
     // its left half and leaves the right half for the button.
     title: 'Keycap Legend Generator',
@@ -2862,12 +2886,14 @@ export function mount(container, host) {
   let currentProjectId;
 
   function collectState() {
+    // The first legend's placement, which is parked while the sliders show another legend's.
+    const p = placementOverride;
     const projectState = {
-      size: C.size.get(),
-      depth: C.depth.get(),
-      rot: C.rot.get(),
-      offx: parseFloat($('offx').value),
-      offy: parseFloat($('offy').value),
+      size: p ? p.sizeMM : C.size.get(),
+      depth: p ? p.depth : C.depth.get(),
+      rot: p ? p.rotationDeg : C.rot.get(),
+      offx: p ? p.offsetX : parseFloat($('offx').value),
+      offy: p ? p.offsetY : parseFloat($('offy').value),
       stemTol: stemTolValue,
       capLower: capTrim.lowerMM,
       stemRecess: capTrim.recessMM,
@@ -2989,6 +3015,7 @@ export function mount(container, host) {
       currentProjectId = project.id;
       setStatus(`Opened "${project.name}" ✓`);
     } catch (err) {
+      arrivingWith = null; // it never came, so the session starts from the opening keycap
       console.error(err);
       setStatus(`Could not open: ${err.message || err}`, 'err');
     }
@@ -3009,33 +3036,113 @@ export function mount(container, host) {
     suggestName: () => currentLegend?.name || 'Keycap',
   });
 
+  /** The project the host opens the session with, until it is applied: it is how the session
+   *  started, so Reset goes back to it (applyLoadedState). */
+  let arrivingWith = host?.initialProjectId?.() ?? null;
   // Only when the host is *not* owning projects: with `registerProject` it opens the
   // arriving project itself, and doing it here too would open it twice.
-  if (!host?.registerProject) {
-    const arrivingWith = host?.initialProjectId?.();
-    if (arrivingWith) void openProject(arrivingWith);
+  if (!host?.registerProject && arrivingWith) void openProject(arrivingWith);
+
+  /**
+   * What a project being loaded asks for that has to wait for its cap and its legend: the legend's
+   * size and position, whose limits both bring, and a paid mode's extra legends. The two arrive on
+   * their own, so the size and position are set again as each lands (set once, a spacebar's numbers
+   * would be cut to whatever cap was on screen).
+   */
+  function placeLoaded() {
+    const want = loadedProject;
+    if (!want) return;
+    const p = placementOverride; // the first legend's, while the sliders show another's
+    if (want.size != null) {
+      if (p) p.sizeMM = want.size;
+      else {
+        if (!singleCapSuspended) updateSizeMax();
+        C.size.set(want.size);
+        rememberTextHeight();
+      }
+    }
+    for (const [id, prop] of [['offx', 'offsetX'], ['offy', 'offsetY']]) {
+      if (want[id] == null) continue;
+      const input = $(id);
+      const v = Math.min(parseFloat(input.max), Math.max(parseFloat(input.min), want[id]));
+      if (p) p[prop] = v;
+      else C[id].set(v);
+    }
+  }
+  /** The customer moved or sized the legend while a project was still loading: theirs stays. */
+  function keepPlacement() {
+    if (loadedProject) loadedProject.size = loadedProject.offx = loadedProject.offy = null;
+  }
+  /** The project's cap and legend are both here (or could not be loaded). */
+  function finishLoad() {
+    if (!loadedProject || capLoads > 0 || legendLoads > 0) return;
+    placeLoaded();
+    dualLegend = loadedProject.dual;
+    loadedProject = null;
+    proPanel?.applySavedLegends?.(dualLegend);
+    scheduleRegen();
+  }
+
+  /** The project with a keycap this version has. One it does not have (a file from another version,
+   *  or edited by hand) is said, not passed over: an unknown profile leaves the keycap on screen as
+   *  it is, an unknown size opens on the profile's own first size. */
+  function withKnownCap(loaded) {
+    if (!keycapProfiles.length) return loaded;
+    const profile = loaded.profile ? keycapProfiles.find((p) => p.id === loaded.profile) : currentProfile;
+    const say = (what, cap) => toast(`This project's ${what} is not in this version, so the legend is on a ${cap} keycap.`, { kind: 'warn' });
+    if (!profile) {
+      const size = keycapManifest.find((k) => k.id === $('unitSelect').value)?.label ?? '';
+      say('keycap', `${currentProfile.label} ${size}`);
+      return {
+        ...loaded, profile: currentProfile.id, unit: $('unitSelect').value, stem: stemType, shapeSize: shapeCap.sizeMM,
+        capLower: capTrim.lowerMM, stemRecess: capTrim.recessMM, wallHeight: capTrim.wallMM,
+      };
+    }
+    if (loaded.unit && !profile.keycaps.some((k) => k.id === loaded.unit)) {
+      const entry = profile.keycaps.find((k) => k.id === profile.default) ?? profile.keycaps[0];
+      say('keycap size', `${profile.label} ${entry.label}`);
+      return { ...loaded, unit: entry.id };
+    }
+    return loaded;
   }
 
   /** Applies a parameter blob to the live UI. Shared by both load paths. */
-  function applyLoadedState(loaded) {
-    if (!loaded || typeof loaded !== 'object') throw new Error('Not a keycap project');
+  function applyLoadedState(project) {
+    if (!project || typeof project !== 'object') throw new Error('Not a keycap project');
+    // Before the opening keycap and legend are in, they would land on top of it: it waits for them.
+    if (!opened) { earlyProject = project; return; }
+    if (!historyApplying) {
+      if (arrivingWith) {
+        arrivingWith = null;
+        historyPast.length = historyFuture.length = 0;
+        historyNow = historyStart = null; // the first step is this project, once it settles
+      } else if (historyNow == null) {
+        // Opened before the first step was taken: Reset goes back to before it, not to it.
+        historyNow = historyStart = historyStep();
+      }
+    }
+    const loaded = withKnownCap(project);
     // Fit test is never part of a saved project — opening one always lands on the normal cap
     // view, cleanly, rather than leaving a stale row from whatever was on screen before.
     if (fitTestActive) exitFitTest();
-    // The project's extra legends, read before anything below is set: setting a value makes the
-    // paid legends mode save its legends as they are now, over the ones being loaded.
-    const savedDual = loaded.dualLegend ?? null;
+    // The project's extra legends are kept here until the rest is in (finishLoad): setting a value
+    // makes the paid legends mode save its legends as they are now, over the ones being loaded.
+    // Absent means one legend: a project saved with one must not keep the legends on screen.
+    const number = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+    loadedProject = {
+      size: number(loaded.size), offx: number(loaded.offx), offy: number(loaded.offy), dual: loaded.dualLegend ?? null,
+    };
+    placeLoaded();
+    // A board has the sliders: they are set once, as they always were, and stay the board's.
+    if (singleCapSuspended) keepPlacement();
     // What is on screen now, so only what changed is rebuilt: undo calls this for every step,
     // and reloading the cap for a slider would make each one take a second.
     const before = {
       profile: $('profileSelect').value, unit: $('unitSelect').value, stem: stemType,
       shape: shapeCap.sizeMM, lower: capTrim.lowerMM, recess: capTrim.recessMM, wall: capTrim.wallMM,
     };
-    if (loaded.size != null) C.size.set(loaded.size);
     if (loaded.depth != null) C.depth.set(loaded.depth);
     if (loaded.rot != null) C.rot.set(loaded.rot);
-    if (loaded.offx != null) { $('offx').value = loaded.offx; $('offxNum').value = loaded.offx; }
-    if (loaded.offy != null) { $('offy').value = loaded.offy; $('offyNum').value = loaded.offy; }
     if (loaded.stemTol != null) { setStemTol(loaded.stemTol); applyStemTolerance(); }
     // Applied by the cap load the profile change below starts, clamped to that cap's limits.
     capTrim.lowerMM = Number(loaded.capLower) || 0;
@@ -3056,7 +3163,9 @@ export function mount(container, host) {
     $('raised').checked = Number(loaded.raised) > 0;
     if (Number(loaded.raised) > 0) raiseRow.setValue(Number(loaded.raised));
     if (loaded.profile) $('profileSelect').value = loaded.profile;
-    if (loaded.unit) $('unitSelect').value = loaded.unit;
+    // The new profile's sizes first: one the old profile lacks would not take.
+    const profile = keycapProfiles.find((p) => p.id === $('profileSelect').value);
+    if (profile) populateSizes(profile, loaded.unit ?? $('unitSelect').value);
     if (loaded.wallGenerator === 'arachne' || loaded.wallGenerator === 'classic') {
       wallGenerator = loaded.wallGenerator;
       wallsRow.setValue(loaded.wallGenerator);
@@ -3064,9 +3173,12 @@ export function mount(container, host) {
     if (loaded.keyboardSet) keyboardSet = loaded.keyboardSet;
     // The legend itself, from what it was made of. A project from before sources were saved
     // keeps the legend on screen, as loading always did.
-    restoreLegend(loaded.legendSource, loaded.fontId);
-    // Trigger UI sync: the size is the text's remembered height now, and the paid modes hear it.
-    rememberTextHeight();
+    const legend = restoreLegend(loaded.legendSource, loaded.fontId);
+    if (legend) {
+      legendLoads++;
+      void legend.finally(() => { legendLoads--; finishLoad(); });
+    }
+    // The paid modes hear the size.
     announce(['size']);
     const capChanged = $('profileSelect').value !== before.profile || $('unitSelect').value !== before.unit
       || stemType !== before.stem || shapeCap.sizeMM !== before.shape;
@@ -3074,35 +3186,32 @@ export function mount(container, host) {
     else if (capTrim.lowerMM !== before.lower || capTrim.recessMM !== before.recess || capTrim.wallMM !== before.wall) applyCapTrim();
     else scheduleRegen();
     applyModeFlags();
-    // Absent means one legend: a project saved with one must not keep the legends on screen.
-    dualLegend = savedDual;
-    proPanel?.applySavedLegends?.(savedDual);
+    finishLoad(); // at once, when neither the cap nor the legend has to be fetched
   }
 
-  /** Put a saved legend source back on the cap (applyLoadedState). False when there is none. */
+  /** Put a saved legend source back on the cap (applyLoadedState). Resolves once it is there; null
+   *  when there is nothing to do. */
   function restoreLegend(src, fontId) {
-    if (!src || typeof src !== 'object') return false;
-    if (JSON.stringify(src) === JSON.stringify(legendSourceState)) return true; // already on the cap
+    if (!src || typeof src !== 'object') return null;
+    if (JSON.stringify(src) === JSON.stringify(legendSourceState)) return null; // already on the cap
     if (src.type === 'letter') {
       $('letterText').value = String(src.text ?? '');
       const face = src.fontId ?? fontId;
-      void (async () => {
+      return (async () => {
         // The face first: text carved in the old one could be refused by it ("no letters for
         // that") and moved to another face before the saved one arrived.
         if (face && face !== currentFontId) await chooseFont(face);
         setLegendMode('letter');
         if (legendSink !== singleCapSink) selectLetter(); // the single cap's sink already did
       })();
-      return true;
     }
     if (src.type === 'icon') {
       const ic = LUCIDE_ICONS.find((x) => x.name === src.name);
-      if (!ic) return false;
+      if (!ic) return null;
       const text = buildSvg(ic.node);
       setLegendMode('icon');
       const tile = [...galleryEl.querySelectorAll('.icon')].find((t) => t.title === src.name);
-      void selectIcon(tile ?? null, async () => text, src.name, 'icon');
-      return true;
+      return selectIcon(tile ?? null, async () => text, src.name, 'icon');
     }
     if (src.type === 'svg' && typeof src.svg === 'string') {
       const text = src.svg;
@@ -3113,10 +3222,9 @@ export function mount(container, host) {
         refreshUploadEmptyState();
       }
       setLegendMode('upload');
-      void selectIcon(tile, async () => text, src.name, 'svg');
-      return true;
+      return selectIcon(tile, async () => text, src.name, 'svg');
     }
-    return false;
+    return null;
   }
 
   // ------------------------------------------------------- MakerLab handshake
@@ -3196,7 +3304,7 @@ export function mount(container, host) {
       loadBundledSvgs();
       const first = defaultLucideIcon();
       if (first && currentMode === 'icon') {
-        selectIcon(first.el || galleryEl.firstElementChild, first.getText, first.name);
+        await selectIcon(first.el || galleryEl.firstElementChild, first.getText, first.name);
       } else if (currentMode === 'letter') {
         selectLetter();
       }
@@ -3204,6 +3312,16 @@ export function mount(container, host) {
       console.error(e);
       setStatus(e.message || 'Failed to load.', 'err');
     }
+    opened = true;
+    if (!earlyProject) return;
+    try {
+      applyLoadedState(earlyProject);
+      setStatus('Project loaded ✓');
+    } catch (e) {
+      console.error(e);
+      setStatus('Could not open this project.', 'err');
+    }
+    earlyProject = null;
   })();
 
   // ---------------------------------------------------------------- help tooltips
@@ -3249,6 +3367,7 @@ export function mount(container, host) {
     // Dialogs live on <body>, outside the container the host clears. The magnet wizard's
     // steps carry their own WebGL preview, so a stranded one holds a context for good.
     closeAllDialogs();
+    closeAllDrawers(); // the phone's settings go back in their panel before it is taken down
     for (const fn of cleanups.reverse()) {
       try { fn(); } catch { /* one failed cleanup must not strand the rest */ }
     }

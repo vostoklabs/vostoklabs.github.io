@@ -78,7 +78,7 @@ export function openAlphabetDialog({ session, fontName, writes, toHost }) {
   const controls = el('div', { attrs: { style: 'display: grid; gap: var(--space-3);' } }, [
     el('p', {
       className: 'vl-hint',
-      text: `26 keycaps in ${fontName}, with your current style and colours, on one plate ${toHost ? 'sent to MakerLab' : 'in one 3MF'}.`,
+      text: `26 keycaps in ${fontName}, with your current style and colors, on one plate ${toHost ? 'sent to MakerLab' : 'in one 3MF'}.`,
     }),
     caseSwitch,
   ]);

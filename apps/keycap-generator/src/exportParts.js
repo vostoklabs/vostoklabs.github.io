@@ -3,7 +3,7 @@
 // and for its export golden (tests/export-golden.test.mjs), so the golden tests the code that
 // ships instead of a copy of it. No DOM and no app state: everything comes in as arguments.
 import * as THREE from 'three';
-import { printMatrix, weldPositions } from './meshUtils.js';
+import { closedSolid, printMatrix, weldPositions } from './meshUtils.js';
 
 /** A name as a file-name part: runs of anything but letters and digits become one hyphen. */
 const slug = (s) => s.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
@@ -107,10 +107,10 @@ export function orientForPrint(parts, profile, meta) {
   return parts.map((p) => ({ ...p, geom: p.geom.clone().applyMatrix4(m) }));
 }
 
-/** The bare cap, uncarved, and its stem, in one colour: the loaded shell is already a clean
- *  indexed solid. */
+/** The bare cap, uncarved, and its stem, in one colour. A carved cap comes out of the carve
+ *  closed; this one has had no carve, so its loaded shell is closed here. */
 export function blankParts(shell, stem, capColor) {
-  const parts = [{ name: 'Keycap', color: capColor, extruder: 1, geom: shell }];
+  const parts = [{ name: 'Keycap', color: capColor, extruder: 1, geom: closedSolid(shell) }];
   if (stem) parts.push({ name: 'Stem', color: capColor, extruder: 1, geom: stem });
   return parts;
 }

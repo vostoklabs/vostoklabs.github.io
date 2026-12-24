@@ -9,16 +9,17 @@
   refuse: another generator's project, `{}`, and text that is not JSON. A file saved before the
   `app` key existed still opens.
 
-  collectState() lives inside mount()'s closure, so the keys it writes are read from mount.js's
-  source: the keys Load insists on must be ones every Save writes, or no new file would open.
+  The keys Load insists on must be ones every Save writes, or no new file would open: that is
+  checked on the file the running app's Save button gives (support/mount-bundle.mjs).
 
   The kit's toast needs a document; the kit's own stand-in (packages/ui-kit/tests/support) is the
   one every app test uses.
 */
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { bundleMount } from './support/mount-bundle.mjs';
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = join(APP, 'node_modules', '.cache');
@@ -66,16 +67,26 @@ async function load(file) {
 }
 
 // ------------------------------------------------------------------ what Save writes
-// mount.js collectState(): the keys of its object literal, read from the source.
-const mountSrc = readFileSync(join(APP, 'src', 'mount.js'), 'utf8');
-const body = mountSrc.match(/function collectState\(\) \{\s*const projectState = \{([\s\S]*?)\n\s*\};/)?.[1] ?? '';
-const savedKeys = [...body.matchAll(/^\s*(\w+)\s*[:,]/gm)].map((m) => m[1]);
-check('collectState() is where the test expects it, and writes fields', savedKeys.length >= 10, savedKeys.join(', '));
+// The real Save button, on the cap the app opens with and again with every one of them changed.
+const { mount, openPage } = await bundleMount({ tag: 'project-file-mount' });
+const page = openPage(mount);
+await page.settle();
+const { app: savedApp, ...saved } = await page.save();
+const savedKeys = Object.keys(saved);
+check('Save marks the file as the keycap generator\'s', savedApp === PROJECT_FILE.app, savedApp);
 check(
-  'every key Load requires is one Save always writes',
-  PROJECT_FILE.keys.every((k) => savedKeys.includes(k)),
-  `requires ${PROJECT_FILE.keys.join(', ')}`,
+  'every key Load requires is one Save always writes, as a number',
+  PROJECT_FILE.keys.every((k) => Number.isFinite(saved[k])),
+  PROJECT_FILE.keys.map((k) => `${k} ${saved[k]}`).join(', '),
 );
+await page.load({ size: 6.5, depth: 0.4, rot: 15, profile: 'standard-profile', unit: '1u' });
+const after = await page.save();
+check(
+  'a project from before the app key opens in the app, and Save writes what it held',
+  after.size === 6.5 && after.depth === 0.4 && after.rot === 15,
+  PROJECT_FILE.keys.map((k) => `${k} ${after[k]}`).join(', '),
+);
+page.unmount();
 
 /** A project as collectState() writes one: every field it always writes, plus the legend. */
 const state = {
@@ -87,7 +98,7 @@ const state = {
   legend: { contours: [[[0, 0], [10, 0], [10, 10]]], strokeGeoms: [], box: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } }, name: 'A-Roboto' },
 };
 check(
-  'the test project carries every field collectState() writes',
+  'the test project carries every field Save writes',
   savedKeys.every((k) => k in state),
   savedKeys.filter((k) => !(k in state)).join(', ') || 'all there',
 );

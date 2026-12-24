@@ -2,69 +2,69 @@
  "cases": {
   "S-1u-copy": {
    "files": {
-    "3D/3dmodel.model": "25b749dbf43e4dcc",
+    "3D/3dmodel.model": "8ebf91c579e346da",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "278c8c31bda17825",
+   "obj": "a80416e8f262d148",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14168,"verts":7086,"watertight":true,"volume":1109.1815,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12924,"verts":6464,"watertight":true,"volume":9.9692,"box":[-3.0383,-4.3153,11.3323,4.5617,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2140,"verts":1072,"watertight":true,"volume":1109.1756,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":896,"verts":450,"watertight":true,"volume":9.9751,"box":[-3.0382,-4.3153,11.3323,4.5617,3.2846,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-heart-rot45": {
    "files": {
-    "3D/3dmodel.model": "f18fc5c9facd636c",
+    "3D/3dmodel.model": "f5b806d344ac87ee",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "f8dfe5e8f2137b2e",
+   "obj": "9e589b75684163da",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":18840,"verts":9422,"watertight":true,"volume":1112.1082,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":17606,"verts":8801,"watertight":true,"volume":7.0425,"box":[-3.3138,-3.1834,11.3323,3.4298,3.5656,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2276,"verts":1140,"watertight":true,"volume":1112.1102,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":1036,"verts":518,"watertight":true,"volume":7.0406,"box":[-3.3138,-3.1834,11.3323,3.4298,3.5656,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-command-nudged-deep": {
    "files": {
-    "3D/3dmodel.model": "ef3eb265cfbf64c8",
+    "3D/3dmodel.model": "86020d6535657384",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "c1e40fe290420230",
+   "obj": "6409ef7016f690fd",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":15864,"verts":7934,"watertight":true,"volume":1096.8435,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":14640,"verts":7312,"watertight":true,"volume":22.3072,"box":[-1.5383,-5.3153,11.0323,6.0617,2.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":3384,"verts":1694,"watertight":true,"volume":1096.8499,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":2160,"verts":1072,"watertight":true,"volume":22.3008,"box":[-1.5382,-5.3152,11.0323,6.0616,2.2845,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-arrow-up-small": {
    "files": {
-    "3D/3dmodel.model": "d7d2bad5a32e64ae",
+    "3D/3dmodel.model": "b79067d6180c0cd1",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "c4ba3daf3d3992bd",
+   "obj": "cd4d1e19b8b8f117",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":1492,"verts":748,"watertight":true,"volume":1115.8201,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":248,"verts":128,"watertight":true,"volume":3.3306,"box":[-1.7383,-3.0153,11.3323,3.2617,1.9847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1464,"verts":734,"watertight":true,"volume":1115.8201,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":220,"verts":112,"watertight":true,"volume":3.3306,"box":[-1.7383,-3.0153,11.3323,3.2617,1.9847,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
@@ -138,18 +138,18 @@
   },
   "S-1u-svg-styled": {
    "files": {
-    "3D/3dmodel.model": "c98350001d5b635f",
+    "3D/3dmodel.model": "4fbab08a17e6c6bb",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "ce7cbca769e5282f",
+   "obj": "41f9bf9e98f2e7ca",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":4338,"verts":2171,"watertight":true,"volume":1108.353,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":3098,"verts":1549,"watertight":true,"volume":10.7978,"box":[-2.9989,-4.3153,11.3323,4.5224,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1860,"verts":932,"watertight":true,"volume":1108.3568,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":620,"verts":310,"watertight":true,"volume":10.7939,"box":[-2.9989,-4.3153,11.3323,4.5224,3.2846,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
@@ -172,35 +172,35 @@
   },
   "S-1u-copy-mirror": {
    "files": {
-    "3D/3dmodel.model": "181ee269f7814687",
+    "3D/3dmodel.model": "023764483f671e74",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "7627ba9ca4a69d5a",
+   "obj": "18e6c7f12f482170",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14176,"verts":7090,"watertight":true,"volume":1109.1815,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12932,"verts":6470,"watertight":true,"volume":9.9692,"box":[-3.0383,-4.3153,11.3323,4.5617,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2132,"verts":1068,"watertight":true,"volume":1109.1779,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":888,"verts":446,"watertight":true,"volume":9.9729,"box":[-3.0382,-4.3153,11.3323,4.5617,3.2846,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-copy-through": {
    "files": {
-    "3D/3dmodel.model": "58a79ecf4bdf7265",
+    "3D/3dmodel.model": "149141ddeffcbe63",
     "Metadata/model_settings.config": "1b2370a46aad6bc9",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "c1e6370705ae783f",
+   "obj": "ee7ceb4975c15eee",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14172,"verts":7086,"watertight":true,"volume":1082.5278,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12986,"verts":6495,"watertight":true,"volume":36.6229,"box":[-3.0383,-4.3153,9.9955,4.5617,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2144,"verts":1072,"watertight":true,"volume":1082.5063,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":958,"verts":481,"watertight":true,"volume":36.6444,"box":[-3.0382,-4.3153,9.9955,4.5617,3.2846,11.8323]},
     {"name":"Stem","extruder":2,"color":"#f7f7f5","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
@@ -222,102 +222,102 @@
   },
   "S-1u-copy-homing": {
    "files": {
-    "3D/3dmodel.model": "761fbc5005898bdc",
+    "3D/3dmodel.model": "1026844ce5556ce9",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "cad00ad1d6d8e5e5",
+   "obj": "f5980f0eee8617b3",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14404,"verts":7204,"watertight":true,"volume":1121.6671,"box":[-8.306,-9.5831,0,9.8295,8.5524,12.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12988,"verts":6496,"watertight":true,"volume":11.0734,"box":[-3.0383,-4.3153,11.3323,4.5617,3.2847,12.7111]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2376,"verts":1190,"watertight":true,"volume":1121.5211,"box":[-8.306,-9.5831,0,9.8295,8.5524,12.8223]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":960,"verts":482,"watertight":true,"volume":11.0594,"box":[-3.0382,-4.3153,11.3323,4.5617,3.2846,12.7011]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-F-homing-single": {
    "files": {
-    "3D/3dmodel.model": "da63e530c51c8288",
+    "3D/3dmodel.model": "82a73705aeb8a3b8",
     "Metadata/model_settings.config": "4549c1ec164ab2d5",
     "Metadata/project_settings.config": "708f84e70a6d657d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "823ee0c9d539e60b",
+   "obj": "a376452c740206ba",
    "mtl": "738e7ba2ce7c58c9",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":1516,"verts":760,"watertight":true,"volume":1125.8505,"box":[-8.306,-9.5831,0,9.8295,8.5524,12.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1516,"verts":760,"watertight":true,"volume":1125.6941,"box":[-8.306,-9.5831,0,9.8295,8.5524,12.8223]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-copy-stem+0.2": {
    "files": {
-    "3D/3dmodel.model": "e3bd13057aa27eed",
+    "3D/3dmodel.model": "5675e62fb1e24f64",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "8d066b114a92ec61",
+   "obj": "ce0f95568ca7a73d",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14168,"verts":7086,"watertight":true,"volume":1109.1815,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12924,"verts":6464,"watertight":true,"volume":9.9692,"box":[-3.0383,-4.3153,11.3323,4.5617,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2140,"verts":1072,"watertight":true,"volume":1109.1756,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":896,"verts":450,"watertight":true,"volume":9.9751,"box":[-3.0382,-4.3153,11.3323,4.5617,3.2846,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":150.5548,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-copy-stem-0.1": {
    "files": {
-    "3D/3dmodel.model": "80532739cc83838c",
+    "3D/3dmodel.model": "cbadf2666f5a997f",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "c52a22c19d1a0a5d",
+   "obj": "123e46f21ce2ad66",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14168,"verts":7086,"watertight":true,"volume":1109.1815,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12924,"verts":6464,"watertight":true,"volume":9.9692,"box":[-3.0383,-4.3153,11.3323,4.5617,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2140,"verts":1072,"watertight":true,"volume":1109.1756,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":896,"verts":450,"watertight":true,"volume":9.9751,"box":[-3.0382,-4.3153,11.3323,4.5617,3.2846,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2328,"verts":1164,"watertight":true,"volume":175.0721,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-copy-classic": {
    "files": {
-    "3D/3dmodel.model": "25b749dbf43e4dcc",
+    "3D/3dmodel.model": "8ebf91c579e346da",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "2ca9bc0f9447c712",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "278c8c31bda17825",
+   "obj": "a80416e8f262d148",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14168,"verts":7086,"watertight":true,"volume":1109.1815,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12924,"verts":6464,"watertight":true,"volume":9.9692,"box":[-3.0383,-4.3153,11.3323,4.5617,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2140,"verts":1072,"watertight":true,"volume":1109.1756,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":896,"verts":450,"watertight":true,"volume":9.9751,"box":[-3.0382,-4.3153,11.3323,4.5617,3.2846,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-copy-same-colours": {
    "files": {
-    "3D/3dmodel.model": "746ad0fe2892fbcd",
+    "3D/3dmodel.model": "0f5eae34e1d652f8",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "d81f3a73221097a5",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "278c8c31bda17825",
+   "obj": "a80416e8f262d148",
    "mtl": "c6a769fdbafbe224",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#f7f7f5","tris":14168,"verts":7086,"watertight":true,"volume":1109.1815,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12924,"verts":6464,"watertight":true,"volume":9.9692,"box":[-3.0383,-4.3153,11.3323,4.5617,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#f7f7f5","tris":2140,"verts":1072,"watertight":true,"volume":1109.1756,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":896,"verts":450,"watertight":true,"volume":9.9751,"box":[-3.0382,-4.3153,11.3323,4.5617,3.2846,11.8323]},
     {"name":"Stem","extruder":1,"color":"#f7f7f5","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
@@ -408,18 +408,18 @@
   },
   "S-2u-3stem-arrow-left-stem+0.1": {
    "files": {
-    "3D/3dmodel.model": "e768678971d1310c",
+    "3D/3dmodel.model": "3ef5dd6cb1e10519",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "9684749cd4cc4210",
+   "obj": "31699188960fdf90",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":1558,"verts":781,"watertight":true,"volume":2090.304,"box":[-18.541,79.2354,0,18.559,97.3709,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":228,"verts":116,"watertight":true,"volume":7.6951,"box":[-3.791,84.5032,11.3323,3.809,92.1032,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1550,"verts":777,"watertight":true,"volume":2090.304,"box":[-18.541,79.2354,0,18.559,97.3709,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":220,"verts":112,"watertight":true,"volume":7.6951,"box":[-3.791,84.5032,11.3323,3.809,92.1032,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":7098,"verts":3549,"watertight":true,"volume":476.8157,"box":[-15.9388,84.3576,0,15.9568,92.2487,9.9955]}
    ]
   },
@@ -476,33 +476,33 @@
   },
   "S-1u-blank": {
    "files": {
-    "3D/3dmodel.model": "89a546146b3c8e31",
+    "3D/3dmodel.model": "091875e9704f433d",
     "Metadata/model_settings.config": "4549c1ec164ab2d5",
     "Metadata/project_settings.config": "708f84e70a6d657d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "d92e5b4fe150709f",
+   "obj": "03633fc045524b2c",
    "mtl": "738e7ba2ce7c58c9",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":1240,"verts":1232,"watertight":false,"volume":1119.1507,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1240,"verts":622,"watertight":true,"volume":1119.1507,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-6.25u-blank": {
    "files": {
-    "3D/3dmodel.model": "80a8e8312321f92d",
+    "3D/3dmodel.model": "27d3c62b448c9997",
     "Metadata/model_settings.config": "4549c1ec164ab2d5",
     "Metadata/project_settings.config": "708f84e70a6d657d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "3093ea77e44dfaf3",
+   "obj": "c0fac92168932c58",
    "mtl": "738e7ba2ce7c58c9",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":4772,"verts":3864,"watertight":false,"volume":7253.8074,"box":[40.1445,13.5888,0,158.4445,31.7243,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":4772,"verts":2388,"watertight":true,"volume":7253.8074,"box":[40.1445,13.5888,0,158.4445,31.7243,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":7098,"verts":3549,"watertight":true,"volume":501.3388,"box":[45.3674,18.711,0,153.263,26.6021,9.9955]}
    ]
   },
@@ -527,18 +527,18 @@
   },
   "L-1u-copy": {
    "files": {
-    "3D/3dmodel.model": "b035c6afb4bbba68",
+    "3D/3dmodel.model": "26b95c75d3f1fd6b",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "432a4fa6a30d94ef",
+   "obj": "89f5c3fbf3faf140",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":13764,"verts":6884,"watertight":true,"volume":792.0981,"box":[-239.0398,-9.5831,0,-220.9042,8.5524,5.2415]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12884,"verts":6446,"watertight":true,"volume":12.4702,"box":[-234.222,-4.7653,4.7415,-225.722,3.7347,5.2415]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1800,"verts":902,"watertight":true,"volume":792.1073,"box":[-239.0398,-9.5831,0,-220.9042,8.5524,5.2415]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":920,"verts":462,"watertight":true,"volume":12.461,"box":[-234.2219,-4.7652,4.7415,-225.7221,3.7346,5.2415]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":300,"verts":150,"watertight":true,"volume":50.0591,"box":[-232.7279,-3.2704,0,-227.2195,2.2397,3.2082]}
    ]
   },
@@ -561,18 +561,18 @@
   },
   "L-1.5u-svg-styled-rot-90": {
    "files": {
-    "3D/3dmodel.model": "695172e3a4d05e2c",
+    "3D/3dmodel.model": "b07060e12e65e9a4",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "a44e6cb31a876c7b",
+   "obj": "a7eb782f9b6b97f6",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":4006,"verts":2005,"watertight":true,"volume":1183.0106,"box":[-244.4393,34.5305,0,-216.9393,52.6661,5.2415]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":3098,"verts":1549,"watertight":true,"volume":13.5065,"box":[-234.9393,39.3924,4.7415,-226.4393,47.8043,5.2415]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1528,"verts":766,"watertight":true,"volume":1183.0155,"box":[-244.4393,34.5305,0,-216.9393,52.6661,5.2415]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":620,"verts":310,"watertight":true,"volume":13.5016,"box":[-234.9393,39.3924,4.7415,-226.4395,47.8043,5.2415]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":300,"verts":150,"watertight":true,"volume":50.0589,"box":[-233.4245,40.8433,0,-227.9161,46.3534,3.2082]}
    ]
   },
@@ -595,18 +595,18 @@
   },
   "L-6u-keyboard": {
    "files": {
-    "3D/3dmodel.model": "80217fde8173e35e",
+    "3D/3dmodel.model": "eeb6899275fae139",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "fa3827db516d3c9a",
+   "obj": "a070f5abf62064e3",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":9098,"verts":4551,"watertight":true,"volume":4784.1782,"box":[-190.822,-9.974,0,-77.272,8.1616,5.2415]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":8154,"verts":4093,"watertight":true,"volume":13.5929,"box":[-138.297,-4.3835,4.7415,-129.797,2.5711,5.2415]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2156,"verts":1080,"watertight":true,"volume":4784.1868,"box":[-190.822,-9.974,0,-77.272,8.1616,5.2415]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":1212,"verts":622,"watertight":true,"volume":13.5844,"box":[-138.2958,-4.3835,4.7415,-129.797,2.5711,5.2415]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":900,"verts":450,"watertight":true,"volume":150.1755,"box":[-185.7822,-3.6613,0,-82.2739,1.8488,3.2082]}
    ]
   },
@@ -628,35 +628,35 @@
   },
   "T-1u-copy": {
    "files": {
-    "3D/3dmodel.model": "a7fbba3c683ad651",
+    "3D/3dmodel.model": "a6c7384775a22195",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "cc583e665dcdbf7d",
+   "obj": "b4b05ab0834fb989",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":13668,"verts":6836,"watertight":true,"volume":1824.2409,"box":[27.6683,-23.317,0,45.8683,-5.117,9.0415]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12852,"verts":6430,"watertight":true,"volume":10.2333,"box":[32.9183,-18.067,8.5415,40.6183,-10.367,9.0415]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1668,"verts":836,"watertight":true,"volume":1824.2411,"box":[27.6683,-23.317,0,45.8683,-5.117,9.0415]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":852,"verts":428,"watertight":true,"volume":10.2331,"box":[32.9194,-18.066,8.5415,40.6182,-10.3671,9.0415]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2692,"verts":1346,"watertight":true,"volume":61.8904,"box":[33.0433,-17.942,0,40.4933,-10.492,4.3085]}
    ]
   },
   "T-1u-A-homing": {
    "files": {
-    "3D/3dmodel.model": "3b0fa6cb5e20284a",
+    "3D/3dmodel.model": "6c3155b72621317f",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "e3ebb6ced186694f",
+   "obj": "e0b393c08634a5d6",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":1176,"verts":592,"watertight":true,"volume":1839.0335,"box":[27.6683,-23.317,0,45.8683,-5.117,10.0415]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":188,"verts":98,"watertight":true,"volume":9.0305,"box":[33.3786,-18.067,8.5415,40.158,-10.367,9.9496]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1164,"verts":584,"watertight":true,"volume":1838.8828,"box":[27.6683,-23.317,0,45.8683,-5.117,10.0315]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":180,"verts":90,"watertight":true,"volume":9.0221,"box":[33.3786,-18.067,8.5415,40.158,-10.367,9.9396]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2692,"verts":1346,"watertight":true,"volume":61.8904,"box":[33.0433,-17.942,0,40.4933,-10.492,4.3085]}
    ]
   },
@@ -713,18 +713,18 @@
   },
   "C-1u-copy": {
    "files": {
-    "3D/3dmodel.model": "b28c6334f4c86452",
+    "3D/3dmodel.model": "cfd33a61c1906247",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "0d02ec22202c7829",
+   "obj": "f25de6e7b4c4d6d6",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":13960,"verts":6982,"watertight":true,"volume":578.4526,"box":[-53.0087,-3.5,0,-35.5087,0,16.5]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12888,"verts":6446,"watertight":true,"volume":9.7086,"box":[-48.0087,-3.5,4.5,-40.5087,-3,12]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1932,"verts":968,"watertight":true,"volume":578.4505,"box":[-53.0087,-3.5,0,-35.5087,0,16.5]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":860,"verts":432,"watertight":true,"volume":9.7107,"box":[-48.0087,-3.5,4.501,-40.5087,-3,12]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":4360,"verts":2184,"watertight":true,"volume":26.0582,"box":[-47.907,-2,6.547,-40.6057,1.8,9.953]}
    ]
   },
@@ -763,18 +763,18 @@
   },
   "C-1.5u-svg-styled": {
    "files": {
-    "3D/3dmodel.model": "fa314d154a70267b",
+    "3D/3dmodel.model": "f4ccc2e016601da2",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "16e785d78912d2e6",
+   "obj": "790e713107b134bd",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":4254,"verts":2129,"watertight":true,"volume":865.0497,"box":[-83.787,-3.5,0,-57.287,0,16.5]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":3102,"verts":1549,"watertight":true,"volume":10.5155,"box":[-74.2481,-3.5,4.5,-66.8259,-3,12]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1776,"verts":890,"watertight":true,"volume":865.0534,"box":[-83.787,-3.5,0,-57.287,0,16.5]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":620,"verts":310,"watertight":true,"volume":10.5117,"box":[-74.2481,-3.5,4.5,-66.8259,-3,12]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":4360,"verts":2184,"watertight":true,"volume":26.0581,"box":[-74.2351,-2,6.5198,-66.9338,1.8,9.9258]}
    ]
   },
@@ -797,34 +797,34 @@
   },
   "C-1u-heart-stem+0.1-mirror-rot30": {
    "files": {
-    "3D/3dmodel.model": "33ed7d9900938e22",
+    "3D/3dmodel.model": "8a7483cf722622a7",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "f181cb613078797f",
+   "obj": "8fe0e6989507b942",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":18314,"verts":9159,"watertight":true,"volume":581.3028,"box":[-53.0087,-3.5,0,-35.5087,0,16.5]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":17246,"verts":8623,"watertight":true,"volume":6.8584,"box":[-48.3172,-3.5,5.3061,-41.2308,-3,12.1163]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2080,"verts":1042,"watertight":true,"volume":581.3076,"box":[-53.0087,-3.5,0,-35.5087,0,16.5]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":1012,"verts":506,"watertight":true,"volume":6.8536,"box":[-48.3171,-3.5,5.3061,-41.2308,-3,12.1154]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":5470,"verts":2739,"watertight":true,"volume":22.7927,"box":[-47.907,-2,6.547,-40.6057,1.8,9.953]}
    ]
   },
   "C-1u-blank": {
    "files": {
-    "3D/3dmodel.model": "303990f0b0a64303",
+    "3D/3dmodel.model": "a22b55a07f922a22",
     "Metadata/model_settings.config": "4549c1ec164ab2d5",
     "Metadata/project_settings.config": "708f84e70a6d657d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "b862e3bc4c57b256",
+   "obj": "6e99ddf48b64966a",
    "mtl": "738e7ba2ce7c58c9",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":1068,"verts":1052,"watertight":false,"volume":588.1613,"box":[-53.0087,-16.954,0,-35.5087,-0.454,3.5]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1068,"verts":536,"watertight":true,"volume":588.1613,"box":[-53.0087,-16.954,0,-35.5087,-0.454,3.5]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":4360,"verts":2184,"watertight":true,"volume":26.0582,"box":[-47.907,-10.407,-1.8,-40.6057,-7.001,2]}
    ]
   },
@@ -1291,54 +1291,54 @@
   },
   "S-1u-copy+A-legend-colour": {
    "files": {
-    "3D/3dmodel.model": "2600adede336c502",
+    "3D/3dmodel.model": "1a3b18b3a3043680",
     "Metadata/model_settings.config": "a7bc0ed7ef4a1308",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "660211d0c35edc58",
+   "obj": "6e3f7933b7a9ee24",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":13042,"verts":6523,"watertight":true,"volume":1112.5628,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12932,"verts":6470,"watertight":true,"volume":4.3149,"box":[-4.7383,-0.0153,11.3323,0.2617,4.9847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2064,"verts":1034,"watertight":true,"volume":1112.5624,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":776,"verts":390,"watertight":true,"volume":4.3153,"box":[-4.7375,-0.0153,11.3323,0.2617,4.9846,11.8323]},
     {"name":"Legend 2","extruder":2,"color":"#f7f7f5","tris":44,"verts":22,"watertight":true,"volume":2.273,"box":[2.5008,-6.0153,11.3323,6.0226,-2.0153,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-copy+A-third-colour": {
    "files": {
-    "3D/3dmodel.model": "999eb3716996de19",
+    "3D/3dmodel.model": "2e250921522e66d7",
     "Metadata/model_settings.config": "f0683a30c55dc374",
     "Metadata/project_settings.config": "48cd6ed758af4861",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "54257828a1ddf87f",
+   "obj": "d3336a1343c2a3fd",
    "mtl": "9792d7901eed6831",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":13042,"verts":6523,"watertight":true,"volume":1112.5628,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12932,"verts":6470,"watertight":true,"volume":4.3149,"box":[-4.7383,-0.0153,11.3323,0.2617,4.9847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2064,"verts":1034,"watertight":true,"volume":1112.5624,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":776,"verts":390,"watertight":true,"volume":4.3153,"box":[-4.7375,-0.0153,11.3323,0.2617,4.9846,11.8323]},
     {"name":"Legend 2","extruder":3,"color":"#e53e3e","tris":44,"verts":22,"watertight":true,"volume":2.273,"box":[2.5008,-6.0153,11.3323,6.0226,-2.0153,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-copy-raised-0.6": {
    "files": {
-    "3D/3dmodel.model": "df24e3d211eb91f7",
+    "3D/3dmodel.model": "28586c369e1f77e4",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "173f9a7eca4b3f20",
+   "obj": "b3831c90f8056633",
    "mtl": "0e53d6bf9c092948",
    "parts": [
     {"name":"Keycap","extruder":1,"color":"#161616","tris":1240,"verts":622,"watertight":true,"volume":1119.1507,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12924,"verts":6464,"watertight":true,"volume":11.9631,"box":[-3.0383,-4.3153,11.8323,4.5617,3.2847,12.4323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":896,"verts":450,"watertight":true,"volume":11.9701,"box":[-3.0382,-4.3153,11.8323,4.5617,3.2846,12.4323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
@@ -1378,83 +1378,83 @@
   },
   "S-1u-copy+copy-raised-overlap": {
    "files": {
-    "3D/3dmodel.model": "4a09b236b36e9c9d",
+    "3D/3dmodel.model": "15ed29af86e2d430",
     "Metadata/model_settings.config": "f0683a30c55dc374",
     "Metadata/project_settings.config": "48cd6ed758af4861",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "658e9e896c032e92",
+   "obj": "87861a7e61ff4bd0",
    "mtl": "9792d7901eed6831",
    "parts": [
     {"name":"Keycap","extruder":1,"color":"#161616","tris":1240,"verts":622,"watertight":true,"volume":1119.1507,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12932,"verts":6470,"watertight":true,"volume":10.1487,"box":[-2.7383,-4.0153,11.8323,4.2617,2.9847,12.4323]},
-    {"name":"Legend 2","extruder":3,"color":"#e53e3e","tris":12728,"verts":6382,"watertight":true,"volume":6.3968,"box":[-0.7383,-4.0153,11.8323,6.2617,2.9847,12.4323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":884,"verts":444,"watertight":true,"volume":10.1523,"box":[-2.7372,-4.0144,11.8323,4.2617,2.9846,12.4323]},
+    {"name":"Legend 2","extruder":3,"color":"#e53e3e","tris":1158,"verts":589,"watertight":true,"volume":6.3942,"box":[-0.7382,-4.0137,11.8323,6.2606,2.9846,12.4323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":167.1017,"box":[-3.186,-4.4631,0,4.7095,3.4324,9.9955]}
    ]
   },
   "S-1u-copy-lower-2": {
    "files": {
-    "3D/3dmodel.model": "3f63a8b60f48e42b",
+    "3D/3dmodel.model": "2712ed362ebe1095",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "fabb81be8a2b093c",
+   "obj": "d3268fccd5fc0f3d",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14520,"verts":7262,"watertight":true,"volume":956.6402,"box":[-8.0423,-9.3194,0,9.5658,8.2887,9.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12924,"verts":6464,"watertight":true,"volume":9.9692,"box":[-3.0383,-4.3153,9.3323,4.5617,3.2847,9.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2492,"verts":1248,"watertight":true,"volume":956.6344,"box":[-8.0423,-9.3194,0,9.5658,8.2887,9.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":896,"verts":450,"watertight":true,"volume":9.9751,"box":[-3.0382,-4.3153,9.3323,4.5617,3.2846,9.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":135.8948,"box":[-3.186,-4.4631,0,4.7095,3.4324,7.9955]}
    ]
   },
   "S-1u-copy-recess-1": {
    "files": {
-    "3D/3dmodel.model": "b23b18e23aa5d8d6",
+    "3D/3dmodel.model": "f7a7d8dd08806167",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "4410ca243616e8d8",
+   "obj": "27c52b4741b1062b",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":14168,"verts":7086,"watertight":true,"volume":1109.1815,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":12924,"verts":6464,"watertight":true,"volume":9.9692,"box":[-3.0383,-4.3153,11.3323,4.5617,3.2847,11.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":2140,"verts":1072,"watertight":true,"volume":1109.1756,"box":[-8.306,-9.5831,0,9.8295,8.5524,11.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":896,"verts":450,"watertight":true,"volume":9.9751,"box":[-3.0382,-4.3153,11.3323,4.5617,3.2846,11.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":2232,"verts":1116,"watertight":true,"volume":151.4983,"box":[-3.186,-4.4631,1,4.7095,3.4324,9.9955]}
    ]
   },
   "S-2u-3stem-arrow-left-lower-3-recess-0.5-stem+0.1": {
    "files": {
-    "3D/3dmodel.model": "f960e0342c7705a1",
+    "3D/3dmodel.model": "f277763a986d8d05",
     "Metadata/model_settings.config": "511f551497d4b414",
     "Metadata/project_settings.config": "cf26293f8d811e5d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "878733d740b228d9",
+   "obj": "fbc10a267173c056",
    "mtl": "0e53d6bf9c092948",
    "parts": [
-    {"name":"Keycap","extruder":1,"color":"#161616","tris":1904,"verts":954,"watertight":true,"volume":1726.1884,"box":[-18.1454,79.6309,0,18.1635,96.9754,8.8323]},
-    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":228,"verts":116,"watertight":true,"volume":7.6951,"box":[-3.791,84.5032,8.3323,3.809,92.1032,8.8323]},
+    {"name":"Keycap","extruder":1,"color":"#161616","tris":1896,"verts":950,"watertight":true,"volume":1726.1884,"box":[-18.1454,79.6309,0,18.1635,96.9754,8.8323]},
+    {"name":"Legend","extruder":2,"color":"#f7f7f5","tris":220,"verts":112,"watertight":true,"volume":7.6951,"box":[-3.791,84.5032,8.3323,3.809,92.1032,8.8323]},
     {"name":"Stem","extruder":1,"color":"#161616","tris":7098,"verts":3549,"watertight":true,"volume":321.5652,"box":[-15.9388,84.3576,0.5,15.9568,92.2487,6.9955]}
    ]
   },
   "S-1u-blank-lower-2": {
    "files": {
-    "3D/3dmodel.model": "0c8b6f94a8dd8968",
+    "3D/3dmodel.model": "5ccdf302962f6c23",
     "Metadata/model_settings.config": "4549c1ec164ab2d5",
     "Metadata/project_settings.config": "708f84e70a6d657d",
     "Metadata/vostok_labs.txt": "7d372a3b750b8209",
     "[Content_Types].xml": "a1ed066344e85390",
     "_rels/.rels": "465f67e7a55f044d"
    },
-   "obj": "dcba3b3124248a15",
+   "obj": "2fb23cb4b0d358e5",
    "mtl": "738e7ba2ce7c58c9",
    "parts": [
     {"name":"Keycap","extruder":1,"color":"#161616","tris":1592,"verts":798,"watertight":true,"volume":966.6095,"box":[-8.0423,-9.3194,0,9.5658,8.2887,9.8323]},

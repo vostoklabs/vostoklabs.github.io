@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { withScope } from '@vostok/manifold';
-import { initManifold, geomToManifold, manifoldToGeom, extrudePrism, extrudeStrokeGeom } from './manifold.js';
+import { initManifold, geomToManifold, manifoldToGeom, legendPrism } from './manifold.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -94,13 +94,13 @@ function sampleSurface(capGeom, contours, strokeGeoms, topZ) {
  * Split the keycap into two watertight, mating bodies with the Manifold engine.
  *
  *   prism      = logo silhouette extruded from (lowestSurface - depth) up past the top.
- *                May be a union of a fill prism + one or more stroke solids.
+ *                Its filled shapes and its drawn lines are one outline (legendPrism).
  *   logoBody   = cap ∩ prism  -> top IS the real cap surface (follows any curvature),
  *                               >= depth thick, smooth.
  *   keycapBody = cap − prism  -> the exact matching pocket.
  *
- * Manifold guarantees both outputs are 2-manifold (no non-manifold edges), so the 3MF
- * imports clean.
+ * Manifold keeps both closed by vertex number; that no edge lies on another by position either is
+ * the outline's doing (tests/closed-solids.test.mjs).
  */
 export async function buildBodies(capGeom, meta, icon, opts) {
   await initManifold();
@@ -140,7 +140,9 @@ export async function buildBodies(capGeom, meta, icon, opts) {
       // Align homing bump from 1u coordinate system to current keycap's center and topZ height.
       const translateX = meta.center[0] - 0.7617388490000003;
       const translateY = meta.center[1] - (-0.5153479989999994);
-      const translateZ = meta.topZ - 11.8322514;
+      // Sunk a hair into the top. Tops sit at slightly different heights, and a bump that floats
+      // 0.00005 mm above one is never joined to it: the file rounds the two skins onto each other.
+      const translateZ = meta.topZ - 11.8322514 - 0.01;
       const translatedBump = keep(homingBumpManifold.translate([translateX, translateY, translateZ]));
       const mergedCap = keep(cap.add(translatedBump));
       cap.delete();
@@ -149,26 +151,14 @@ export async function buildBodies(capGeom, meta, icon, opts) {
       cap = mergedCap;
     }
 
-    // Build the prism: start with fill contours (if any), then union in each stroke solid.
+    // Build the prism: the filled shapes and the drawn lines, one outline stood up.
     // `boldMM` grows the outline all round — a print concern more than a styling one, since a
     // legend thinner than a couple of extrusion widths comes out ragged. Absent (0) by default,
     // so the single-cap path is unchanged.
     const bold = opts.boldMM || 0;
-    let prism = contours.length ? keep(extrudePrism(contours, bottomZ, height, bold)) : null;
-
-    for (const sg of strokeGeoms) {
-      const strokeSolid = keep(extrudeStrokeGeom(sg, bottomZ, height, bold));
-      if (prism) {
-        const united = keep(prism.add(strokeSolid));
-        prism.delete();
-        strokeSolid.delete();
-        prism = united;
-      } else {
-        prism = strokeSolid;
-      }
-    }
-
+    const prism = legendPrism(contours, strokeGeoms, bottomZ, height, bold);
     if (!prism) throw new Error('No geometry to extrude for this icon.');
+    keep(prism);
 
     // Raised: the legend's body is the cap's own top lifted by `raised`, inside the outline, less
     // the cap. So it is exactly `raised` thick above whatever the top does (a dish, the bump, the
@@ -182,8 +172,14 @@ export async function buildBodies(capGeom, meta, icon, opts) {
       for (const g of opts.avoid ?? []) {
         if (!g) continue;
         const other = keep(geomToManifold(g));
-        const less = keep(logo.subtract(other));
+        // Lifted a hair as well: the two tops are level but for rounding, which left a film of
+        // this legend, with no thickness, lying on the other.
+        const above = keep(other.translate([0, 0, 0.01]));
+        const under = keep(logo.subtract(above));
+        const less = keep(under.subtract(other));
         logo.delete();
+        above.delete();
+        under.delete();
         other.delete();
         logo = less;
       }

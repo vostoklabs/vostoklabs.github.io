@@ -534,24 +534,12 @@ let failures = 0;
 let pass = 0;
 const fail = (msg) => { failures++; console.log(`FAIL ${msg}`); };
 
-/*
-  Parts known to leave the app open, which the golden records as they are. The blank export hands
-  the writer the cap's shell as loaded: indexed, but with every face of the converted model on
-  vertices of its own, so no edge is shared and a slicer sees a shell of loose faces. Take a case
-  off this list when its export is welded; a listed part that comes out closed fails, so the list
-  cannot outlive the bug.
-*/
-const KNOWN_OPEN = new Set(['S-1u-blank/Keycap', 'S-6.25u-blank/Keycap', 'C-1u-blank/Keycap']);
-
-// Every other exported part is a closed solid, whatever the golden says.
+// Every exported part is a closed solid, whatever the golden says. No exceptions: a part that
+// comes out open is a bug to fix (closed-solids.test.mjs reads more caps, and more closely).
 for (const [id, r] of Object.entries(results)) {
-  const wrong = r.parts.filter((p) => p.watertight === KNOWN_OPEN.has(`${id}/${p.name}`));
-  if (!wrong.length) { pass++; continue; }
-  for (const p of wrong) {
-    fail(p.watertight
-      ? `${id}: ${p.name} is watertight now; take "${id}/${p.name}" off KNOWN_OPEN`
-      : `${id}: ${p.name} is not watertight`);
-  }
+  const open = r.parts.filter((p) => !p.watertight);
+  if (!open.length) { pass++; continue; }
+  for (const p of open) fail(`${id}: ${p.name} is not watertight`);
 }
 
 const golden = existsSync(GOLDEN) ? JSON.parse(readFileSync(GOLDEN, 'utf8')).cases : null;

@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:offline": "node ../../scripts/offline.mjs keycap-generator",
+    "test": "node tests/mount.test.mjs",
     "preview": "vite preview",
     "build:mw": "vite build --mode makerworld",
     "preview:mw": "vite preview --port 5174",
