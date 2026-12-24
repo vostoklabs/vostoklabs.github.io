@@ -7,79 +7,24 @@
  * unions, subtracts and extrudes what that hands it.
  *
  * The manifold conventions here are the keychain's, deliberately: `withScope` for
- * Emscripten lifetimes, `bevelExtrude` for the chamfered top, `fillHoles` for outlines
+ * Emscripten lifetimes, `bevelExtrude` for the chamfered top, `fillSectionHoles` for outlines
  * that must not trap air. Two generators drifting on memory handling is how a WASM leak
  * gets found in the third one.
  */
-import { csOf, ringsOf, extrude, withScope, type Keep } from '@vostok/manifold';
+import { bevelExtrude, csOf, extrude, fillSectionHoles, withScope, type Keep } from '@vostok/manifold';
 import {
-  plateOutline, keyhole, keyholePositions, bboxOf, plateSizeFor, signedArea,
+  plateOutline, keyhole, keyholePositions, bboxOf,
   screwHolePositions, screwHolePositions4, circle, ccw, fitAngleFor, nudgeClear, pullInside,
   distanceToContours,
   lineContour, labelBarContour, bandContour, glyphReach, stencilBridges, counterCount,
 } from './outlines';
+import { signSize } from './signSize';
 import type { SignParams, LineBox } from '../types';
-import { MAX_PLATE_MM, SCREW_HOLE_ROOM_MM, isSideBySide } from '../types';
-
-function hexToRgb(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return [Number.isFinite(r) ? r : 255, Number.isFinite(g) ? g : 255, Number.isFinite(b) ? b : 255];
-}
+import { MAX_PLATE_MM, hexToRgb, isSideBySide } from '../types';
 
 function meshOf(solid: any): { vertProperties: Float32Array; triVerts: Uint32Array } {
   const m = solid.getMesh();
   return { vertProperties: m.vertProperties, triVerts: m.triVerts };
-}
-
-/**
- * Extrude with an optional chamfered top edge.
- *
- * Each component is inset about **its own** bounding box, so glyphs bevel in place rather
- * than sliding toward the word's centre — the same reason the keychain does it per
- * component rather than scaling the whole cross-section.
- */
-function bevelExtrude(wasm: any, cs: any, height: number, chamfer: number, keep: Keep): any {
-  if (chamfer <= 0.05) return keep(extrude(wasm, cs, height));
-  const baseH = Math.max(0.01, height - chamfer);
-  let solid = keep(extrude(wasm, cs, baseH));
-
-  const components = (cs.decompose() as any[]) ?? [cs];
-  for (const comp of components) {
-    const compCS = keep(comp);
-    const b = compCS.bounds() as { min: [number, number]; max: [number, number] };
-    const W = b.max[0] - b.min[0];
-    const H = b.max[1] - b.min[1];
-    if (W <= 0.01 || H <= 0.01) continue;
-
-    const cx = (b.min[0] + b.max[0]) / 2;
-    const cy = (b.min[1] + b.max[1]) / 2;
-    const scaleX = Math.max(0.01, (W - 2 * chamfer) / W);
-    const scaleY = Math.max(0.01, (H - 2 * chamfer) / H);
-
-    const centered = keep(compCS.translate([-cx, -cy]));
-    const topCap = keep(
-      keep(extrude(wasm, centered, chamfer + 0.01, 0, 0, [scaleX, scaleY])).translate([cx, cy, baseH - 0.005]),
-    );
-    solid = keep(solid.add(topCap));
-  }
-  return solid;
-}
-
-/**
- * Drops interior holes, keeping outer loops only.
- *
- * Manifold winds outers CCW and holes CW, so refilling with `Positive` yields solid blobs.
- * Used on the *plate* outline and never on the text: a glyph's counters are the one place
- * holes are the point.
- */
-function fillHoles(wasm: any, cs: any, keep: Keep): any {
-  const polys = ringsOf(cs) as number[][][];
-  const outers = polys.filter((p) => signedArea(p) > 0);
-  if (outers.length === polys.length || outers.length === 0) return cs;
-  return keep(csOf(wasm, outers, 'Positive'));
 }
 
 /**
@@ -170,12 +115,14 @@ export interface BuildResult {
 /**
  * @param wasm    the initialised manifold module
  * @param contours text outlines from `@vostok/fonts`, already laid out and centred
+ * @param bed      the room on the build plate, mm
  */
 export function buildSign(
   wasm: any,
   contours: number[][][],
   params: SignParams,
   textLines: LineBox[] = [],
+  bed: readonly [number, number] = [MAX_PLATE_MM, MAX_PLATE_MM],
 ): BuildResult {
   const warnings: string[] = [];
 
@@ -335,38 +282,12 @@ export function buildSign(
       + (frameOn ? params.frameWidth : 0)
       + (panelOn ? params.panelInset : 0);
 
-    /*
-     * Screw holes need room of their own, or they land under the text — but a FIXED strip,
-     * deliberately not one that tracks anything the user can drag.
-     *
-     * Making the allowance follow the *inset* was self-defeating: the plate grew by exactly as
-     * much as the inset moved the hole, so the hole stayed pinned 4.5 mm from the text at
-     * every inset from 5 mm to 60 mm and the control did nothing at all. Making it follow the
-     * *diameter* was the same mistake wearing a different hat, and visible: dragging the screw
-     * size from 2 mm to 8 mm grew the sign by 30 mm. And the strip was added to the HEIGHT as
-     * well the moment four holes were switched on, so a toggle about where the fixings go
-     * silently resized the plate. None of that is the plate's business — it is sized from the
-     * text. `nudgeClear` and `pullInside` are what keep a hole off the glyphs and inside the
-     * outline, and they work at any diameter.
-     */
-    const holeRoom = params.mount === 'screws' && params.shape !== 'none' ? SCREW_HOLE_ROOM_MM : 0;
-    const autoW = plateSizeFor(textBox, clearance + holeRoom, params.shape, params.cornerRadius).width;
-    const autoH = plateSizeFor(textBox, clearance, params.shape, params.cornerRadius).height;
-
-    /*
-     * An explicit size wins, but never below what the text needs.
-     *
-     * A pill takes its cap radius from half the short side, so its auto width is a function
-     * of its height and no margin setting can bring it in — the auto answer was the only
-     * answer it would give. Clamped upward rather than obeyed blindly: a plate too small to
-     * hold the legend should grow, not crop it.
-     */
-    const minW = textBox.maxX - textBox.minX + 2;
-    const minH = textBox.maxY - textBox.minY + 2;
-    const width = params.plateWidth > 0 ? Math.max(params.plateWidth, minW) : autoW;
-    const height = params.plateHeight > 0 ? Math.max(params.plateHeight, minH) : autoH;
-    if (params.plateWidth > 0 && params.plateWidth < minW) {
-      warnings.push(`Width raised to ${minW.toFixed(0)} mm — the text needs it.`);
+    const { width, height, needW } = signSize(textBox, params);
+    if (params.shape !== 'none' && params.plateWidth > 0 && width > params.plateWidth + 0.01) {
+      warnings.push(`Width raised to ${width.toFixed(0)} mm. The text needs it.`);
+    }
+    if (params.shape !== 'none' && params.plateHeight > 0 && height > params.plateHeight + 0.01) {
+      warnings.push(`Height raised to ${height.toFixed(0)} mm. The text needs it.`);
     }
 
     /*
@@ -379,14 +300,14 @@ export function buildSign(
      * left" — one line on a plate they have given an explicit width — simply could not be
      * expressed. The text sat dead centre of a 200 mm plate whatever the control said.
      *
-     * The spare room is `width - autoW` and not `width/2 - clearance - halfText`, and that
+     * The spare room is `width - needW` and not `width/2 - clearance - halfText`, and that
      * matters on every shape with a curved or cut corner: `plateSizeFor` has already solved
      * the shape-aware perpendicular clearance, so the difference between the plate you asked
      * for and the plate the text needs is exactly the room there is to move within. Sliding by
      * half of it puts the text on its margin and no closer, on a pill and a plaque as much as
      * on a rectangle.
      */
-    const slackX = params.shape === 'none' ? 0 : Math.max(0, width - autoW);
+    const slackX = params.shape === 'none' ? 0 : Math.max(0, width - needW);
     const alignShift = params.align === 'left' ? -slackX / 2
       : params.align === 'right' ? slackX / 2
         : 0;
@@ -405,15 +326,16 @@ export function buildSign(
      * build does the rotation itself and the model arrives ready to slice.
      */
     let bedAngle = 0;
-    if (Math.max(width, height) > MAX_PLATE_MM) {
-      const angle = fitAngleFor(width, height, MAX_PLATE_MM);
+    const [bedX, bedY] = bed;
+    if (width > bedX || height > bedY) {
+      const angle = fitAngleFor(width, height, bedX, bedY);
       if (angle) {
         bedAngle = angle;
-        warnings.push(`Turned ${angle}° so it fits the ${MAX_PLATE_MM} mm bed.`);
+        warnings.push(`Turned ${angle}° so it fits the build plate.`);
       } else {
         warnings.push(
-          `This is ${Math.round(width)} × ${Math.round(height)} mm, larger than a ${MAX_PLATE_MM} mm bed `
-          + `at any angle. Print it in pieces, or reduce the text size.`,
+          `This is ${Math.round(width)} × ${Math.round(height)} mm, larger than a ${bedX} × ${bedY} mm bed `
+          + `at any angle. Print it in pieces, make it smaller, or pick a bigger build plate.`,
         );
       }
     }
@@ -426,7 +348,7 @@ export function buildSign(
     if (params.shape !== 'none') {
       const outline = plateOutline(params.shape, width, height, params.cornerRadius);
       let plateCS = keep(csOf(wasm, outline, 'Positive'));
-      plateCS = fillHoles(wasm, plateCS, keep);
+      plateCS = fillSectionHoles(wasm, plateCS, keep);
 
       // Screw holes go through; keyholes are a pocket in the back and are handled after
       // the extrude, because they must not breach the front face.
@@ -441,7 +363,7 @@ export function buildSign(
           ? screwHolePositions4(width, height, params.mountHoleDia, inset)
           : screwHolePositions(width, height, params.mountHoleDia, inset, params.mountOffsetY);
         if (wanted.length === 0) {
-          warnings.push('The plate is too small for screw holes at this inset. Reduce the inset, or add margin.');
+          warnings.push('The plate is too small for screw holes at this inset. Bring the holes nearer the edge, or add space round the text.');
         }
 
         /*
@@ -491,9 +413,9 @@ export function buildSign(
         }
 
         if (stuck) {
-          warnings.push('A screw hole is tight against the text. Add margin, or reduce the hole inset.');
+          warnings.push('A screw hole is tight against the text. Add space round the text, or bring the holes nearer the edge.');
         } else if (pulled) {
-          warnings.push('A screw hole was pulled back inside the plate — it would have broken the edge there.');
+          warnings.push('A screw hole was pulled back inside the plate. It would have broken the edge there.');
         } else if (push > 0.25) {
           warnings.push(`Screw holes moved out ${push.toFixed(1)} mm to clear the text.`);
         }
@@ -554,8 +476,8 @@ export function buildSign(
         const headDepth = Math.max(2.5, params.mountHoleDia * 0.7);
         if (depth < headDepth) {
           warnings.push(
-            `The plate is thin for keyhole slots — a screw head needs about ${headDepth.toFixed(1)} mm `
-            + `behind the face and there is ${depth.toFixed(1)} mm. Thicken the plate, or use screw holes.`,
+            `The plate is thin for keyhole slots: a screw head needs about ${headDepth.toFixed(1)} mm `
+            + `behind the face and there is ${depth.toFixed(1)} mm. Make the plate thicker, or use screw holes.`,
           );
         }
 
@@ -608,13 +530,13 @@ export function buildSign(
         const THIN_FACE_MM = 1.6;
         if (fouled && recessed) {
           warnings.push(
-            'A keyhole slot runs into the engraved legend — it would open through the face. '
-            + 'Move it with Hole inset or Hole height, or raise the text instead of engraving it.',
+            'A keyhole slot runs into the cut-in letters, so it would open through the face. '
+            + 'Move the holes under Mounting, or use raised letters.',
           );
         } else if (fouled && faceOverPocket < THIN_FACE_MM) {
           warnings.push(
             `A keyhole slot sits behind the text with only ${faceOverPocket.toFixed(1)} mm of plate `
-            + `over it. Thicken the plate, or move the slot with Hole inset or Hole height.`,
+            + `over it. Make the plate thicker, or move the holes under Mounting.`,
           );
         }
 
@@ -727,8 +649,8 @@ export function buildSign(
           const loose = counterCount(centredContours);
           if (loose > 0) {
             warnings.push(
-              `${loose} enclosed shape${loose === 1 ? '' : 's'} — the middle of a 0, 8 or e — `
-              + `will drop out of the cut. Turn Stencil ties on, or put the text on an inset panel.`,
+              `${loose} enclosed shape${loose === 1 ? '' : 's'}, like the middle of a 0, an 8 or an e, `
+              + `will drop out of the cut. Turn Stencil ties on, or add an inset panel.`,
             );
           }
         }
@@ -827,7 +749,7 @@ export function buildSign(
         });
       });
       if (pieces.length > 1) {
-        warnings.push(`${pieces.length} separate pieces — they print unattached.`);
+        warnings.push(`${pieces.length} separate pieces, which print unattached.`);
       }
     } else {
       parts.push({ name: 'text', ...meshOf(textPlaced), colorRgb: hexToRgb(params.textColor) });

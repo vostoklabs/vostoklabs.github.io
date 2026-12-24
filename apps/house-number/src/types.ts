@@ -324,10 +324,13 @@ export const DEFAULTS: SignParams = {
 };
 
 /**
- * The MakerWorld arrange limit, in mm. Past this a sign has to be printed in pieces —
- * which people do, so it is a warning and never a clamp.
+ * The bed a sign has to fit, in mm: a 256 mm plate less a strip along its edges (`BED_EDGE_MM`).
+ * Past it a sign has to be printed in pieces, which people do, so it is a warning and never a clamp.
  */
 export const MAX_PLATE_MM = 240;
+
+/** What a build plate loses to its edges, both sides together, in mm. */
+export const BED_EDGE_MM = 16;
 
 /**
  * The strip of plate reserved at each end for screw holes, in mm. A **constant**.
@@ -343,25 +346,35 @@ export const MAX_PLATE_MM = 240;
  */
 export const SCREW_HOLE_ROOM_MM = 11.25;
 
-/* ── Worker protocol ─────────────────────────────────────────────────────────── */
+/* ── Colors ──────────────────────────────────────────────────────────────────── */
 
-export interface PartMesh {
-  name: string;
-  vertProperties: Float32Array;
-  triVerts: Uint32Array;
-  colorRgb: [number, number, number];
+/** The filament a part is printed in, by the part's name. Loose numbers are `glyph-N`. */
+export const colorOf = (p: SignParams, part: string): string =>
+  part === 'plate' ? p.plateColor
+    : part === 'frame' ? p.frameColor
+      : part === 'band' ? p.bandColor
+        : part === 'panel' ? p.panelColor
+          : p.textColor;
+
+export function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return [Number.isFinite(r) ? r : 255, Number.isFinite(g) ? g : 255, Number.isFinite(b) ? b : 255];
 }
+
+/* ── Worker protocol ─────────────────────────────────────────────────────────── */
 
 /** One laid-out line's ink box, in the layout's own coordinates. */
 export interface LineBox { minX: number; maxX: number; minY: number; maxY: number }
 
-export type GeometryRequest =
-  | { type: 'init' }
-  // `textLines` rides along so the worker can place the rule between the two blocks without
-  // re-running the layout, which needs the parsed font and therefore the main thread.
-  | { type: 'build'; textContours: number[][][]; textLines: LineBox[]; params: SignParams };
-
-export type GeometryResponse =
-  | { type: 'ready' }
-  | { type: 'parts'; parts: PartMesh[]; warnings: string[]; size: { width: number; height: number } }
-  | { type: 'error'; message: string };
+export interface GeometryRequest {
+  textContours: number[][][];
+  /** So the worker can place the rule between the two blocks without re-running the layout,
+   *  which needs the parsed font and therefore the main thread. */
+  textLines: LineBox[];
+  params: SignParams;
+  /** The room on the picked build plate, mm. */
+  bed: [number, number];
+}

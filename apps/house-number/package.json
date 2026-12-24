@@ -9,6 +9,7 @@
     "build:offline": "node ../../scripts/offline.mjs house-number",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
+    "test": "node tests/mount.test.mjs",
     "check": "node src/geometry/outlines.check.mjs",
     "check:build": "esbuild src/geometry/buildSign.check.mjs --bundle --platform=node --format=esm --external:manifold-3d --external:opentype.js --outfile=node_modules/.cache/buildSign.check.mjs --log-level=error && node node_modules/.cache/buildSign.check.mjs ../../packages/fonts/src/fonts/aldrich.ttf"
   },

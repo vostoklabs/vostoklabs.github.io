@@ -1,0 +1,8 @@
+{
+  "text": "24", "text2": "MAPLE STREET", "textSize": 55, "line2Size": 14, "linePlacement": "beside",
+  "align": "left", "lineSpacing": 0.6, "letterSpacing": 0.05, "orientation": "horizontal", "fontId": "oswald",
+  "ruleOn": true, "ruleThickness": 4, "ruleOverhang": 3, "textStyle": "recessed",
+  "shape": "plaque", "cornerRadius": 9, "padding": 15, "plateThickness": 5, "textThickness": 1.6,
+  "frame": 2.5, "chamfer": 0.6, "mount": "none", "mountHoleDia": 5, "countersink": false,
+  "plateColor": "#2f5d50", "textColor": "#d9b77e"
+}

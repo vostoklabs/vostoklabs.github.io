@@ -4,12 +4,14 @@ import '@vostok/fonts/fonts.css';
 import './style.css';
 
 import {
-  appShell, topbarLinks, generatorHeader, qualityCallout, section, collapsibleSection, sampleGrid,
-  sliderRow, toggleSwitch, segmentedControl, fontChooser, sidebarFooter, stageStatus,
-  filamentRow, contrastRatio, syncControls,
-  toast, dialog, licenseAfterExport, el, readProjectFile, markProject, type ProjectShape,
+  appShell, topbarLinks, generatorHeader, panelCredit, settingsRail, section, sampleGrid,
+  sliderRow, toggleSwitch, segmentedControl, textField, selectField, filamentRow, fontChooser,
+  sidebarFooter, button, buttonRow, historyControls, undoHistory,
+  previewBar, stageTools, stageRow, stageStatus, busyChip,
+  buildLoop, workerClient, syncControls,
+  toast, dialog, licenseAfterExport, el, readProjectFile, markProject, ICONS,
+  type Diagnostic, type ProjectShape, type ValueRow,
 } from '@vostok/ui-kit';
-import { BRAND } from '@vostok/brand';
 import { createViewer } from '@vostok/viewer';
 import { mountPlatePicker, plateSize, loadPlateChoice } from '@vostok/plates';
 import { downloadFile, downloadThreeMF, type ExportPart } from '@vostok/export';
@@ -18,18 +20,19 @@ import {
   getHorizontalContours, getVerticalContours,
 } from '@vostok/fonts';
 import {
-  DEFAULTS, atScale, isSideBySide, type SignParams, type PlateShape, type MountKind,
-  type Align, type VAlign, type Orientation, type LinePlacement,
+  BED_EDGE_MM, DEFAULTS, atScale, colorOf, hexToRgb, isSideBySide, type SignParams, type PlateShape, type MountKind,
+  type Align, type VAlign, type Orientation, type LinePlacement, type GeometryRequest,
 } from './types';
-import type { GeometryRequest, GeometryResponse, PartMesh } from './types';
+import type { BuildResult } from './geometry/buildSign';
 import { applyPreset, coerceSettings, PRESETS } from './state';
-import { textRow, selectRow } from './controls';
+import { diagnose, lettersOf } from './diagnose';
 import { platePreviewSvg, type PreviewTheme } from './previews';
+import { CHANGELOG } from './changelog';
 
-/* ── 1 · State ──────────────────────────────────────────────────────────────── */
+/* ── State ──────────────────────────────────────────────────────────────────── */
 
-let params: SignParams = { ...DEFAULTS, fontId: curatedFonts()[0]?.id ?? FONTS[0]!.id };
-let parts: ExportPart[] = [];
+const DEFAULT_SETTINGS: SignParams = { ...DEFAULTS, fontId: curatedFonts()[0]?.id ?? FONTS[0]!.id };
+let params: SignParams = { ...DEFAULT_SETTINGS };
 
 /** A project file is these params: every one saved carries the first line and its size, so a
  *  file without them, or one another app saved, is refused on Load. `satisfies` stops the build
@@ -39,1013 +42,569 @@ const PROJECT_FILE: ProjectShape = {
   keys: ['text', 'textSize'] satisfies (keyof SignParams)[],
 };
 
-/* ── 2 · Geometry, off the main thread ──────────────────────────────────────── */
+/* ── Build: the text is laid out here, where the fonts are; the solids are made in the worker ── */
 
-const worker = new Worker(new URL('./workers/geometry.worker.ts', import.meta.url), { type: 'module' });
-let workerReady = false;
-/** Set while a build is in flight, so a slider drag coalesces instead of queueing. */
-let building = false;
-let pending = false;
+/** A build with the settings it was made from: the settings may have moved on since. */
+interface Built extends BuildResult {
+  s: SignParams;
+}
+
+const worker = workerClient<GeometryRequest, BuildResult>(
+  () => new Worker(new URL('./workers/geometry.worker.ts', import.meta.url), { type: 'module' }),
+);
+
+/** The next build shows a new model (first build, a design, Load, Reset), so the camera frames it. */
 let refitNext = false;
+/** The build on screen. For the picture and the status line; Download awaits the loop instead. */
+let shown: Built | null = null;
 
-worker.onmessage = (e: MessageEvent<GeometryResponse>) => {
-  const msg = e.data;
-  if (msg.type === 'ready') {
-    workerReady = true;
-    void rebuild(true);
-    return;
-  }
-  if (msg.type === 'error') {
-    building = false;
-    status.set(msg.message, 'error');
-    return;
-  }
-  if (msg.type === 'parts') {
-    building = false;
-    parts = msg.parts.map((p: PartMesh) => ({
-      name: p.name,
-      positions: p.vertProperties,
-      indices: p.triVerts,
-      color: p.colorRgb,
-    }));
-    viewer.setParts(parts, refitNext);
+// One build at a time, from the settings as they are when it starts. Download awaits
+// `loop.settled()`: the build of what the controls show now, never just the last to finish.
+const loop = buildLoop<Built>({
+  run: runBuild,
+  debounceMs: 60,
+  // An error in here stops Download, in its own words.
+  diagnose: (built) => diagnose(built, built.s, fontSupportsText),
+  onStart: () => busy.show(),
+  onIdle: () => busy.hide(),
+  onResult: (built) => {
+    shown = built;
+    viewer.setParts(partsOf(built), refitNext);
+    if (refitNext) viewBar.setValue('3d');
     refitNext = false;
+    showStatus();
+    // The cards show the customer's own number in their own font, so they follow the build.
+    void paintDesigns();
+  },
+  onError: (err) => {
+    // A failed build must not leave the next slider move to jump the camera.
+    refitNext = false;
+    console.error(err);
+    status.set(`Could not build the sign: ${err.message}`, 'error');
+  },
+});
 
-    renderReport(msg.size, parts.length);
-    warnLowContrast();
-    // The cards show your own text in your own font, so they follow the build rather than
-    // being painted once at startup with a guess.
-    void paintExamples();
+async function runBuild(): Promise<Built> {
+  const s = { ...params };
+  const text = s.text.trim();
+  if (text === '') return { parts: [], warnings: [], size: { width: 0, height: 0 }, s };
 
-    const tris = parts.reduce((n, p) => n + p.indices.length / 3, 0);
-    // With no plate there is no plate to be thick, and no plate footprint to quote — the
-    // readout used to claim both, describing a model that was not on screen.
-    const loose = params.shape === 'none';
-    const depth = (loose ? 0 : params.plateThickness) + params.textThickness;
-    const line = loose
-      ? `${parts.length} loose piece${parts.length === 1 ? '' : 's'} · ${depth.toFixed(1)} mm deep`
-        + ` · ${tris.toLocaleString()} triangles`
-      : `${Math.round(msg.size.width)} × ${Math.round(msg.size.height)} × ${depth.toFixed(1)} mm`
-        + ` · ${parts.length} part${parts.length === 1 ? '' : 's'} · ${tris.toLocaleString()} triangles`;
-    status.set(msg.warnings.length > 0 ? `${line} — ${msg.warnings[0]}` : line,
-               msg.warnings.length > 0 ? 'warn' : undefined);
-
-    if (pending) { pending = false; void rebuild(); }
-  }
-};
-
-/**
- * Lay the text out on the main thread, then hand the contours to the worker.
- *
- * The layout needs the parsed font, which lives here because the font picker and the
- * upload both live here; the geometry needs WASM, which lives there. Contours are the
- * natural seam — they are small, plain arrays, and they are exactly what
- * `@vostok/fonts` already produces for the keychain.
- */
-async function rebuild(refit = false) {
-  if (!workerReady) return;
-  if (refit) refitNext = true;
-  if (building) { pending = true; return; }
-
-  const text = params.text.trim();
-  if (text === '') {
-    parts = [];
-    viewer.setParts([], false);
-    status.set('Type a number to see it.');
-    renderReport(null, 0);
-    return;
-  }
-
-  building = true;
-  try {
-    const font = await getFont(params.fontId);
-    const fallback = font;
-    // The overall size is folded in here and nowhere else: the layout, the worker and the
-    // cards all take real millimetres, so nothing downstream has to know the control exists.
-    const p = atScale(params);
-    // `stackSpacing`, not `lineSpacing`. The two functions read the number differently —
-    // horizontally it is a fraction of the two sizes summed, vertically a multiplier on one
-    // character's step — so the horizontal 0.55 came out as a 28.6 mm step under a 52.8 mm
-    // glyph and the digits overlapped by 46% of their height. Letter spacing is deliberately
-    // no longer fed in either: it is horizontal tracking, and adding it to the vertical step
-    // made the one control that says "Letter spacing" the only escape from that overlap.
-    const contours = p.orientation === 'vertical'
-      ? getVerticalContours(font, fallback, text, p.textSize, p.stackSpacing, 0)
-      : getHorizontalContours(
-          font, fallback, text, p.text2.trim(),
-          p.textSize, p.line2Size, 0, p.align,
-          p.lineSpacing, p.letterSpacing,
-          // `block`, so alignment moves whichever line is shorter. Under the keychain's
-          // `line2` default the short line is usually the number, which stayed pinned while
-          // the street name slid — so the control looked like it did nothing.
-          { alignMode: 'block', placement: p.linePlacement, vAlign: p.vAlign },
-        );
-
-    const req: GeometryRequest = {
-      type: 'build',
-      textContours: contours.contours,
-      // The line is placed between the laid-out lines, and only this side has the font.
-      textLines: contours.lines,
-      params: { ...p },
-    };
-    worker.postMessage(req);
-  } catch (err) {
-    building = false;
-    status.set(`Could not lay the text out: ${(err as Error).message}`, 'error');
-  }
+  const font = await getFont(s.fontId);
+  // The overall size is folded in here and nowhere else: the layout and the worker both take
+  // real millimeters, so nothing downstream has to know the control exists.
+  const p = atScale(s);
+  // `stackSpacing`, not `lineSpacing`: across, the spacing is a share of the two sizes summed;
+  // down, it is a multiple of one character's step. Letter spacing means nothing down.
+  const layout = p.orientation === 'vertical'
+    ? getVerticalContours(font, font, text, p.textSize, p.stackSpacing, 0)
+    : getHorizontalContours(
+        font, font, text, p.text2.trim(), p.textSize, p.line2Size, 0, p.align,
+        p.lineSpacing, p.letterSpacing,
+        // `block`, so alignment moves whichever line is shorter.
+        { alignMode: 'block', placement: p.linePlacement, vAlign: p.vAlign },
+      );
+  const [bedX, bedY] = plateSize(loadPlateChoice());
+  const built = await worker.call({
+    textContours: layout.contours, textLines: layout.lines, params: p, bed: [bedX - BED_EDGE_MM, bedY - BED_EDGE_MM],
+  });
+  return { ...built, s };
 }
 
-/**
- * Coalesced so dragging a slider rebuilds once per tick, not once per pixel.
- *
- * `refit` means *"show the user a fresh look at a model they did not have before"*, not
- * *"the model changed"*. It reaches `viewer.setParts`, where it calls `setView('iso')` — a
- * hard teleport to a preset angle that throws away whatever orbit, zoom and pan the user
- * had set. Every parameter control here used to pass `true`, including the Number field's
- * `onInput`, so the camera reset on every keystroke. That is the exact thing the template
- * README's "Nothing may jump" section forbids.
- *
- * Only three callers pass `true`, and each replaces the model rather than editing it: the
- * first build once the worker is up, a preset click, and loading a saved project. A
- * parameter edit passes nothing — the plate auto-sizes from the text, and a model that
- * outgrows its frame is already handled inside the viewer by easing the distance outward
- * without touching the angle.
- */
-let queued = 0;
+/** The parts of a build in the colors chosen now: a color is not geometry, so changing one
+ *  repaints the sign on screen, and the file always carries the swatches as they stand. */
+const partsOf = (built: Built): ExportPart[] =>
+  built.parts.map((p) => ({
+    name: p.name, positions: p.vertProperties, indices: p.triVerts, color: hexToRgb(colorOf(params, p.name)),
+  }));
+
+/** Every change ends here: it rebuilds, and becomes one undo step once changes stop. */
 function triggerRebuild(refit = false) {
-  clearTimeout(queued);
-  queued = setTimeout(() => void rebuild(refit), 16) as unknown as number;
+  if (refit) refitNext = true;
+  loop.request();
+  history.note();
 }
 
-/* ── 3 · Controls ───────────────────────────────────────────────────────────── */
+/** Height of the finished sign, off the build plate: measured, so a panel or a cut-in letter
+ *  counts for what it really adds. */
+function depthOf(built: Built): number {
+  let top = 0;
+  for (const { vertProperties: v } of built.parts) for (let i = 2; i < v.length; i += 3) top = Math.max(top, v[i]!);
+  return top;
+}
+
+function describe(built: Built): string {
+  const n = built.parts.length;
+  const depth = depthOf(built).toFixed(1);
+  // With no plate there is no plate footprint to quote.
+  return built.s.shape === 'none'
+    ? `${n} loose piece${n === 1 ? '' : 's'} · ${depth} mm thick`
+    : `${Math.round(built.size.width)} × ${Math.round(built.size.height)} × ${depth} mm · ${n} part${n === 1 ? '' : 's'}`;
+}
+
+/** The one status line: everything wrong with the sign on screen, or its size. */
+function showStatus() {
+  if (!shown) return;
+  // The colors as they are now, the rest as it was built.
+  const { plateColor, textColor, panelColor } = params;
+  const s = { ...shown.s, plateColor, textColor, panelColor };
+  status.setDiagnostics(diagnose(shown, s, fontSupportsText), describe(shown));
+  // The back is the plate's own footprint: screw holes are not cut in this mode.
+  tapeArea.textContent = `Flat back, about ${((shown.size.width * shown.size.height) / 100).toFixed(0)} cm² for tape.`;
+}
+
+/* ── Controls ───────────────────────────────────────────────────────────────── */
 
 /**
- * The faces shown as cards: ones that suit a sign read at a distance — heavy or condensed
- * grotesques, a couple of geometrics, and two serifs for a formal plaque. Ordered as they
- * should be shown.
- *
- * A shortlist is shown, not the whole registry: for a door plate most of the catalogue is
- * noise (Creepster, Pacifico, Press Start 2P). The rest stay reachable behind "Browse all",
- * so nothing is taken away.
- *
- * Deliberately not `curatedFonts()` — that list is tuned for keychains and leads with
- * novelty faces. Anton, its first entry, is this generator's silent default.
+ * The faces shown as cards: ones that suit a sign read at a distance, heavy or condensed
+ * grotesques, a couple of geometrics, and two serifs for a formal plaque. The rest are behind
+ * "Browse all".
  */
 const FONT_SHORTLIST = [
   'bebas-neue', 'anton', 'oswald', 'archivo-black', 'russo-one', 'montserrat',
   'barlow-condensed', 'rajdhani', 'aldrich', 'poppins', 'playfair-display', 'cinzel',
 ];
 
-/**
- * What every font card shows: `123 abc`, always — not the user's own text.
- *
- * Showing your own text sounds better and reads worse. A house sign is usually two or
- * three digits, so every card said "12" and the one thing you actually need to judge —
- * whether this face has letters worth putting a street name in, and whether its digits and
- * letters sit together — was invisible. A fixed specimen with both is what a type
- * specimen has always been.
- */
+/** What every font card shows. A house number is two or three digits, which says nothing about a
+ *  face's letters; the warning mark on a card is still about the customer's own text. */
 const FONT_SPECIMEN = '123 abc';
 
-/**
- * The font block — the shortlist as cards, "Browse all" for the rest, and a font of your
- * own — is the kit's `fontChooser`, the same block the other generators show.
- *
- * The ⚠ on a face is about the user's OWN text, not the specimen: the question it answers
- * is "will my sign render in this face", which the specimen cannot tell you. So the chooser
- * shows the specimen and checks `checkText`, both lines of the sign, and a text edit hands it
- * the new lines.
- */
 const fonts = fontChooser({
   fonts: FONTS.map(toPickerFont),
   curated: FONT_SHORTLIST,
   value: params.fontId,
   sample: FONT_SPECIMEN,
-  checkText: params.text + params.text2,
+  checkText: lettersOf(params),
   supports: (f, text) => fontSupportsText(f.id, text),
-  onChange: (id) => {
-    params.fontId = id;
-    if (!fontSupportsText(id, params.text + params.text2)) {
-      toast('This font has no glyph for some of those characters', { kind: 'warn' });
-    }
-    triggerRebuild();
-  },
+  onChange: (id) => { params.fontId = id; triggerRebuild(); },
   // The id comes from the file's bytes, so a saved project that names an imported font finds
-  // it again once the same file is imported, in this session or a later one, whatever the
-  // file is called by then.
+  // it again once the same file is imported.
   onImport: async (file) => {
-    const { fonts, failed } = await importFontFiles(file);
-    return { fonts: fonts.map(toPickerFont), failed };
+    const { fonts: imported, failed } = await importFontFiles(file);
+    return { fonts: imported.map(toPickerFont), failed };
   },
+  fill: true,
 });
 
+type NumberKey = { [K in keyof SignParams]: SignParams[K] extends number ? K : never }[keyof SignParams];
+type SwitchKey = { [K in keyof SignParams]: SignParams[K] extends boolean ? K : never }[keyof SignParams];
+type ColorKey = 'plateColor' | 'textColor' | 'frameColor' | 'bandColor' | 'panelColor';
+
+const mm = (label: string, key: NumberKey, min: number, max: number, step: number, help?: string) =>
+  sliderRow({
+    label, min, max, step, value: params[key], unit: 'mm', help,
+    onInput: (v) => { params[key] = v; triggerRebuild(); },
+  });
+const percent = (label: string, key: NumberKey, min: number, max: number, step: number, help?: string) =>
+  sliderRow({
+    label, min, max, step, value: params[key], help,
+    format: (v) => `${Math.round(v * 100)}%`, parse: (typed) => typed / 100,
+    onInput: (v) => { params[key] = v; triggerRebuild(); },
+  });
+/** A length where 0 means "worked out from the text". */
+const autoMm = (label: string, key: NumberKey, max: number) =>
+  sliderRow({
+    label, min: 0, max, step: 1, value: params[key],
+    format: (v) => (v === 0 ? 'Auto' : `${v} mm`),
+    // Taking a size off Auto gives the text room to be aligned in, which shows other controls.
+    onInput: (v) => { params[key] = v; syncVisibility(); triggerRebuild(); },
+  });
+const onOff = (label: string, key: SwitchKey, help?: string) =>
+  toggleSwitch({
+    label, checked: params[key], help,
+    onChange: (v) => { params[key] = v; syncVisibility(); triggerRebuild(); },
+  });
+const color = (label: string, key: ColorKey) =>
+  filamentRow({
+    label, value: params[key],
+    onChange: (hex) => {
+      params[key] = hex;
+      if (shown) viewer.setParts(partsOf(shown), false);
+      showStatus();
+      history.note();
+    },
+  });
+/** A dropdown over a setting that is one of a few words. */
+function choice<T extends string>(opts: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }): ValueRow<T> {
+  return selectField({ ...opts, onChange: (v) => opts.onChange(v as T) }) as unknown as ValueRow<T>;
+}
+
 const controls = {
-  // Not "Number": people put names, unit codes and words on line 1, and the 8-character cap
-  // that assumption justified was the first thing they hit.
-  text: textRow({
+  text: textField({
     label: 'First line', value: params.text, placeholder: '12', maxLength: 24,
-    // The font cards flag a face that cannot set this text, so they check again as it is typed.
-    onInput: (v) => { params.text = v; fonts.setSample(FONT_SPECIMEN, params.text + params.text2); triggerRebuild(); },
+    onInput: (v) => { params.text = v; showSample(); triggerRebuild(); },
   }),
-  text2: textRow({
-    label: 'Second line', value: params.text2, placeholder: 'Street or name (optional)', maxLength: 24,
-    // Alignment and line spacing only mean anything once there is a second line to place.
-    onInput: (v) => { params.text2 = v; fonts.setSample(FONT_SPECIMEN, params.text + params.text2); syncVisibility(); triggerRebuild(); },
+  text2: textField({
+    label: 'Second line', value: params.text2, placeholder: 'Street or name', maxLength: 24,
+    onInput: (v) => { params.text2 = v; showSample(); syncVisibility(); triggerRebuild(); },
   }),
-  /*
-   * One handle on how big the sign is, above the controls that decide its proportions.
-   *
-   * Everything that sets the footprint was individually adjustable and nothing moved them
-   * together, so "the same sign, but bigger" meant dragging the type size, the margin, the
-   * corner radius, the rule and the hole inset by hand and hoping the proportions survived.
-   * A template is a set of proportions; this is what they are drawn at. Shown as a percentage
-   * because a bare "1.40" invites the question "1.40 what".
-   */
-  scale: sliderRow({
-    label: 'Overall size', min: 0.25, max: 4, step: 0.05, value: params.scale,
-    format: (v) => `${Math.round(v * 100)}%`,
-    parse: (typed) => typed / 100,
-    help: 'Scales the whole sign — type, plate, margins and fixing positions together. '
-        + 'Thickness, text depth and screw size are printing decisions and keep their own '
-        + 'millimetres.',
-    onInput: (v) => { params.scale = v; triggerRebuild(); },
+
+  // Size
+  scale: percent('Whole sign', 'scale', 0.25, 4, 0.05, 'Scales the text, the plate and the borders together. Thickness and screw size stay as they are.'),
+  textSize: mm('First line height', 'textSize', 10, 200, 1),
+  line2Size: mm('Second line height', 'line2Size', 6, 80, 1),
+  padding: mm('Space round the text', 'padding', 0, 60, 1),
+  plateWidth: autoMm('Plate width', 'plateWidth', 250),
+  plateHeight: autoMm('Plate height', 'plateHeight', 250),
+  plateThickness: mm('Plate thickness', 'plateThickness', 2, 12, 0.2),
+
+  // Lettering
+  relief: segmentedControl<SignParams['relief']>({
+    label: 'Letters', value: params.relief,
+    help: 'Flush letters are sunk in and filled with their own color. Cut-in letters are left open.',
+    options: [{ value: 'raised', label: 'Raised' }, { value: 'inlay', label: 'Flush' }, { value: 'recessed', label: 'Cut in' }],
+    onChange: (v) => { params.relief = v; syncVisibility(); triggerRebuild(); },
   }),
-  // "Number height" read as how far the number stands off the plate. It is the cap height
-  // of the type — a size. The depth control below is the one that is a height, and it used
-  // to be called "Text height", so the two labels were the wrong way round.
-  textSize: sliderRow({
-    label: 'First line size', min: 10, max: 200, step: 1, value: params.textSize, unit: 'mm',
-    help: 'Cap height of line 1. The plate sizes itself around it.',
-    onInput: (v) => { params.textSize = v; triggerRebuild(); },
-  }),
-  line2Size: sliderRow({
-    label: 'Second line size', min: 6, max: 80, step: 1, value: params.line2Size, unit: 'mm',
-    help: 'Sized independently of the number — the thing every free generator makes you accept as a ratio.',
-    onInput: (v) => { params.line2Size = v; triggerRebuild(); },
-  }),
+  textThickness: mm('Letter depth', 'textThickness', 0.6, 10, 0.2),
+  letterSpacing: percent('Letter spacing', 'letterSpacing', -0.1, 0.5, 0.01),
+  bridgesOn: onOff('Stencil ties', 'bridgesOn', 'Thin bridges that hold the middle of a 0 or an 8 in place. Letters cut into a panel do not need them.'),
+  bridgeWidth: mm('Tie width', 'bridgeWidth', 0.4, 6, 0.1),
+
+  // Layout
   orientation: segmentedControl<Orientation>({
-    label: 'Layout',
-    options: [{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }],
-    value: params.orientation,
+    label: 'Direction', value: params.orientation,
+    options: [{ value: 'horizontal', label: 'Across' }, { value: 'vertical', label: 'Down' }],
     onChange: (v) => { params.orientation = v; syncVisibility(); triggerRebuild(); },
   }),
-  // All four sides. Two of them — above, and to the left — simply could not be typed before,
-  // so a street name over the number or a unit letter in front of it was not a sign this
-  // generator could make.
   linePlacement: segmentedControl<LinePlacement>({
-    label: 'Second line',
+    label: 'Second line goes', value: params.linePlacement, columns: 2,
     options: [
       { value: 'above', label: 'Above' }, { value: 'below', label: 'Below' },
       { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' },
     ],
-    // Two rows of two. Four across fits the sidebar by a couple of pixels, which is not the
-    // same as fitting it — and the pairs read better stacked anyway: above/below is one
-    // decision, left/right is the other.
-    columns: 2,
-    value: params.linePlacement,
-    help: 'Left and right put both on one row — "12 MEETING ROOM" — each at its own size.',
     onChange: (v) => { params.linePlacement = v; syncVisibility(); triggerRebuild(); },
   }),
-  // Aligns both lines within the block, so whichever is shorter is the one that moves.
-  // Still needs two lines of different width to have anything to do.
+  // Two controls and never both: stacked lines only have a sideways position to choose, and
+  // lines on one row only an up-and-down one.
   align: segmentedControl<Align>({
-    label: 'Align',
-    options: [{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }],
-    value: params.align,
-    help: 'Places the text across the plate, and — with two stacked lines — against each other.',
+    label: 'Line up', value: params.align,
+    options: [{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }],
     onChange: (v) => { params.align = v; triggerRebuild(); },
   }),
-  /*
-   * The other axis, and the one that had no control at all.
-   *
-   * Stacked, "Align" is left/centre/right and there is nothing vertical to decide — the line
-   * spacing places them. On one row it is the reverse: both lines are placed by their own
-   * advance widths, so "Align" has nothing to move, and the live question is whether the small
-   * line sits on the big one's baseline, against its cap height, or halfway up. Two controls
-   * rather than one with four options, because only ever one of them can bite.
-   */
   vAlign: segmentedControl<VAlign>({
-    label: 'Align',
-    options: [
-      { value: 'top', label: 'Top' }, { value: 'middle', label: 'Middle' },
-      { value: 'bottom', label: 'Bottom' },
-    ],
-    value: params.vAlign,
-    help: 'Bottom sits the second line on the first one\'s baseline.',
+    label: 'Line up', value: params.vAlign,
+    options: [{ value: 'top', label: 'Top' }, { value: 'middle', label: 'Middle' }, { value: 'bottom', label: 'Bottom' }],
     onChange: (v) => { params.vAlign = v; triggerRebuild(); },
   }),
-  letterSpacing: sliderRow({
-    label: 'Letter spacing', min: -0.1, max: 0.5, step: 0.01, value: params.letterSpacing,
-    format: (v) => v.toFixed(2),
-    onInput: (v) => { params.letterSpacing = v; triggerRebuild(); },
-  }),
-  lineSpacing: sliderRow({
-    label: 'Line spacing', min: 0.3, max: 1.2, step: 0.01, value: params.lineSpacing,
-    format: (v) => v.toFixed(2),
-    help: 'Gap between the number and the second line.',
-    onInput: (v) => { params.lineSpacing = v; triggerRebuild(); },
-  }),
-  // Stacked had no spacing control at all, and inherited the horizontal 0.55 — which in the
-  // vertical formula stepped 28.6 mm for a 52.8 mm glyph, so the digits overlapped by 46%
-  // of their height and fused into one blob.
-  stackSpacing: sliderRow({
-    label: 'Stack spacing', min: 0.8, max: 2, step: 0.01, value: params.stackSpacing,
-    format: (v) => v.toFixed(2),
-    help: 'Gap between stacked characters, as a multiple of their height.',
-    onInput: (v) => { params.stackSpacing = v; triggerRebuild(); },
-  }),
+  lineSpacing: percent('Line spacing', 'lineSpacing', 0.3, 1.2, 0.01),
+  stackSpacing: percent('Letter spacing', 'stackSpacing', 0.8, 2, 0.01),
 
-  /*
-   * One choice instead of a toggle plus a style.
-   *
-   * "Text inside" used to be `lineStyle`, sitting under the line's own settings — where it
-   * read as a property of the line rather than as a decision about how the second line is
-   * presented. Nobody would look for it there, and it was reported as exactly that.
-   */
-  divider: segmentedControl<SignParams['divider']>({
-    label: 'Divider',
+  // Plate
+  shape: choice<PlateShape>({
+    label: 'Shape', value: params.shape,
     options: [
-      { value: 'none', label: 'None' },
-      { value: 'line', label: 'Line' },
-      { value: 'band', label: 'Band' },
-    ],
-    value: params.divider,
-    help: 'Band sets the second line inside a filled bar, reversed out of it.',
-    onChange: (v) => { params.divider = v; syncVisibility(); triggerRebuild(); },
-  }),
-  lineThickness: sliderRow({
-    label: 'Line thickness', min: 0.5, max: 20, step: 0.5, value: params.lineThickness, unit: 'mm',
-    onInput: (v) => { params.lineThickness = v; triggerRebuild(); },
-  }),
-  lineLength: sliderRow({
-    label: 'Line length', min: 0, max: 250, step: 1, value: params.lineLength, unit: 'mm',
-    help: '0 sizes it from the text.',
-    onInput: (v) => { params.lineLength = v; triggerRebuild(); },
-  }),
-  lineOverhang: sliderRow({
-    label: 'Line overhang', min: 0, max: 80, step: 1, value: params.lineOverhang, unit: 'mm',
-    help: 'How far it runs past the text at each end. Ignored when a length is set.',
-    onInput: (v) => { params.lineOverhang = v; triggerRebuild(); },
-  }),
-  lineOffset: sliderRow({
-    label: 'Line position', min: -60, max: 60, step: 0.5, value: params.lineOffset, unit: 'mm',
-    help: 'Moves it off the centre of the gap, toward one line or the other.',
-    onInput: (v) => { params.lineOffset = v; triggerRebuild(); },
-  }),
-
-  shape: selectRow<PlateShape>({
-    label: 'Plate', value: params.shape,
-    options: [
-      // "Square" was the label on a shape that produces a rectangle.
       { value: 'rounded', label: 'Rounded' }, { value: 'rect', label: 'Rectangle' },
-      { value: 'pill', label: 'Pill' }, { value: 'plaque', label: 'Plaque (cut corners)' },
-      { value: 'none', label: 'No plate — loose numbers' },
+      { value: 'pill', label: 'Pill' }, { value: 'plaque', label: 'Cut corners' },
+      { value: 'none', label: 'No plate, loose numbers' },
     ],
     onChange: (v) => { params.shape = v; syncVisibility(); triggerRebuild(); },
   }),
-  // Means nothing on a rectangle, a pill (radius is always half the short side) or with no
-  // plate, and means "corner cut" on a plaque. Hidden or relabelled rather than left inert.
-  cornerRadius: sliderRow({
-    label: 'Corner radius', min: 0, max: 40, step: 0.5, value: params.cornerRadius, unit: 'mm',
-    onInput: (v) => { params.cornerRadius = v; triggerRebuild(); },
-  }),
-  // The escape hatch from auto-sizing. A pill takes its cap radius from half the short side,
-  // so its width follows its height and no margin could ever bring it in.
-  plateWidth: sliderRow({
-    label: 'Plate width', min: 0, max: 250, step: 1, value: params.plateWidth, unit: 'mm',
-    help: '0 sizes it from the text. Set one and Align decides where the text sits on it.',
-    // Taking the width off auto is what gives the text room to be aligned within, so this is
-    // one of the handful of controls that changes which OTHER controls can bite.
-    onInput: (v) => { params.plateWidth = v; syncVisibility(); triggerRebuild(); },
-  }),
-  plateHeight: sliderRow({
-    label: 'Plate height', min: 0, max: 250, step: 1, value: params.plateHeight, unit: 'mm',
-    help: '0 sizes it from the text.',
-    onInput: (v) => { params.plateHeight = v; triggerRebuild(); },
-  }),
-  padding: sliderRow({
-    label: 'Margin', min: 0, max: 60, step: 1, value: params.padding, unit: 'mm',
-    help: 'Space between the text and the plate edge. The plate sizes itself from this.',
-    onInput: (v) => { params.padding = v; triggerRebuild(); },
-  }),
-  plateThickness: sliderRow({
-    label: 'Plate thickness', min: 2, max: 12, step: 0.2, value: params.plateThickness, unit: 'mm',
-    onInput: (v) => { params.plateThickness = v; triggerRebuild(); },
-  }),
-  /*
-   * Its own decision, in its own section — it changes what the sign IS, not how deep
-   * something is, and sitting next to "Text depth" made it read as a depth option.
-   *
-   * `Inlay` is the answer to "recessed makes it single colour, who would want that": the
-   * same recess, filled flush with a second body in the second filament.
-   */
-  relief: segmentedControl<SignParams['relief']>({
-    label: 'Relief',
-    options: [
-      { value: 'raised', label: 'Raised' },
-      { value: 'inlay', label: 'Inlay' },
-      { value: 'recessed', label: 'Engraved' },
-    ],
-    value: params.relief,
-    help: 'Inlay sinks the text and fills it flush in the second colour. Engraved leaves it '
-        + 'as a cut, in one colour.',
-    onChange: (v) => { params.relief = v; syncVisibility(); triggerRebuild(); },
-  }),
-  // Engraving cuts clean through the face, so the middle of an 0 or an 8 is attached to
-  // nothing. The ties were unconditional, which is right on a bare plate and wrong on a
-  // panel — there the plate behind catches the island, and the ties are two scars across
-  // the numeral paying for a problem that does not exist.
-  bridgesOn: toggleSwitch({
-    label: 'Stencil ties', checked: params.bridgesOn,
-    help: 'Narrow bridges that stop the middle of an 0 or an 8 dropping out. Needed when the '
-        + 'text is cut right through the plate; not when it is cut into a panel, because the '
-        + 'plate behind holds it.',
-    onChange: (v) => { params.bridgesOn = v; syncVisibility(); triggerRebuild(); },
-  }),
-  // `bridgeWidth` has existed since the ties did and has never had a control, so the one
-  // number that decides whether a tie is a hairline that snaps or a bar across the numeral
-  // was reachable only by hand-editing a saved project.
-  bridgeWidth: sliderRow({
-    label: 'Tie width', min: 0.4, max: 6, step: 0.1, value: params.bridgeWidth, unit: 'mm',
-    format: (v) => v.toFixed(1),
-    help: 'Two extrusion widths (about 0.8 mm) is the least that prints reliably.',
-    onInput: (v) => { params.bridgeWidth = v; triggerRebuild(); },
-  }),
-  band: selectRow<SignParams['band']>({
+  cornerRadius: mm('Corner size', 'cornerRadius', 0, 40, 0.5),
+  chamfer: mm('Bevel', 'chamfer', 0, 2, 0.1, 'Softens the top edge of the plate and the letters.'),
+
+  // Borders
+  frameOn: onOff('Frame', 'frameOn'),
+  frameWidth: mm('Frame width', 'frameWidth', 0.5, 8, 0.5),
+  frameFollowsText: onOff('As high as the letters', 'frameFollowsText'),
+  frameHeight: mm('Frame height', 'frameHeight', 0.4, 10, 0.2),
+  panelOn: onOff('Inset panel', 'panelOn', 'A smaller board on the plate, in its own color, for the letters to sit on.'),
+  panelInset: mm('Panel inset', 'panelInset', 2, 60, 0.5),
+  panelHeight: mm('Panel height', 'panelHeight', 0.4, 10, 0.2),
+  band: choice<SignParams['band']>({
     label: 'Edge band', value: params.band,
     options: [
-      { value: 'none', label: 'None' }, { value: 'bottom', label: 'Along the bottom' },
-      { value: 'top', label: 'Along the top' }, { value: 'left', label: 'Down the left' },
-      { value: 'right', label: 'Down the right' },
+      { value: 'none', label: 'None' }, { value: 'bottom', label: 'Bottom' }, { value: 'top', label: 'Top' },
+      { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' },
     ],
     onChange: (v) => { params.band = v; syncVisibility(); triggerRebuild(); },
   }),
-  bandWidth: sliderRow({
-    label: 'Band width', min: 2, max: 80, step: 1, value: params.bandWidth, unit: 'mm',
-    onInput: (v) => { params.bandWidth = v; triggerRebuild(); },
+  bandWidth: mm('Band width', 'bandWidth', 2, 80, 1),
+  divider: segmentedControl<SignParams['divider']>({
+    label: 'Divider', value: params.divider,
+    help: 'A line between the two lines of text, or a filled band with the second line cut out of it.',
+    options: [{ value: 'none', label: 'None' }, { value: 'line', label: 'Line' }, { value: 'band', label: 'Band' }],
+    onChange: (v) => { params.divider = v; syncVisibility(); triggerRebuild(); },
   }),
-  panelOn: toggleSwitch({
-    label: 'Inset panel', checked: params.panelOn,
-    help: 'A smaller board raised on the plate, in its own colour. The text sits on it.',
-    onChange: (v) => { params.panelOn = v; syncVisibility(); triggerRebuild(); },
-  }),
-  panelInset: sliderRow({
-    label: 'Panel inset', min: 2, max: 60, step: 0.5, value: params.panelInset, unit: 'mm',
-    onInput: (v) => { params.panelInset = v; triggerRebuild(); },
-  }),
-  panelHeight: sliderRow({
-    label: 'Panel height', min: 0.4, max: 10, step: 0.2, value: params.panelHeight, unit: 'mm',
-    onInput: (v) => { params.panelHeight = v; triggerRebuild(); },
-  }),
-  textThickness: sliderRow({
-    label: 'Text depth', min: 0.6, max: 10, step: 0.2, value: params.textThickness, unit: 'mm',
-    help: 'How far the text stands proud of the plate, or how deep it is cut into it.',
-    onInput: (v) => { params.textThickness = v; triggerRebuild(); },
-  }),
-  frameOn: toggleSwitch({
-    label: 'Frame', checked: params.frameOn,
-    help: 'A raised border around the edge.',
-    onChange: (v) => { params.frameOn = v; syncVisibility(); triggerRebuild(); },
-  }),
-  frameWidth: sliderRow({
-    label: 'Frame width', min: 0.5, max: 8, step: 0.5, value: params.frameWidth, unit: 'mm',
-    onInput: (v) => { params.frameWidth = v; triggerRebuild(); },
-  }),
-  // The frame used to be extruded to `textThickness` with no way to say otherwise, so
-  // dragging the text depth moved the frame. It still follows by default — an existing
-  // sign must not change shape — but the link can now be broken.
-  frameFollowsText: toggleSwitch({
-    label: 'Frame same height as text', checked: params.frameFollowsText,
-    onChange: (v) => { params.frameFollowsText = v; syncVisibility(); triggerRebuild(); },
-  }),
-  frameHeight: sliderRow({
-    label: 'Frame height', min: 0.4, max: 10, step: 0.2, value: params.frameHeight, unit: 'mm',
-    onInput: (v) => { params.frameHeight = v; triggerRebuild(); },
-  }),
-  chamfer: sliderRow({
-    label: 'Bevel', min: 0, max: 2, step: 0.1, value: params.chamfer, unit: 'mm',
-    help: 'Softens the top edge. A little also helps the first layer hold.',
-    onInput: (v) => { params.chamfer = v; triggerRebuild(); },
-  }),
+  lineThickness: mm('Divider thickness', 'lineThickness', 0.5, 20, 0.5),
+  lineLength: autoMm('Divider length', 'lineLength', 250),
+  lineOverhang: mm('Past the text', 'lineOverhang', 0, 80, 1, 'How far the divider runs past the text at each end.'),
+  lineOffset: mm('Divider up or down', 'lineOffset', -60, 60, 0.5),
 
-  mount: selectRow<MountKind>({
-    label: 'Mounting', value: params.mount,
-    // `none` is gone: it and `tape` built byte-identical models and read as two choices.
-    // A sign with no fixings IS a flat back for tape.
+  // Mounting
+  mount: choice<MountKind>({
+    label: 'Hangs by', value: params.mount,
     options: [
-      { value: 'tape', label: 'Flat back for tape' },
-      { value: 'screws', label: 'Screw holes' },
-      { value: 'keyhole', label: 'Keyhole slots (hidden fixings)' },
+      { value: 'tape', label: 'Tape, flat back' }, { value: 'screws', label: 'Screw holes' },
+      { value: 'keyhole', label: 'Hidden keyholes' },
     ],
     onChange: (v) => { params.mount = v; syncVisibility(); triggerRebuild(); },
   }),
-  mountHoleDia: sliderRow({
-    label: 'Screw diameter', min: 2, max: 8, step: 0.5, value: params.mountHoleDia, unit: 'mm',
-    help: 'The screw shank, not the head. Keyhole heads are sized from this automatically.',
-    onInput: (v) => { params.mountHoleDia = v; triggerRebuild(); },
-  }),
-  // The inset used to be derived from the margin, so on a pill — where the plate is much
-  // wider than the text needs — the holes sat pinned at the far ends with nothing to move them.
-  mountInset: sliderRow({
-    label: 'Hole inset', min: 3, max: 60, step: 0.5, value: params.mountInset, unit: 'mm',
-    help: 'How far each hole sits in from the edge of the plate.',
-    onInput: (v) => { params.mountInset = v; triggerRebuild(); },
-  }),
-  // The pair was pinned to the horizontal centreline and the keyhole row to a fixed height,
-  // so a tall sign could only ever be hung from its middle — and a slot cutting into the back
-  // of the numeral could not be moved off it at all.
-  mountOffsetY: sliderRow({
-    label: 'Hole height', min: -120, max: 120, step: 0.5, value: params.mountOffsetY, unit: 'mm',
-    help: 'Moves the fixings up or down. 0 is the middle for screws, and the usual hanging '
-        + 'height for keyholes. Clamped to the plate.',
-    onInput: (v) => { params.mountOffsetY = v; triggerRebuild(); },
-  }),
-  mountFourHoles: toggleSwitch({
-    label: 'Four holes', checked: params.mountFourHoles,
-    help: 'One near each corner, instead of two on the centreline. Worth it on a wide plate.',
-    onChange: (v) => { params.mountFourHoles = v; triggerRebuild(); },
-  }),
+  mountFourHoles: onOff('Four holes', 'mountFourHoles'),
+  mountHoleDia: mm('Screw size', 'mountHoleDia', 2, 8, 0.5, 'The width of the screw itself, not its head.'),
+  mountInset: mm('Holes from the edge', 'mountInset', 3, 60, 0.5),
+  mountOffsetY: mm('Holes up or down', 'mountOffsetY', -120, 120, 0.5),
+
+  // Colors
+  plateColor: color('Plate', 'plateColor'),
+  textColor: color('Letters', 'textColor'),
+  frameColor: color('Frame', 'frameColor'),
+  bandColor: color('Edge band', 'bandColor'),
+  panelColor: color('Panel', 'panelColor'),
 };
 
-/**
- * Hides every control that cannot affect the model as things currently stand.
- *
- * One place, called from every control that changes what else matters, rather than each
- * handler remembering to toggle its own neighbours. The generator shipped with only
- * `mountHoleDia` doing this, so the rest sat there looking live while doing nothing:
- * corner radius on a pill, the second-line controls under Stacked (which discards line 2
- * outright), alignment with one line, line spacing with one line.
- */
+/** How much tape the back has room for. */
+const tapeArea = el('p', { className: 'vl-hint' });
+
+/** The font cards mark a face that cannot write the sign, so they hear of every edit to it. */
+function showSample() {
+  fonts.setSample(FONT_SPECIMEN, lettersOf(params));
+}
+
+/** Hides every control that cannot change the sign as it stands. */
 function syncVisibility() {
-  const show = (row: HTMLElement, on: boolean) => row.classList.toggle('hidden', !on);
-  const stacked = params.orientation === 'vertical';
-  const hasPlate = params.shape !== 'none';
-  const twoLines = params.text2.trim() !== '' && !stacked;
+  const c = controls;
+  const down = params.orientation === 'vertical';
+  const plate = params.shape !== 'none';
+  // Down is one column of characters: there is no second line in it.
+  const two = params.text2.trim() !== '' && !down;
+  const beside = isSideBySide(params.linePlacement);
+  const cutIn = plate && params.relief === 'recessed';
+  const holes = plate && params.mount !== 'tape';
+  const anyDivider = params.divider !== 'none' && !down;
+  // A band is sized by the text it holds.
+  const band = params.divider === 'band' && two;
 
-  // Stacked lays out one column of characters — `getVerticalContours` has no second line.
-  show(controls.text2, !stacked);
-  show(controls.line2Size, twoLines);
-  show(controls.linePlacement, twoLines);
-  const sideBySide = isSideBySide(params.linePlacement);
-  /*
-   * `align` has two jobs and used to be shown for only one of them.
-   *
-   * Stacked, it places the two lines against each other — which needs two lines, and is why it
-   * was gated on that. It ALSO places the text across the plate whenever the plate is wider
-   * than the text needs, and that is the case a single line cares about: give a plate an
-   * explicit width and "align it left" is a perfectly ordinary thing to want. Shown whenever
-   * either job is live, and still hidden when neither is, so it never sits there inert.
-   */
-  const roomToSlide = hasPlate && params.plateWidth > 0;
-  show(controls.align, !stacked && ((twoLines && !sideBySide) || roomToSlide));
-  show(controls.vAlign, twoLines && sideBySide);
-  show(controls.lineSpacing, twoLines);
-  show(controls.stackSpacing, stacked);
-  // A band is sized by the text it holds, so length, overhang and position do not apply.
-  const band = params.divider === 'band' && twoLines;
-  const anyDivider = params.divider !== 'none';
-  show(controls.divider, twoLines || params.divider !== 'none');
-  show(controls.lineThickness, anyDivider);
-  show(controls.lineLength, anyDivider && !band);
-  show(controls.lineOverhang, anyDivider && params.lineLength === 0);
-  show(controls.lineOffset, anyDivider && !band);
-
-  // Corner radius is the plate's own radius only for `rounded`; a pill derives its own and
-  // a rectangle has none. On a plaque the same number is the size of the 45-degree cut.
-  show(controls.cornerRadius, hasPlate && (params.shape === 'rounded' || params.shape === 'plaque'));
-  show(controls.padding, hasPlate);
-  show(controls.plateWidth, hasPlate);
-  show(controls.plateHeight, hasPlate);
-  show(controls.plateThickness, hasPlate);
-  show(controls.frameOn, hasPlate);
-  show(controls.frameWidth, hasPlate && params.frameOn);
-  show(controls.frameFollowsText, hasPlate && params.frameOn);
-  show(controls.frameHeight, hasPlate && params.frameOn && !params.frameFollowsText);
-  show(controls.band, hasPlate);
-  show(controls.bandWidth, hasPlate && params.band !== 'none');
-  show(controls.panelOn, hasPlate);
-  show(controls.panelInset, hasPlate && params.panelOn);
-  show(controls.panelHeight, hasPlate && params.panelOn);
-
-  // Relief needs a face to cut into.
-  show(controls.relief, hasPlate);
-  // Ties only exist inside an engraved cut; raised and inlaid text is held by the face it
-  // stands on or fills.
-  show(controls.bridgesOn, hasPlate && params.relief === 'recessed');
-  show(controls.bridgeWidth, hasPlate && params.relief === 'recessed' && params.bridgesOn);
-
-  // Every mounting option needs a plate to cut.
-  show(controls.mount, hasPlate);
-  show(controls.mountHoleDia, hasPlate && (params.mount === 'screws' || params.mount === 'keyhole'));
-  // The inset drives the keyhole spread too now, so it is live for both mountings.
-  show(controls.mountInset, hasPlate && (params.mount === 'screws' || params.mount === 'keyhole'));
-  // Four holes go to the corners; there is no row to raise.
-  show(controls.mountOffsetY, hasPlate
-    && (params.mount === 'keyhole' || (params.mount === 'screws' && !params.mountFourHoles)));
-  show(controls.mountFourHoles, hasPlate && params.mount === 'screws');
-
-  // A swatch for a part that does not exist is a live control with nothing to do.
-  show(colourRows[0]!.row, hasPlate);
-  show(colourRows[1]!.row, params.relief !== 'recessed' || !hasPlate);
-  show(colourRows[2]!.row, hasPlate && params.frameOn);
-  show(colourRows[3]!.row, hasPlate && params.band !== 'none');
-  show(colourRows[4]!.row, hasPlate && params.panelOn);
+  const shows: [HTMLElement, boolean][] = [
+    [c.text2, !down],
+    [c.line2Size, two], [c.padding, plate], [c.plateWidth, plate], [c.plateHeight, plate], [c.plateThickness, plate],
+    [c.relief, plate], [c.letterSpacing, !down], [c.bridgesOn, cutIn], [c.bridgeWidth, cutIn && params.bridgesOn],
+    // Cut-in letters go right through the layer they are cut in, whatever the depth.
+    [c.textThickness, !cutIn || (params.frameOn && params.frameFollowsText) || params.band !== 'none'],
+    [c.linePlacement, two],
+    // Lines the two lines up, and places the text on a plate wider than it needs.
+    [c.align, !down && ((two && !beside) || (plate && params.plateWidth > 0))],
+    [c.vAlign, two && beside], [c.lineSpacing, two], [c.stackSpacing, down],
+    // A pill makes its own radius, and a rectangle has none.
+    [c.cornerRadius, params.shape === 'rounded' || params.shape === 'plaque'],
+    [c.frameOn, plate], [c.frameWidth, plate && params.frameOn], [c.frameFollowsText, plate && params.frameOn],
+    [c.frameHeight, plate && params.frameOn && !params.frameFollowsText],
+    [c.panelOn, plate], [c.panelInset, plate && params.panelOn], [c.panelHeight, plate && params.panelOn],
+    [c.band, plate], [c.bandWidth, plate && params.band !== 'none'],
+    [c.divider, two || anyDivider], [c.lineThickness, anyDivider], [c.lineLength, anyDivider && !band],
+    [c.lineOverhang, anyDivider && params.lineLength === 0], [c.lineOffset, anyDivider && !band],
+    [c.mount, plate], [tapeArea, plate && params.mount === 'tape'],
+    [c.mountHoleDia, holes], [c.mountInset, holes], [c.mountFourHoles, holes && params.mount === 'screws'],
+    // Four holes go to the corners; there is no row to raise.
+    [c.mountOffsetY, holes && (params.mount === 'keyhole' || !params.mountFourHoles)],
+    [c.plateColor, plate], [c.textColor, !cutIn], [c.frameColor, plate && params.frameOn],
+    [c.bandColor, plate && params.band !== 'none'], [c.panelColor, plate && params.panelOn],
+  ];
+  for (const [row, on] of shows) row.hidden = !on;
+  // A category with nothing left in it, as Mounting with no plate, leaves the rail.
+  rail.refresh();
 }
 
 /**
- * Pushes `params` into every control after a preset or a loaded project, and keeps only what
- * the controls can show.
- *
- * The kit's `syncControls` does the one-to-one fields and writes each control's value back, so
- * a number off a slider's step is built as the slider shows it, not as the file or the preset
- * had it. The font, the colour rows and which controls are showing follow by hand.
+ * Put `params` into every control, and keep only what the controls can show. The one way settings
+ * reach the screen without the customer touching a control: `useSettings()` below.
  */
 function showSettings() {
-  syncControls(params, {
-    text: controls.text,
-    text2: controls.text2,
-    scale: controls.scale,
-    textSize: controls.textSize,
-    line2Size: controls.line2Size,
-    align: controls.align,
-    vAlign: controls.vAlign,
-    linePlacement: controls.linePlacement,
-    orientation: controls.orientation,
-    letterSpacing: controls.letterSpacing,
-    lineSpacing: controls.lineSpacing,
-    stackSpacing: controls.stackSpacing,
-    divider: controls.divider,
-    lineThickness: controls.lineThickness,
-    lineLength: controls.lineLength,
-    lineOverhang: controls.lineOverhang,
-    lineOffset: controls.lineOffset,
-    relief: controls.relief,
-    bridgesOn: controls.bridgesOn,
-    bridgeWidth: controls.bridgeWidth,
-    band: controls.band,
-    bandWidth: controls.bandWidth,
-    panelOn: controls.panelOn,
-    panelInset: controls.panelInset,
-    panelHeight: controls.panelHeight,
-    shape: controls.shape,
-    cornerRadius: controls.cornerRadius,
-    padding: controls.padding,
-    plateWidth: controls.plateWidth,
-    plateHeight: controls.plateHeight,
-    plateThickness: controls.plateThickness,
-    textThickness: controls.textThickness,
-    frameOn: controls.frameOn,
-    frameWidth: controls.frameWidth,
-    frameFollowsText: controls.frameFollowsText,
-    frameHeight: controls.frameHeight,
-    chamfer: controls.chamfer,
-    mount: controls.mount,
-    mountHoleDia: controls.mountHoleDia,
-    mountInset: controls.mountInset,
-    mountOffsetY: controls.mountOffsetY,
-    mountFourHoles: controls.mountFourHoles,
-  });
+  syncControls(params, controls);
   fonts.setValue(params.fontId);
-  fonts.setSample(FONT_SPECIMEN, params.text + params.text2);
+  showSample();
   syncVisibility();
-  syncColourInputs();
 }
 
-/* ── 4 · Examples ───────────────────────────────────────────────────────────── */
-
-/**
- * The four presets, as a 2x2 of pictures of the plate they make.
- *
- * These were a row of text buttons halfway down the left panel, under a numbered heading,
- * which is a place nobody looks for a starting point. `sampleGrid` is the kit's own pattern
- * for "here is something to start from" and the right panel is where the template puts it —
- * which also fills a panel that was one Colours section and a lot of nothing.
- *
- * The thumbnails come from the real outline code, so they cannot drift. See `previews.ts`.
- */
-const examplesGrid = el('div', { className: 'hn-examples' });
-
-/**
- * Repaints the cards for the current font, text and theme.
- *
- * Needs the parsed face, which is async, so this is called after every successful build
- * rather than once at startup — that is also what keeps a card showing *your* number in
- * *your* font instead of a generic stand-in.
- */
-async function paintExamples() {
-  let font;
-  try {
-    font = await getFont(params.fontId);
-  } catch {
-    return; // The build path reports font failures; a blank card is not worth a second toast.
-  }
-
-  // The cards are baked SVG data URIs behind `<img src>`, so a CSS variable cannot reach
-  // inside them the way it reaches the card they sit on. The theme has to be read here and
-  // painted in — see the observer at the foot of this file for the repaint.
-  const theme: PreviewTheme =
-    document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-
-  const grid = sampleGrid({
-    items: PRESETS.map((p) => ({
-      id: p.id,
-      label: p.label,
-      src: platePreviewSvg(applyPreset(params, p.patch), font, theme),
-    })),
-    onPick: (item) => {
-      const preset = PRESETS.find((p) => p.id === item.id);
-      if (!preset) return;
-      params = applyPreset(params, preset.patch);
-      showSettings();
-      triggerRebuild(true);
-    },
-  });
-
-  /*
-   * Keep the reader where they were.
-   *
-   * The grid scrolls now, and every build repaints it by throwing the old one away — so
-   * picking *Inset panel* from the second row rebuilt the model, repainted the cards, and
-   * snapped the list back to *House*, leaving the user looking at a template they did not
-   * choose. The cards are pictures of the current text and font, so they have to be repainted;
-   * where the list is scrolled to is the user's, not the repaint's.
-   */
-  const before = examplesGrid.querySelector('.vl-samples')?.scrollTop ?? 0;
-  examplesGrid.replaceChildren(grid);
-  const after = examplesGrid.querySelector('.vl-samples');
-  if (after && before > 0) after.scrollTop = before;
+/** The one path for settings that come from anywhere but a control. */
+function useSettings(next: SignParams, refit = false) {
+  params = next;
+  showSettings();
+  triggerRebuild(refit);
 }
 
-/* ── 5 · Colours ────────────────────────────────────────────────────────────── */
-
-/**
- * Filament swatches, not a colour wheel.
- *
- * These parts are printed, so the choice is a spool on a shelf rather than a point in a
- * 16.7-million-colour space. `filamentRow` lives in the kit — the same list was already
- * copied verbatim into three other generators — and keeps a custom-hex escape hatch so a
- * saved project or a shared link carrying an off-palette colour still opens showing it.
- *
- * Colour never changes the geometry, so these do NOT rebuild. Recolouring through the
- * worker meant a full manifold round-trip per frame of a drag; `viewer.setParts` with the
- * existing meshes is instant and is all a material change needs.
- */
-function colourRow(label: string, get: () => string, set: (hex: string) => void) {
-  const row = filamentRow({
-    label, value: get(),
-    onChange: (hex) => { set(hex); recolour(); },
-  });
-  return { row, get, set };
+/** A project file: checked, brought up to date, shown, and a history of its own. */
+function openSettings(raw: unknown) {
+  const settings = coerceSettings(raw);
+  const lostFont = !FONTS.some((f) => f.id === settings.fontId);
+  useSettings(lostFont ? { ...settings, fontId: DEFAULT_SETTINGS.fontId } : settings, true);
+  history.reset();
+  if (lostFont) toast('This sign uses a font of your own. Import the font again to get the same letters.', { kind: 'warn' });
 }
 
-const colourRows = [
-  colourRow('Plate', () => params.plateColor, (c) => (params.plateColor = c)),
-  colourRow('Text', () => params.textColor, (c) => (params.textColor = c)),
-  colourRow('Frame', () => params.frameColor, (c) => (params.frameColor = c)),
-  colourRow('Edge band', () => params.bandColor, (c) => (params.bandColor = c)),
-  colourRow('Panel', () => params.panelColor, (c) => (params.panelColor = c)),
-];
-function syncColourInputs() { for (const r of colourRows) r.row.setValue(r.get()); }
+/* ── Designs ────────────────────────────────────────────────────────────────── */
 
-/** Repaints the existing meshes in place — no rebuild, because colour is not geometry. */
-function recolour() {
-  const of = (name: string) =>
-    name === 'plate' ? params.plateColor
-      : name === 'frame' ? params.frameColor
-        : name === 'band' ? params.bandColor
-          : name === 'panel' ? params.panelColor
-            : params.textColor;
-  parts = parts.map((p) => ({ ...p, color: hexToRgb(of(p.name)) }));
-  viewer.setParts(parts, false);
-  warnLowContrast();
-}
-
-function hexToRgb(hex: string): [number, number, number] {
-  const h = hex.replace('#', '');
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
-}
-
-/**
- * A plate and text in near-identical filament is a legal model and a useless sign.
- *
- * Warned rather than blocked — someone may genuinely want a monochrome sign — but silence
- * was wrong: the export honestly reports two parts while the print comes out as one flat
- * slab, and the status line said nothing.
- */
-let contrastWarned = '';
-function warnLowContrast() {
-  const key = `${params.plateColor}/${params.textColor}`;
-  if (key === contrastWarned) return;
-  if (contrastRatio(params.plateColor, params.textColor) < 1.6) {
-    contrastWarned = key;
-    toast('Plate and text are nearly the same colour — the sign will print as one slab', { kind: 'warn' });
-  } else if (contrastRatio(params.plateColor, params.textColor) > 2.2) {
-    contrastWarned = '';
-  }
-}
-
-/* ── 6 · Chrome ─────────────────────────────────────────────────────────────── */
-
-const quality = qualityCallout({
-  html: 'Outdoors, print in <strong>ASA</strong>. PETG goes brittle in UV without a blocker, '
-      + 'and dark colours fade and soften fastest in direct sun.',
-  storageKey: 'house-number-quality',
+// Pictures drawn by the code that builds the sign, in the customer's own number and font, so a
+// card cannot promise a shape the generator does not make.
+const designs = sampleGrid({
+  items: PRESETS.map(({ id, label }) => ({ id, label, src: '' })),
+  minPx: 100,
+  bare: true,
+  onPick: ({ id }) => {
+    const preset = PRESETS.find((p) => p.id === id);
+    if (preset) useSettings(applyPreset(params, preset.patch), true);
+  },
 });
+
+const same = (a: SignParams, b: SignParams) =>
+  (Object.keys(a) as (keyof SignParams)[]).every((k) => k === 'text2' || k === 'panelColor' || a[k] === b[k]);
+
+async function paintDesigns() {
+  // A font that will not load is the build's to report.
+  const font = await getFont(params.fontId).catch(() => null);
+  if (!font) return;
+  // A picture cannot read a CSS variable, so the theme is painted in.
+  const theme: PreviewTheme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  for (const p of PRESETS) designs.setPicture(p.id, platePreviewSvg(applyPreset(params, p.patch), font, theme));
+  // Marked for as long as the sign still is that design: an edit takes the mark off, undo puts it back.
+  designs.setSelected(PRESETS.find((p) => same(applyPreset(params, p.patch), params))?.id ?? null);
+}
+new MutationObserver(() => void paintDesigns())
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ── Settings (left) ────────────────────────────────────────────────────────── */
+
+const c = controls;
+const rail = settingsRail({
+  label: 'Sign settings',
+  flush: true,
+  items: [
+    { id: 'designs', label: 'Designs', icon: ICONS.grid, body: [designs] },
+    {
+      id: 'size', label: 'Size', icon: ICONS.dimensions,
+      body: [c.scale, c.textSize, c.line2Size, c.padding, c.plateWidth, c.plateHeight, c.plateThickness],
+    },
+    { id: 'font', label: 'Font', icon: ICONS.text, fill: true, body: [fonts] },
+    {
+      id: 'lettering', label: 'Lettering', icon: ICONS.lettering,
+      body: [c.relief, c.textThickness, c.letterSpacing, c.bridgesOn, c.bridgeWidth],
+    },
+    {
+      id: 'layout', label: 'Layout', icon: ICONS.layout,
+      body: [c.orientation, c.linePlacement, c.align, c.vAlign, c.lineSpacing, c.stackSpacing],
+    },
+    { id: 'plate', label: 'Plate', icon: ICONS.box, body: [c.shape, c.cornerRadius, c.chamfer] },
+    {
+      id: 'borders', label: 'Borders', icon: ICONS.frame,
+      body: [
+        c.frameOn, c.frameWidth, c.frameFollowsText, c.frameHeight, c.panelOn, c.panelInset, c.panelHeight,
+        c.band, c.bandWidth, c.divider, c.lineThickness, c.lineLength, c.lineOverhang, c.lineOffset,
+      ],
+    },
+    {
+      id: 'mounting', label: 'Mounting', icon: ICONS.hang,
+      body: [c.mount, tapeArea, c.mountFourHoles, c.mountHoleDia, c.mountInset, c.mountOffsetY],
+    },
+    {
+      id: 'colors', label: 'Colors', icon: ICONS.droplet,
+      body: [c.plateColor, c.textColor, c.frameColor, c.bandColor, c.panelColor],
+    },
+  ],
+});
+
+const historyRow = historyControls({ onUndo: () => history.undo(), onRedo: () => history.redo() });
+const history = undoHistory({
+  snapshot: () => JSON.stringify(params),
+  // Our own step, not a file, so it needs no checking.
+  apply: (step) => useSettings(JSON.parse(step) as SignParams),
+  onState: (s) => historyRow.setState(s),
+  keys: true,
+});
+
+// Resets the settings and keeps what was typed: the text is the customer's, not a setting.
+const reset = button({
+  label: 'Reset',
+  icon: ICONS.rotateLeft,
+  emphasis: 'secondary',
+  onClick: () => {
+    useSettings({ ...DEFAULT_SETTINGS, text: params.text, text2: params.text2 }, true);
+    toast('Settings reset', { kind: 'ok' });
+  },
+});
+
+/* ── Download, Save, Load ───────────────────────────────────────────────────── */
 
 const footer = sidebarFooter({
   formats: [{ id: '3mf', label: '3MF' }],
   onExport: async (format) => {
-    if (parts.length === 0) return toast('Nothing to export yet', { kind: 'warn' });
     if (format !== '3mf') throw new Error('Unknown format: ' + format);
-    const name = (params.text.trim() || 'sign').replace(/[^\w-]+/g, '_');
-    downloadThreeMF(parts, {
-      title: `House number ${params.text}`,
+    // Waits for the sign the controls show, and refuses, with the reason, when it will not print.
+    const built = await loop.settled();
+    const text = built.s.text;
+    downloadThreeMF(partsOf(built), {
+      title: `House number ${text}`,
       generator: 'house-number',
       application: 'Vostok Labs House Number Generator',
       buildId: import.meta.env.VITE_BUILD_ID,
       plateSize: plateSize(loadPlateChoice()),
-    }, `${name}.3mf`);
-
+    }, `${(text.trim() || 'sign').replace(/[^\w-]+/g, '_')}.3mf`);
     licenseAfterExport();
   },
-  onSave: () =>
-    downloadFile(JSON.stringify(markProject(PROJECT_FILE, params), null, 2), 'house-number.json', 'application/json'),
+  onSave: () => {
+    downloadFile(JSON.stringify(markProject(PROJECT_FILE, params), null, 2), 'house-number.json', 'application/json');
+    toast('Project saved', { kind: 'ok' });
+  },
   onLoad: (file?: File) =>
     file && readProjectFile(file, (data) => {
-      params = coerceSettings(data);
-      showSettings();
-      triggerRebuild(true);
+      openSettings(data);
       toast('Project loaded', { kind: 'ok' });
     }, PROJECT_FILE),
   onHelp: () => dialog({
-    title: 'House & office numbers',
-    content:
-      'Type the number, pick a plate, and it sizes itself around your text.\n\n'
-      + 'Mounting: keyhole slots are pockets in the back, so the sign drops onto screws '
-      + 'already in the wall and no fixings show. Screw holes go straight through. '
-      + '"Flat back" leaves it clean for adhesive tape.\n\n'
-      + 'A wide flat plate can lift at a corner mid-print. Clean the build plate, and keep '
-      + 'a little edge softening on — it helps the first layer hold.',
+    title: 'House Numbers help',
+    content: el('div', {}, [
+      el('p', { text: 'Pick a design on the left and type your number on the right. The plate sizes itself round the text.' }),
+      el('p', { text: 'Keyholes are pockets in the back: the sign drops onto screws already in the wall, and nothing shows. Screw holes go straight through. Tape leaves the back flat.' }),
+      el('p', { text: 'For outdoors, print in ASA. PETG turns brittle in the sun, and dark colors fade and soften first.' }),
+      el('p', { text: 'A wide plate can lift at a corner while it prints. Clean the build plate first, and keep a little bevel on.' }),
+      el('p', { text: 'Save keeps your design as a file; Load opens it again.' }),
+    ]),
     actions: [{ label: 'Got it', primary: true }],
   }),
   themeStorageKey: 'house-number-theme',
 });
 
-/* ── 7 · Assemble ───────────────────────────────────────────────────────────── */
+/* ── The page ───────────────────────────────────────────────────────────────── */
 
-/**
- * The right panel's results block.
- *
- * The stage's status line is one sentence that has to fit under a 3D view; this is where the
- * numbers a buyer actually needs can be laid out. It is also the home the spec's flat-back
- * area was written for — §4's mounting table promises that "tape" states the area in cm² so
- * a buyer can size the tape, which is the entire difference between "Nothing" and "Flat back
- * for tape". Without it the two options built byte-identical models and said nothing
- * different, which is exactly how they were reported.
- */
-const report = el('div', { className: 'hn-report' });
-
-function renderReport(size: { width: number; height: number } | null, partCount: number) {
-  report.replaceChildren();
-  if (!size) {
-    report.append(el('p', { className: 'vl-hint', text: 'Type a number to see it.' }));
-    return;
-  }
-
-  const depth = (params.shape === 'none' ? 0 : params.plateThickness)
-    + Math.max(
-        params.textThickness,
-        params.frameOn && params.shape !== 'none'
-          ? (params.frameFollowsText ? params.textThickness : params.frameHeight)
-          : 0,
-      );
-
-  const rows: Array<[string, string]> = [
-    ['Plate', params.shape === 'none' ? '— loose numbers —' : `${size.width.toFixed(0)} × ${size.height.toFixed(0)} mm`],
-    ['Total depth', `${depth.toFixed(1)} mm`],
-    ['Parts', `${partCount}`],
-  ];
-
-  if (params.mount === 'tape' && params.shape !== 'none') {
-    // The back is the plate's own footprint — the frame stands on the front, and screw
-    // holes are not cut in this mode — so the area is the outline's, in cm².
-    const area = (size.width * size.height) / 100;
-    rows.push(['Flat back', `about ${area.toFixed(0)} cm² for tape`]);
-  }
-
-  for (const [k, v] of rows) {
-    report.append(el('div', { className: 'hn-report__row' }, [
-      el('span', { text: k }),
-      el('strong', { text: v }),
-    ]));
-  }
-}
-
-const status = stageStatus('Starting the geometry engine…');
+// `every`: each problem on a line of its own with what to do about it, never only the first.
+const status = stageStatus('Building…', { every: true });
+// Waits a moment before it shows, so a quick build never flashes it.
+const busy = busyChip({ defaultText: 'Building…', delay: 250 });
 const stageCanvas = el('div', { className: 'hn-stage-canvas' });
-const hint = el('p', {
-  className: 'vl-stage__hint',
-  text: 'Hold left click to rotate, right click to pan, scroll to zoom.',
+const viewBar = previewBar<'3d' | 'top'>({
+  label: 'View',
+  modes: {
+    label: 'View',
+    options: [{ value: '3d', label: '3D' }, { value: 'top', label: 'Top' }],
+    value: '3d',
+    onChange: (v) => viewer.setView(v === 'top' ? 'top' : 'iso'),
+  },
 });
 
 const shell = appShell({
-  topbar: topbarLinks({ githubUrl: BRAND.urls.github, themeToggle: false }),
+  topbar: topbarLinks({ themeToggle: false }),
+  phone: true,
   left: {
-    scroll: [
-      generatorHeader({
-        title: 'House & Office Numbers',
-        description: 'Type a number, pick a plate, print a sign that fits your door.',
-      }),
-      ...(quality ? [quality] : []),
-      // `section`, not `collapsibleSection`: base.css calls the flat hairline-separated
-      // section with a small uppercase `.vl-label` "the real sidebar pattern", and it is
-      // what magnet, name-keychain and the clicker all render. The 18px bold summaries with
-      // chevrons were this generator on its own.
-      /*
-       * Six sections, ordered the way a sign is actually made, none longer than six rows.
-       *
-       * The three it replaces — "What it says" / "The plate" / "Mounting" — were the ones
-       * this generator shipped with when it had eleven controls. Every feature since was
-       * appended to whichever looked closest, so at twenty-two controls "Text inside" sat
-       * under the line's settings and "Recessed" next to "Text depth", both filed where
-       * nobody would look. Grouping by the decision being made, not by what was nearby.
-       *
-       * The first three stay open — that is the common path. The last three collapse: they
-       * are the ones you go looking for, and below the fold they cost a scroll either way.
-       */
-      section({
-        title: '1 · Text',
-        body: [controls.text, controls.text2, controls.scale, controls.textSize,
-               controls.line2Size, controls.letterSpacing],
-      }),
-      section({
-        title: '2 · Layout',
-        body: [controls.orientation, controls.linePlacement, controls.align, controls.vAlign,
-               controls.lineSpacing, controls.stackSpacing,
-               controls.divider, controls.lineThickness, controls.lineLength,
-               controls.lineOverhang, controls.lineOffset],
-      }),
-      section({
-        title: '3 · Plate shape and size',
-        body: [controls.shape, controls.cornerRadius, controls.plateWidth, controls.plateHeight, controls.padding,
-               controls.plateThickness, controls.chamfer,
-               controls.frameOn, controls.frameWidth, controls.frameFollowsText,
-               controls.frameHeight,
-               controls.band, controls.bandWidth,
-               controls.panelOn, controls.panelInset, controls.panelHeight],
-      }),
-      collapsibleSection({
-        title: '4 · Relief',
-        open: false,
-        body: [controls.relief, controls.textThickness, controls.bridgesOn, controls.bridgeWidth],
-      }),
-      collapsibleSection({
-        title: '5 · Mounting',
-        open: false,
-        body: [controls.mount, controls.mountHoleDia, controls.mountInset, controls.mountOffsetY,
-               controls.mountFourHoles],
-      }),
-      // Colour sits with the parameters, not with the inputs. It is something the user is
-      // *making* — and it is where magnet and name-keychain both put it.
-      collapsibleSection({ title: '6 · Colours', open: false, body: colourRows.map((r) => r.row) }),
-      section({ title: 'Your sign', body: [report] }),
-    ],
+    compact: true,
+    header: [generatorHeader({ title: 'House Numbers', hideCredit: true })],
+    scroll: [rail],
+    footer: [buttonRow(historyRow, reset)],
+    credit: panelCredit({ title: 'House Numbers', updates: { entries: CHANGELOG, title: 'Updates' } }),
   },
   stage: [
     stageCanvas,
-    el('p', { className: 'vl-stage__label', text: 'Live 3D Preview' }),
+    stageTools([stageRow([viewBar.root])]),
+    busy,
     status.root,
-    hint,
+    el('p', { className: 'vl-stage__hint', text: 'Hold left click to rotate, right click to pan, scroll to zoom.' }),
   ],
-  // Right is what the user brings in and what comes out: a design to start from, the face
-  // it is set in, and the export footer. Nothing else — the parameters all live on the left,
-  // which is the split the template's layout map describes.
-  right: {
-    scroll: [
-      section({ title: 'Start from an example', body: [examplesGrid] }),
-      section({ title: 'Font', body: [fonts] }),
-    ],
-    footer: [footer],
-  },
+  right: { scroll: [section({ title: 'Text', body: [c.text, c.text2] })], footer: [footer] },
 });
-
 document.getElementById('app')!.append(shell.root);
 
-// First pass, before anything is drawn: hide the controls that cannot bite yet — the
-// second-line group with no second line, the frame's width and height with no frame.
-syncVisibility();
-renderReport(null, 0);
+// `frame` keeps the sign at the same share of the stage whatever its size.
+const viewer = createViewer(stageCanvas, { frame: { fill: 0.6 } });
+// A sign too long for the plate is turned to fit it, so another plate is another build.
+mountPlatePicker(shell.stage, viewer, () => loop.request());
+// Someone turning the sign keeps their angle, even when a new one lands a moment later.
+viewer.controls.addEventListener('start', () => { refitNext = false; });
 
-const viewer = createViewer(stageCanvas, {});
-mountPlatePicker(stageCanvas, viewer);
-
-/*
- * The example cards follow the theme toggle.
- *
- * They are data-URI SVGs, so the `--panel-2` they sit on flips underneath them while the ink
- * baked into the picture does not — which is how *Street, no plate* ended up as dark glyphs
- * on a dark card with no plate behind them to be seen against. The viewer keeps its own
- * observer for the same reason (`observeTheme` in @vostok/viewer); this is the cards' one.
- */
-new MutationObserver(() => void paintExamples())
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+useSettings(params, true);
+history.reset();

@@ -18,10 +18,11 @@
  */
 import { getHorizontalContours, getVerticalContours } from '@vostok/fonts';
 import {
-  bboxOf, circle, keyhole, keyholePositions, plateOutline, plateSizeFor,
+  bboxOf, circle, keyhole, keyholePositions, plateOutline,
   lineContour, labelBarContour, glyphReach, bandContour, screwHolePositions, screwHolePositions4,
 } from './geometry/outlines';
-import { atScale, isSideBySide, SCREW_HOLE_ROOM_MM, type SignParams } from './types';
+import { signSize } from './geometry/signSize';
+import { atScale, isSideBySide, type SignParams } from './types';
 
 const path = (loop: number[][]) =>
   `M${loop.map((pt) => `${pt[0]!.toFixed(2)},${(-pt[1]!).toFixed(2)}`).join('L')}Z`;
@@ -185,15 +186,9 @@ export function platePreviewSvg(raw: SignParams, font: any, theme: PreviewTheme 
   const frameOn = params.frameOn && params.shape !== 'none';
   const panelOn = params.panelOn && params.shape !== 'none';
   const frameW = frameOn ? params.frameWidth : 0;
-  // The panel is paid for in the plate's size, exactly as the model does it.
   const clearance = params.padding + frameW + (panelOn ? params.panelInset : 0);
-  // The same constant strip the model reserves, and for the same reason — see
-  // `SCREW_HOLE_ROOM_MM`. A card that sized itself from the screw diameter would draw a
-  // different plate from the one the build makes.
-  const holeRoom = params.mount === 'screws' && params.shape !== 'none' ? SCREW_HOLE_ROOM_MM : 0;
-
-  const { width } = plateSizeFor(box, clearance + holeRoom, params.shape, params.cornerRadius);
-  const { height } = plateSizeFor(box, clearance, params.shape, params.cornerRadius);
+  // The plate the build makes, a typed width and height included.
+  const { width, height } = signSize(box, params);
 
   // buildSign centres the text on the origin; the card has to do the same or the two drift.
   const cx = (box.minX + box.maxX) / 2;

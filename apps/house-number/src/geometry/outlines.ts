@@ -810,8 +810,8 @@ export function keyhole(
 }
 
 /**
- * The smallest rotation, in degrees, that fits a `w` x `h` plate on a square `bed` — or
- * `null` if it does not fit at any angle.
+ * The smallest rotation, in degrees, that fits a `w` x `h` plate on a `bed` x `bedY` bed (a
+ * square one when `bedY` is left out), or `null` if it does not fit at any angle.
  *
  * A long sign is the normal case here, and "larger than a 240 mm bed, print it in pieces"
  * was wrong advice for most of them: a 250 x 45 mm plate sits comfortably across the
@@ -821,14 +821,39 @@ export function keyhole(
  * Rotating by t makes the footprint `w·cos t + h·sin t` by `w·sin t + h·cos t`. A degree-wise
  * sweep is exact enough to quote and far clearer than the closed form.
  */
-export function fitAngleFor(w: number, h: number, bed: number): number | null {
-  if (w <= bed && h <= bed) return 0;
+export function fitAngleFor(w: number, h: number, bed: number, bedY = bed): number | null {
+  if (w <= bed && h <= bedY) return 0;
   for (let deg = 1; deg <= 89; deg++) {
     const t = (deg * Math.PI) / 180;
     const c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t));
-    if (w * c + h * s <= bed && w * s + h * c <= bed) return deg;
+    if (w * c + h * s <= bed && w * s + h * c <= bedY) return deg;
   }
   return null;
+}
+
+/**
+ * `width` x `height`, grown until the outline keeps `room` between its edge and the text box on
+ * every side, corners included.
+ *
+ * For a plate whose size was typed: `plateSizeFor` solves the width for the height it works out
+ * itself, and a height of the customer's own moves a pill's caps and with them the width it needs.
+ */
+export function roomFor(
+  box: { minX: number; maxX: number; minY: number; maxY: number },
+  room: number, shape: PlateShape, cornerRadius: number, width: number, height: number,
+): { width: number; height: number } {
+  const x = (box.maxX - box.minX) / 2;
+  const y = (box.maxY - box.minY) / 2;
+  const h = Math.max(height, 2 * (y + room));
+  let w = Math.max(width, 2 * (x + room));
+  if (shape === 'none') return { width: w, height: h };
+  // The outline is symmetrical and the text centred, so one corner of the box speaks for all four.
+  // It always ends: past the caps, the edge over the corner is the straight one `h` allows for.
+  for (const end = w + 2 * h + 4 * cornerRadius; w < end; w += 0.5) {
+    const outline = plateOutline(shape, w, h, cornerRadius);
+    if (pointInPoly(outline[0]!, x, y) && distanceToContours(outline, x, y) >= room - 0.05) break;
+  }
+  return { width: w, height: h };
 }
 
 /** Bounding box of a set of contours. */
