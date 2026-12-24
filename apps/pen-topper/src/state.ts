@@ -18,10 +18,7 @@ export type LetterStyle = 'raised' | 'engraved';
 export type PlateShape = 'outline' | 'rectangle' | 'none';
 export type ColorScheme = 'single' | 'plate-text' | 'plate-halo-text';
 export type PrintMode = 'ams' | 'noams';
-/** `none` is not a degree of fit, it is the absence of one: no ribs at all, and the
- *  pen slides in and out of a plain clearance hole. It lives on the same control
- *  because that is where someone whose pencil is getting marked will look for it —
- *  not two collapsed sections away on a rib-count slider. */
+/** `none` is only in older projects: no ribs at all, which is `ribCount` 0 now. */
 export type FitClass = 'snug' | 'normal' | 'loose' | 'none';
 
 /**
@@ -34,9 +31,7 @@ export type FitClass = 'snug' | 'normal' | 'loose' | 'none';
  * mates one way, six times over, and every face of the barrel is parallel to a face
  * of the hole at 0.3 mm.
  *
- * It also prints better than the round one. Sat vertex-up, its two roof faces are at
- * 60 degrees, which is inside every overhang limit — so a hex hole needs no teardrop
- * cap and no bridge at all.
+ * It is cut vertex-up, so its roof closes to a point: no teardrop cap, and no flat bridge.
  */
 export type HoleShape = 'round' | 'hex';
 
@@ -73,6 +68,7 @@ export interface PenPreset {
   label: string;
   /** Real barrel OD in mm (across corners for hex barrels). */
   barrel: number;
+  /** One line under the list, for what a millimetre cannot say. Empty for none. */
   note: string;
   /** Hexagonal barrel. Sets the hole shape when the preset is picked; the user can
    *  still override it, because a hex hole on a hex pen is a preference (it grips
@@ -86,14 +82,6 @@ export interface PenPreset {
   /** A tube, not a barrel. Squeeze it like a pencil and it folds flat, so the fit is
    *  capped at `HOLLOW_MAX_INTERFERENCE_MM` whatever the Fit control says. */
   hollow?: true;
-  /** How far in from the end this thing is NOT its barrel, mm.
-   *
-   *  A pencil is the case that matters: about 5 mm of soft eraser sticks out past a
-   *  10 mm metal ferrule, and neither is the wood. The hole grips the ferrule too —
-   *  7.9 mm against an 8.1 mm corner circle is close enough that one hole does both —
-   *  but a socket shallower than this never reaches the barrel at all, which is a
-   *  topper that holds by rubber and falls off the moment the eraser is used up. */
-  softEndMm?: number;
 }
 
 /*
@@ -109,74 +97,73 @@ export interface PenPreset {
 export const PEN_PRESETS: PenPreset[] = [
   {
     id: 'drawstring',
-    label: 'Drawstring / cord · 5.0 mm',
+    label: 'Drawstring or cord, 5.0 mm',
     barrel: 5.0,
-    note: 'Round backpack drawstring and flat hoodie cord run 4–5 mm. The cord has no end to sit on, so the hole goes straight through and the topper slides along it.',
+    note: 'The topper slides along the cord.',
     path: 'through',
   },
   {
     id: 'straw',
-    label: 'Drinking straw · 6.0 mm',
+    label: 'Drinking straw, 6.0 mm',
     barrel: 6.0,
-    note: 'A standard drinking straw — 6.0 mm across the outside. It threads on over the end, so the hole runs straight through, and the squeeze is held light because a straw folds flat where a barrel would not.',
+    note: 'The topper slides on over the end of the straw.',
     path: 'through',
     hollow: true,
   },
   {
     id: 'hex-pencil',
-    label: 'Hex pencil · 8.0 mm',
+    label: 'Hex pencil, 8.0 mm',
     // Between the two things a pencil actually offers a hole: 8.1 across the hex
     // corners, and about 7.9 for the metal ferrule under the eraser. Sizing to 8.0
     // grips the wood firmly and the ferrule lightly, so one socket does both ends.
     barrel: 8.1,
     hex: true,
-    note: 'Standard #2 / Ticonderoga school pencil — 7.0 mm across the flats, 8.1 across the corners. A hex hole matches every face of it, so it grips the same however the pencil is turned. Note it will not pass the 7.9 mm round ferrule under the eraser: put the topper on from the sharpened end, or switch to a round hole.',
-    softEndMm: 15,
+    note: 'Put it on from the sharpened end. To go over the eraser, pick a round hole at least 15 mm deep.',
   },
   {
     id: 'stylus',
-    label: 'Stylus / Apple Pencil · 8.9 mm',
+    label: 'Stylus or Apple Pencil, 8.9 mm',
     barrel: 8.9,
-    note: 'Apple Pencil, every generation — 8.9 mm and round the whole way. Also most generic capacitive styluses.',
+    note: 'Fits every Apple Pencil and most other styluses.',
   },
   {
     id: 'bic-cristal',
-    label: 'BIC Cristal · 9.6 mm',
+    label: 'BIC Cristal, 9.6 mm',
     barrel: 9.6,
     hex: true,
-    note: 'The classic hex ballpoint — 8.3 mm across the flats, 9.6 across the corners.',
+    note: 'The classic six-sided ballpoint.',
   },
   {
     id: 'round-pen',
-    label: 'Round pen · 10.0 mm',
+    label: 'Round pen, 10.0 mm',
     barrel: 10.0,
-    note: 'BIC Round Stic, InkJoy 100, hotel and promo click pens — about 10.0 mm round at the cap end.',
+    note: 'BIC Round Stic, InkJoy 100 and most click pens.',
   },
   {
     id: 'sharpie',
-    label: 'Sharpie fine point · 11.5 mm',
+    label: 'Sharpie fine point, 11.5 mm',
     barrel: 11.5,
-    note: 'Sharpie permanent marker, fine point — 11.5 mm round barrel.',
+    note: '',
   },
   {
     id: 'boba-straw',
-    label: 'Bubble tea straw · 12.0 mm',
+    label: 'Bubble tea straw, 12.0 mm',
     barrel: 12.0,
-    note: 'Bubble tea and smoothie straws — 12.0 mm across, twice a drinking straw. Straight through, same as the small one, and squeezed just as lightly.',
+    note: 'The topper slides on over the end of the straw.',
     path: 'through',
     hollow: true,
   },
   {
     id: 'marker',
-    label: 'Broad marker · 12.7 mm',
+    label: 'Broad marker, 12.7 mm',
     barrel: 12.7,
-    note: 'Crayola broad line and other washable kids’ markers — 12.7 mm round.',
+    note: 'Crayola Broad Line and other washable markers.',
   },
   {
     id: 'custom',
-    label: 'Custom…',
+    label: 'Another size',
     barrel: 9.6,
-    note: 'Measure the barrel where the topper will sit and type it in. On a hex barrel, measure corner to corner — that is the circle a round hole has to clear.',
+    note: '',
   },
 ];
 
@@ -251,13 +238,6 @@ export function ribHeightForFit(clearance: number, fit: FitClass): number {
   return Math.max(0.05, Number((clearance + FIT_RIB_OFFSET_MM[fit]).toFixed(3)));
 }
 
-/** How many ribs a fit class wants. `none` is the only one that answers zero; the
- *  rest keep whatever count is set, so switching away from None and back does not
- *  quietly forget that someone had chosen four for a hex barrel. */
-export function ribCountForFit(fit: FitClass, current: number): number {
-  return fit === 'none' ? 0 : Math.max(1, current);
-}
-
 /** A straw or a cord collapses where a barrel does not, so the ribs never squeeze
  *  anything hollow harder than this however the fit is set. Expressed as squeeze
  *  rather than rib height, because squeeze is what folds the tube. */
@@ -311,6 +291,8 @@ export interface TopperSettings {
   line2Align: 'left' | 'center' | 'right';
   lineSpacing: number;
   letterSpacing: number;
+  /** How far symbols sit above the middle of the letters, as a share of their size. */
+  symbolShift: number;
   boldness: number;
 
   // --- Plate ---
@@ -380,6 +362,7 @@ export const DEFAULT_SETTINGS: TopperSettings = {
   line2Align: 'center',
   lineSpacing: 1.0,
   letterSpacing: 0,
+  symbolShift: 0,
   boldness: 0,
 
   style: 'raised',
@@ -431,17 +414,22 @@ export const ROOF_CAP = 1.18;
  *
  * A collar carries its own bore, so the plate can be as thin as you like. An in-body
  * bore cannot: the block has to be tall enough for the hole, one wall under it and
- * one wall plus the roof over it. The UI clamps to this rather than letting someone
+ * one wall plus the roof over it, and engraved letters are cut into the top, so the wall
+ * over the hole starts below them. The builder clamps to this rather than letting someone
  * set 3 mm and get a topper with a slot cut through its face.
  */
 export function minPlateThickness(
-  s: Pick<TopperSettings, 'penPath' | 'barrelDia' | 'boreClearance' | 'wallThickness' | 'holeShape'>,
+  s: Pick<
+    TopperSettings,
+    'penPath' | 'barrelDia' | 'boreClearance' | 'wallThickness' | 'holeShape' | 'style' | 'textThickness'
+  >,
 ): number {
   if (s.penPath === 'collar') return 1.5;
   const r = boreFor(s) / 2;
   // Bed -> centre -> truncated roof -> one wall. A hex hole tops out at its own
   // vertex, so it needs no cap above the radius.
-  return r + s.wallThickness + r * (s.holeShape === 'hex' ? 1 : ROOF_CAP) + s.wallThickness;
+  const holds = r + s.wallThickness + r * (s.holeShape === 'hex' ? 1 : ROOF_CAP) + s.wallThickness;
+  return holds + (s.style === 'engraved' ? s.textThickness : 0);
 }
 
 /** The widest the hole gets, in mm: across the relief slots. Everything that has to
@@ -515,21 +503,60 @@ export function matchMount(s: Pick<TopperSettings, 'socketAngle' | 'socketOffset
   )?.id;
 }
 
-/** Merge a loaded project over the defaults, dropping anything unrecognised. */
-export function coerceSettings(raw: unknown): TopperSettings {
-  const out = { ...DEFAULT_SETTINGS };
-  if (!raw || typeof raw !== 'object') return out;
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!(k in out)) continue;
-    const current = out[k as keyof TopperSettings];
-    if (typeof current === typeof v && (typeof v !== 'number' || Number.isFinite(v))) {
-      (out as Record<string, unknown>)[k] = v;
-    }
+/** The longest line kept from a file or a link. The fields stop typing at `TYPED_MAX`, but a
+ *  symbol goes in past that, so a saved name can be longer. */
+const LINE_MAX = 60;
+export const TYPED_MAX = 16;
+
+/** The settings that are one of a few words. */
+const CHOICES: { [K in keyof TopperSettings]?: readonly TopperSettings[K][] } = {
+  layout: ['horizontal', 'vertical'],
+  line2Align: ['left', 'center', 'right'],
+  style: ['raised', 'engraved'],
+  plateShape: ['outline', 'rectangle', 'none'],
+  fit: ['snug', 'normal', 'loose', 'none'],
+  holeShape: ['round', 'hex'],
+  penPath: ['collar', 'inset', 'through'],
+  colorScheme: ['single', 'plate-text', 'plate-halo-text'],
+  printMode: ['ams', 'noams'],
+};
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Settings from outside (a project file, a share link, a host) as settings this version can use.
+ *
+ * Everything unknown or of the wrong kind is the default. The sliders own the ranges of what they
+ * set, and `showSettings()` in mount.ts holds every loaded number to its slider; the one number
+ * without a slider, the gap round the pen, is held here. `lostFont`: the design's font is not
+ * here (someone imported it, and it is not in the file).
+ */
+export function readSettings(raw: unknown, hasFont: (id: string) => boolean): { settings: TopperSettings; lostFont: boolean } {
+  const settings = { ...DEFAULT_SETTINGS };
+  const from = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const set = settings as unknown as Record<string, unknown>;
+  for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof TopperSettings)[]) {
+    const value = from[key];
+    if (typeof value !== typeof DEFAULT_SETTINGS[key]) continue;
+    if (typeof value === 'number' && !Number.isFinite(value)) continue;
+    const choices = CHOICES[key] as readonly unknown[] | undefined;
+    if (choices && !choices.includes(value)) continue;
+    set[key] = value;
   }
+  for (const key of ['plateColor', 'haloColor', 'textColor'] as const) {
+    if (!HEX.test(settings[key])) settings[key] = DEFAULT_SETTINGS[key];
+  }
+  settings.name = settings.name.slice(0, LINE_MAX);
+  settings.secondLine = settings.secondLine.slice(0, LINE_MAX);
+  settings.boreClearance = Math.min(1, Math.max(0, settings.boreClearance));
   // A project saved against a preset that no longer exists keeps its diameter and
   // becomes a custom one. Leaving the dead id in place points the dropdown at nothing
   // and the next thing the user touches silently re-sizes the bore.
-  if (!penPreset(out.pen)) out.pen = 'custom';
-  if (LEGACY_RIB_HEIGHTS_MM.some((v) => Math.abs(out.ribHeight - v) < 1e-6)) out.ribHeight = out.boreClearance;
-  return out;
+  if (!penPreset(settings.pen)) settings.pen = 'custom';
+  if (LEGACY_RIB_HEIGHTS_MM.some((v) => Math.abs(settings.ribHeight - v) < 1e-6)) settings.ribHeight = settings.boreClearance;
+  // "No ribs" was once a fit. It is no ribs now, and the fit is the one they come back at.
+  if (settings.fit === 'none') settings.fit = 'normal';
+  const lostFont = !hasFont(settings.font);
+  if (lostFont) settings.font = DEFAULT_SETTINGS.font;
+  return { settings, lostFont };
 }

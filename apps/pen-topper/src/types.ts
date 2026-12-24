@@ -1,4 +1,5 @@
 import type { LineBox } from '@vostok/fonts/textLayout';
+import type { BuildWarning } from './geometry/buildTopper';
 import type { TopperSettings } from './state';
 
 /**
@@ -14,22 +15,11 @@ export interface BuildParams extends TopperSettings {
   lines: LineBox[];
 }
 
-/** One topper in a batch: its own text, and where its min corner goes on the plate. */
-export interface BatchItem {
-  label: string;
+/** One topper to build. A set is one of these per name, one after another. */
+export interface GeometryRequest {
   textContours: number[][][];
   params: BuildParams;
 }
-
-export type GeometryRequest =
-  | { type: 'init' }
-  | { type: 'build'; textContours: number[][][]; params: BuildParams }
-  /* A set runs as ONE message rather than N build messages. Not for the round-trips —
-     they are cheap — but because a batch has to be a unit: it reports progress against
-     a known total, it can be cancelled as a whole, and a preview rebuild that lands in
-     the middle of it must not interleave with the CSG. */
-  | { type: 'batch'; items: BatchItem[]; plate: [number, number] }
-  | { type: 'cancelBatch' };
 
 /** The one part shape the viewer and the exporter both speak. */
 export interface PartMesh {
@@ -39,30 +29,23 @@ export interface PartMesh {
   color: [number, number, number];
 }
 
-/** A built topper, positioned on the plate. */
-export interface BatchResult {
-  label: string;
+export interface GeometryResult {
   parts: PartMesh[];
-  /** Which plate it landed on. 0 is the first. */
-  plate: number;
-  warnings: string[];
-}
-
-export interface BuildStats {
+  warnings: BuildWarning[];
   /** Overall bounding box of the finished topper, mm. */
   size: [number, number, number];
-  /** Modelled bore diameter, mm. */
-  bore: number;
   /** What the letters were grown by to hold the bore with no plate. 1 = untouched. */
   letterScale: number;
   /** How deep the hole actually came out, mm. */
   depth: number;
-  ms: number;
+  /** How many separate pieces the plate is in. */
+  pieces: number;
 }
 
-export type GeometryResponse =
-  | { type: 'ready' }
-  | { type: 'parts'; parts: PartMesh[]; warnings: string[]; stats: BuildStats }
-  | { type: 'batchProgress'; done: number; total: number; label: string }
-  | { type: 'batchDone'; results: BatchResult[]; plates: number; cancelled: boolean; ms: number }
-  | { type: 'error'; message: string };
+/** One topper of a set, moved to its place on its plate. */
+export interface SetTopper {
+  label: string;
+  parts: PartMesh[];
+  /** Which plate it landed on. 0 is the first. */
+  plate: number;
+}

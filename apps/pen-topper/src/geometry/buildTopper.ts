@@ -1,6 +1,6 @@
 import type { BuildParams, PartMesh } from '../types';
 import type { LineBox } from '@vostok/fonts/textLayout';
-import { csOf, ringsOf, extrude, withScope, type Keep } from '@vostok/manifold';
+import { bevelExtrude, csOf, extrude, fillSectionHoles, ringsOf, withScope, type Keep } from '@vostok/manifold';
 import { boreFor, gripFor, HEX_CORNER_FACTOR, ROOF_CAP } from '../state';
 import { bandHeights } from './noAms';
 import { identityVoids } from './identityMark';
@@ -53,52 +53,6 @@ function meshOf(solid: any): { positions: Float32Array; indices: Uint32Array } {
   return { positions: m.vertProperties, indices: m.triVerts };
 }
 
-/**
- * Extrude with a bevelled edge on the top face, and optionally on the bottom too.
- *
- * The bottom one is not symmetry for its own sake. The plate's underside IS the
- * first layer, and a first layer squashes 0.1-0.3 mm wider than the model for about
- * half a millimetre up — the elephant's foot. On a topper that lip is the edge you
- * run a thumb along, and on the socket end it is the edge the pen has to clear. A
- * chamfer there is the standard answer and costs nothing.
- *
- * Each connected component is shrunk about ITS OWN centre, so letters bevel in
- * place instead of sliding toward the middle of the word.
- */
-function bevelExtrude(wasm: any, cs: any, height: number, chamfer: number, keep: Keep, bottom = false): any {
-  // Both bevels have to fit with a body left between them.
-  const cham = Math.min(chamfer, bottom ? (height - 0.2) / 2 : height * 0.6);
-  if (cham <= 0.05) return keep(extrude(wasm, cs, height));
-
-  const z0 = bottom ? cham : 0;
-  const z1 = height - cham;
-  let solid = keep(keep(extrude(wasm, cs, z1 - z0)).translate([0, 0, z0]));
-
-  const components = (cs.decompose() as any[]) ?? [cs];
-  for (const comp of components) {
-    const compCS = keep(comp);
-    const b = compCS.bounds() as { min: [number, number]; max: [number, number] };
-    const W = b.max[0] - b.min[0];
-    const H = b.max[1] - b.min[1];
-    if (W <= 0.01 || H <= 0.01) continue;
-
-    const cx = (b.min[0] + b.max[0]) / 2;
-    const cy = (b.min[1] + b.max[1]) / 2;
-    const scaleX = Math.max(0.01, (W - 2 * cham) / W);
-    const scaleY = Math.max(0.01, (H - 2 * cham) / H);
-
-    const centered = keep(compCS.translate([-cx, -cy]));
-    // One wedge: full section at its base, inset at its tip. Used as-is on top and
-    // mirrored underneath, so the two bevels cannot drift apart.
-    const wedge = keep(extrude(wasm, centered, cham + 0.01, 0, 0, [scaleX, scaleY]));
-    solid = keep(solid.add(keep(wedge.translate([cx, cy, z1 - 0.005]))));
-    if (bottom) {
-      solid = keep(solid.add(keep(keep(wedge.mirror([0, 0, 1])).translate([cx, cy, cham + 0.005]))));
-    }
-  }
-  return solid;
-}
-
 function bboxOfContours(contours: number[][][]): LineBox {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (const poly of contours) {
@@ -111,30 +65,6 @@ function bboxOfContours(contours: number[][][]): LineBox {
   }
   if (!Number.isFinite(minX)) return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
   return { minX, maxX, minY, maxY };
-}
-
-function signedArea(poly: number[][]): number {
-  let a = 0;
-  for (let i = 0, n = poly.length; i < n; i++) {
-    const p = poly[i]!;
-    const q = poly[(i + 1) % n]!;
-    a += p[0]! * q[1]! - q[0]! * p[1]!;
-  }
-  return a / 2;
-}
-
-/**
- * Drop every interior hole, keeping only the outer loops. Manifold winds outer
- * boundaries CCW and holes CW, so refilling with the Positive rule yields solid
- * blobs. Without it the plate outline traps air pockets — the gap between a short
- * second line and the socket stem shows up as a phantom hole through the plate.
- */
-function fillHoles(wasm: any, cs: any, keep: Keep): any {
-  const polys = ringsOf(cs) as number[][][];
-  const outers = polys.filter((p) => signedArea(p) > 0);
-  if (outers.length === polys.length) return cs;
-  if (outers.length === 0) return cs;
-  return keep(csOf(wasm, outers, 'Positive'));
 }
 
 /**
@@ -180,10 +110,9 @@ const RIB_WIDTH_MM = 1.3;
  */
 /** A regular hexagon, VERTEX UP, given the distance from centre to a vertex.
  *
- *  Vertex up is the whole reason a hex hole needs no roof trick: the two upper faces
- *  lie at 60 degrees to the horizontal, well inside any overhang limit, so the hole
- *  closes itself. Flat up would put a bridge the full width of the barrel across the
- *  top, which is the one thing the teardrop exists to avoid on the round bore. */
+ *  Vertex up, so the roof closes to a point from two short sloping faces. Flat up would
+ *  put a bridge the full width of a face across the top, which is the one thing the
+ *  teardrop exists to avoid on the round bore. */
 function hexagon(wasm: any, cornerR: number, keep: Keep): any {
   const pts: number[][] = [];
   for (let i = 0; i < 6; i++) {
@@ -193,13 +122,22 @@ function hexagon(wasm: any, cornerR: number, keep: Keep): any {
   return keep(csOf(wasm, [pts], 'NonZero'));
 }
 
-/** Which faces of a vertex-up hexagon get a rib, best first.
+/** Which faces of a vertex-up hexagon get a rib, for each number of ribs.
  *
- *  Faces sit at 120/180/240/300/0/60. The bottom four carry the pen's weight and are
- *  the ones a rib can bear on; the two at 60 and 120 are the printed roof, where a
- *  rib would hang off an overhang and touch the pen only after it had already
- *  bottomed out. Ordered for spread, so two ribs oppose and three make a tripod. */
-const HEX_RIB_FACES_DEG = [180, 300, 240, 0, 120, 60];
+ *  Faces sit at 0/60/120/180/240/300; 60 and 120 are the printed roof. A pen is only held
+ *  when the ribs push on it from all round, so two stand opposite each other and three
+ *  stand 120 degrees apart. Up to five put one on the roof at most, where a rib prints on an
+ *  overhang. One list for every count once put three on neighbouring faces, and the pen
+ *  could back away from all of them at once. */
+const HEX_RIB_FACES_DEG: readonly (readonly number[])[] = [
+  [],
+  [180],
+  [180, 0],
+  [180, 300, 60],
+  [180, 0, 300, 120],
+  [180, 300, 240, 0, 120],
+  [180, 300, 240, 0, 120, 60],
+];
 
 function boreProfile(
   wasm: any,
@@ -254,22 +192,20 @@ function hexBoreProfile(
   let cs = hexagon(wasm, boreR, keep);
   if (ribs <= 0 || gripR >= boreR - 0.02) return cs;
 
-  const faceR = boreR / HEX_CORNER_FACTOR; // centre -> face of the hole
   const ribCrest = gripR / HEX_CORNER_FACTOR; // centre -> face of the pen it grips
   const depth = boreR + 1 - ribCrest;
   if (depth <= 0.05) return cs;
 
-  for (let i = 0; i < Math.min(ribs, HEX_RIB_FACES_DEG.length); i++) {
-    const a = HEX_RIB_FACES_DEG[i]! * (Math.PI / 180);
+  for (const deg of HEX_RIB_FACES_DEG[Math.min(ribs, HEX_RIB_FACES_DEG.length - 1)]!) {
+    const a = deg * (Math.PI / 180);
     // A bar lying on the face, its inner edge at the rib crest and its outer edge
     // safely past the hole wall, then rotated onto that face's normal.
     const bar = keep(
       keep(keep(CrossSection.square([RIB_WIDTH_MM, depth], true))
-        .rotate((HEX_RIB_FACES_DEG[i]! - 90)))
+        .rotate(deg - 90))
         .translate([Math.cos(a) * (ribCrest + depth / 2), Math.sin(a) * (ribCrest + depth / 2)]),
     );
     cs = keep(cs.subtract(bar));
-    void faceR;
   }
   return cs;
 }
@@ -448,9 +384,20 @@ export interface TopperProfiles {
   isRaised: boolean;
   collarH: number;
   emptyText: boolean;
-  /** Anything the user has to act on that only the profile pass can see. */
-  notes: string[];
+  /** How many separate pieces the plate is in. */
+  pieces: number;
+  /** What is wrong that only the profile pass can see. */
+  notes: BuildWarning[];
 }
+
+/** What can be wrong with a topper, by name; `diagnose.ts` says it in the customer's words. */
+export type BuildWarning =
+  /** The text is empty, or all spaces. */
+  | 'no-letters'
+  /** No plate, and the letters do not join up along the pen's path, so they cannot hold the hole. */
+  | 'letters-apart'
+  /** No plate, and the letters cannot be grown enough to hold a hole this wide. */
+  | 'hole-too-wide';
 
 /**
  * Every 2D section the topper is made of. Split out from the extrusion so it can be
@@ -658,7 +605,9 @@ export function buildProfiles(
   const smoothR = params.smoothing;
   let plateCS = keep(shapeCS.offset(plateMargin + smoothR, 'Round', 2.0, 24));
   if (smoothR > 0.05) plateCS = keep(plateCS.offset(-smoothR, 'Round', 2.0, 24));
-  plateCS = fillHoles(wasm, plateCS, keep);
+  plateCS = fillSectionHoles(wasm, plateCS, keep);
+  // With its holes filled, every ring left is the edge of a piece.
+  const pieces = ringsOf(plateCS).length;
 
   let textCS = glyphsCS;
   let haloCS = hasHalo ? keep(glyphsCS.offset(params.haloWidth, 'Round', 2.0, 16)) : null;
@@ -671,7 +620,7 @@ export function buildProfiles(
   let mouthY = inBody ? -plateMargin : -collarLen;
   let farFace = inBody ? reach + plateMargin : collarLen;
   let letterScale = 1;
-  const notes: string[] = [];
+  const notes: BuildWarning[] = [];
 
   if (bare && inBody && !emptyText) {
     const blindTo = Math.min(params.socketDepth, reach + plateMargin);
@@ -686,16 +635,10 @@ export function buildProfiles(
       plateMargin,
     );
     if (!fit) {
-      notes.push(
-        'With no plate the letters have to hold the hole themselves, and these do not join up along the pen’s path. Widen the outline, pick a heavier font, or put the plate back.',
-      );
+      notes.push('letters-apart');
     } else {
       letterScale = fit.scale;
-      if (fit.clamped) {
-        notes.push(
-          `Even grown ${MAX_BARE_SCALE}× the letters cannot hold a ${(2 * boreR).toFixed(1)} mm hole. Use a thinner pen, a heavier font, or put the plate back.`,
-        );
-      }
+      if (fit.clamped) notes.push('hole-too-wide');
       if (letterScale > 1.001) {
         plateCS = keep(plateCS.scale([letterScale, letterScale]));
         textCS = keep(textCS.scale([letterScale, letterScale]));
@@ -756,6 +699,7 @@ export function buildProfiles(
     isRaised,
     collarH,
     emptyText,
+    pieces,
     notes,
   };
 }
@@ -766,23 +710,26 @@ export function buildTopper(
   params: BuildParams,
 ): {
   parts: PartMesh[];
-  warnings: string[];
+  warnings: BuildWarning[];
   size: [number, number, number];
-  bore: number;
   letterScale: number;
   /** How far a pen can actually go in, mm — the slider, or less if the block ran out. */
   depth: number;
+  /** How many separate pieces the plate is in. */
+  pieces: number;
 } {
   const { Manifold, CrossSection } = wasm;
-  const warnings: string[] = [];
+  const warnings: BuildWarning[] = [];
 
   let letterScale = 1;
   let depth = 0;
+  let pieces = 1;
   const result = withScope((keep) => {
     const p = buildProfiles(wasm, textContours, params, keep);
-    if (p.emptyText) warnings.push('The text is empty or the glyphs are missing from this font.');
+    if (p.emptyText) warnings.push('no-letters');
     warnings.push(...p.notes);
     letterScale = p.letterScale;
+    pieces = p.pieces;
 
     const parts: PartMesh[] = [];
 
@@ -805,7 +752,7 @@ export function buildTopper(
 
     // Bottom chamfer on the plate only: the letters sit on top of it, so their
     // underside is buried and a bevel there would just undercut them.
-    let body = bevelExtrude(wasm, p.plateCS, p.plateT, chamPlate, keep, true);
+    let body = bevelExtrude(wasm, p.plateCS, p.plateT, Math.min(chamPlate, (p.plateT - 0.2) / 2), keep, { bottom: true });
     // A collar is its own tube welded to the plate. An in-body bore has no tube: the
     // plate was thickened to hold it, and the spine guarantees the wall.
     if (!p.inBody) body = keep(body.add(place(prism(p.collarCS, p.collarLen))));
@@ -883,6 +830,8 @@ export function buildTopper(
     }
 
     // --- Engraved variant ---------------------------------------------------
+    // The block was made taller by the depth of the letters (`minPlateThickness`), so a
+    // whole wall is left between them and the hole.
     if (!p.isRaised) {
       const cutDepth = Math.min(params.textThickness, p.plateT * 0.6);
       const recessCS = p.hasHalo && p.haloCS ? keep(p.haloCS.add(p.textCS)) : p.textCS;
@@ -909,24 +858,12 @@ export function buildTopper(
         parts.push({ name: 'halo', ...meshOf(halo), color: hexToRgb(params.haloColor) });
       }
 
-      const text = keep(bevelExtrude(wasm, p.textCS, params.textThickness, chamText, keep).translate([0, 0, p.letterZ]));
+      const text = keep(bevelExtrude(wasm, p.textCS, params.textThickness, Math.min(chamText, params.textThickness * 0.6), keep).translate([0, 0, p.letterZ]));
       parts.push({
         name: 'text',
         ...meshOf(text),
         color: hexToRgb(params.colorScheme === 'single' ? params.plateColor : params.textColor),
       });
-    }
-
-    // --- Sanity checks the user can act on ----------------------------------
-    if (params.wallThickness < 1.2) {
-      warnings.push('A wall under 1.2 mm will crack when the pen goes in. 1.6 mm or more is safer.');
-    }
-
-    if (p.penPath !== 'through' && depth < p.boreR * 3) {
-      warnings.push(
-        `The hole is only ${depth.toFixed(1)} mm deep against a ${(2 * p.boreR).toFixed(1)} mm barrel, so the topper ` +
-          'will pivot on its mouth. Make the text bigger or longer, or turn the pen to enter the long way.',
-      );
     }
 
     return parts;
@@ -949,5 +886,5 @@ export function buildTopper(
     ? [maxX - minX, maxY - minY, maxZ - minZ]
     : [0, 0, 0];
 
-  return { parts: result, warnings, size, bore: boreFor(params), letterScale, depth };
+  return { parts: result, warnings, size, letterScale, depth, pieces };
 }

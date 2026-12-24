@@ -5,83 +5,90 @@ import './style.css';
 
 import {
   appShell,
-  topbarLinks,
-  generatorHeader,
-  qualityCallout,
-  sidebarFooter,
-  section,
-  collapsibleSection,
-  segmentedControl,
-  selectField,
-  sliderRow,
-  toggleSwitch,
-  symbolPickerButton,
-  presetShareButton,
-  stageStatus,
-  toast,
-  dialog,
-  closeAllDialogs,
-  drawer,
-  closeAllDrawers,
-  licenseAfterExport,
-  readParamsFromHash,
   bindExternalLinks,
+  buildLoop,
+  busyChip,
   button,
-  textField,
-  textareaField,
+  buttonRow,
+  closeAllDialogs,
+  closeAllDrawers,
+  dialog,
+  drawer,
+  el,
   filamentRow,
   fontChooser,
-  syncControls,
-  readProjectFile,
+  generatorHeader,
+  historyControls,
+  ICONS,
+  licenseAfterExport,
   markProject,
-  el,
+  panelCredit,
+  presetShareButton,
+  previewBar,
+  readParamsFromHash,
+  readProjectFile,
+  section,
+  segmentedControl,
+  selectField,
+  settingsRail,
+  sidebarFooter,
+  sliderRow,
+  stageRow,
+  stageStatus,
+  stageTools,
+  syncControls,
+  textareaField,
+  textField,
+  toast,
+  toggleSwitch,
+  topbarLinks,
+  undoHistory,
+  workerClient,
   type DesktopHost,
+  type Diagnostic,
   type HostAsset,
   type ProjectShape,
 } from '@vostok/ui-kit';
+import { insertSymbolButton } from '@vostok/ui-kit/symbols';
 import { zipSync } from 'fflate';
-import { BRAND } from '@vostok/brand';
 import { createViewer } from '@vostok/viewer';
-import { mountPlatePicker, plateSize, loadPlateChoice } from '@vostok/plates';
-import { buildThreeMF, downloadFile, type ExportPart } from '@vostok/export';
+import { loadPlateChoice, mountPlatePicker, plateSize } from '@vostok/plates';
+import { downloadFile } from '@vostok/export';
 import {
-  FONTS,
-  ICONS,
-  getFont,
-  getFontUrl,
-  fontFamilyFor,
   curatedFonts,
-  importFontFiles,
-  importFontBuffer,
-  toPickerFont,
+  FALLBACK_FONT_ID,
+  FONTS,
   fontSupportsText,
+  getFont,
   getHorizontalContours,
   getVerticalContours,
-  FALLBACK_FONT_ID,
+  importFontBuffer,
+  importFontFiles,
+  toPickerFont,
 } from '@vostok/fonts';
+import { layOut, MAX_NAMES, parseNames, platesOf, setFileName, setParts } from './batch';
+import { CHANGELOG } from './changelog';
+import { diagnose, diagnoseSet, lettersOf } from './diagnose';
+import { topperFile } from './export';
+import { pauseText } from './geometry/noAms';
 import {
-  DEFAULT_SETTINGS,
-  coerceSettings,
   boreFor,
-  penPreset,
-  interferenceFor,
-  ribHeightForFit,
-  ribCountForFit,
-  type HoleShape,
-  PEN_PRESETS,
-  MOUNT_PRESETS,
-  mountPreset,
+  DEFAULT_SETTINGS,
+  gripFor,
+  HEX_CORNER_FACTOR,
   matchMount,
   minPlateThickness,
+  MOUNT_PRESETS,
+  mountPreset,
+  PEN_PRESETS,
+  penPreset,
+  readSettings,
+  ribHeightForFit,
+  TYPED_MAX,
   type FitClass,
   type TopperSettings,
-  type PlateShape,
-  type PenPath,
 } from './state';
-import { QUICK_PICKS, SYMBOL_GROUPS, searchGroup } from './symbols';
-import { MAX_NAMES, parseNames, setFileName, batchToParts, platesOf, batchWarnings } from './batch';
-import { pauseText } from './geometry/noAms';
-import type { BatchResult, GeometryResponse, PartMesh } from './types';
+import type { GeometryRequest, GeometryResult, SetTopper } from './types';
 
 /** A project file is these settings: every one saved carries the pen and its barrel diameter, so
  *  a file without them, or one another app saved, is refused on Load. `satisfies` stops the build
@@ -91,788 +98,464 @@ const PROJECT_FILE: ProjectShape = {
   keys: ['pen', 'barrelDia'] satisfies (keyof TopperSettings)[],
 };
 
+/** A build with the settings it was made from: the settings may have moved on since. */
+interface Built {
+  s: TopperSettings;
+  /** The one topper, with the middle of its letters; null for a set. */
+  one: (GeometryResult & { middle: [number, number, number] }) | null;
+  /** The toppers of a set, each in its place; null for one topper. */
+  set: SetTopper[] | null;
+  diagnostics: Diagnostic[];
+}
+
+/** Thrown out of a set's run when something changed while it was being built. The loop builds
+ *  again straight after, so there is nothing to tell anyone. */
+const SUPERSEDED = new Error('Something changed while the set was being made.');
+
+/** The thickest plate the slider sets, mm. */
+const PLATE_MAX = 10;
+
+const FITS: FitClass[] = ['snug', 'normal', 'loose'];
+
+/** Each font's natural line gap differs; this is the default the Line spacing
+ *  slider multiplies. Pixel and condensed faces want a tighter one. */
+function baseLineFactor(fontId: string): number {
+  if (fontId === 'vt323' || fontId === 'press-start-2p') return 0.44;
+  if (fontId === 'creepster') return 0.55;
+  return 0.62;
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
 /**
  * Builds the generator into `container` and returns its teardown.
  *
  * `host` is absent on the web, and every capability it carries has a browser fallback this
  * generator already implements — Save becomes a JSON download, Load a file picker, Export a
  * download. That is what keeps one source building for both.
+ *
+ * What is specific here:
+ *   - the text is laid out on THIS thread, because opentype and any font the user
+ *     imported live here, and the worker only ever sees arrays of numbers;
+ *   - the socket is described by a pen, not by a diameter. "BIC Cristal" is a
+ *     question a person can answer; "9.6 mm" is a question about a pen they are
+ *     holding but have never measured.
  */
 export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // Outbound links go to the user's real browser rather than to this window, which has no
   // address bar and so no way back. One delegated listener, and a no-op on the web.
   bindExternalLinks(host);
 
-  /** Everything the teardown has to undo beyond the worker and the viewer. */
-  const cleanups: (() => void)[] = [];
-
-  /*
-    Pen Topper Generator.
-
-    Layout, chrome and export are the house pattern (see apps/generator-template).
-    What is specific here:
-
-      - the text is laid out on THIS thread, because opentype and any font the user
-        imported live here, and the worker only ever sees arrays of numbers;
-      - the socket is described by a pen, not by a diameter. "BIC Cristal" is a
-        question a person can answer; "9.6 mm" is a question about a pen they are
-        holding but have never measured.
-  */
-
   let settings: TopperSettings = { ...DEFAULT_SETTINGS };
-  const shared = readParamsFromHash();
-  if (shared) settings = coerceSettings({ ...settings, ...shared });
-
-  let parts: ExportPart[] = [];
+  /** The names of the set on the stage, or null while it shows the one topper. A set is the same
+   *  design once for each name, so everything on the left goes on working on it. */
+  let names: string[] | null = null;
+  /** Which plate of a set is on the stage. */
+  let shownPlate = 0;
 
   // ---------------------------------------------------------------------------
-  // 1. WORKER — every boolean happens over there.
+  // Build: the text is laid out here, where the fonts are, and the solids are made in the worker.
   // ---------------------------------------------------------------------------
-  const worker = new Worker(new URL('./workers/geometry.worker.ts', import.meta.url), { type: 'module' });
+  const worker = workerClient<GeometryRequest, GeometryResult>(
+    () => new Worker(new URL('./workers/geometry.worker.ts', import.meta.url), { type: 'module' }),
+  );
 
-  let workerBusy = false;
-  let dirty = false;
-  let rebuildTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The next build shows a new model (first build, Load, Reset, a set), so the camera frames it. */
+  let refitNext = false;
+  /** Goes up with every change, so a set still being built knows it is out of date. */
+  let revision = 0;
 
-  function triggerRebuild() {
-    dirty = true;
-    // A batch owns the worker until it is done, and its results own the stage until the
-    // user asks for the single topper back.
-    if (workerBusy || batchRunning || setResults) return;
-    clearTimeout(rebuildTimer);
-    rebuildTimer = setTimeout(runRebuild, 90);
+  // One build at a time, from the settings as they are when it starts. Export awaits
+  // `loop.settled()`: the build of what the controls show now, never just the last to finish.
+  const loop = buildLoop<Built>({
+    run: runBuild,
+    debounceMs: 90,
+    // An error in here stops Download, in its own words.
+    diagnose: (built) => built.diagnostics,
+    onStart: () => (names ? busy.show(`Making ${count(names.length, 'topper')}…`, leaveSet) : busy.show()),
+    onIdle: () => busy.hide(),
+    onResult: (built) => {
+      show(built, refitNext);
+      // Framing the new model puts the camera back to 3D, so the view bar says so.
+      if (refitNext) viewBar.setValue('3d');
+      refitNext = false;
+      status.setDiagnostics(built.diagnostics, describe(built));
+    },
+    onError: (err) => {
+      if (err === SUPERSEDED) return;
+      // A failed build must not leave the next slider move to jump the camera.
+      refitNext = false;
+      console.error(err);
+      status.set(`Could not build the model: ${err.message}`, 'error');
+    },
+  });
+
+  /** Every change ends here: it rebuilds, and becomes one undo step once changes stop. */
+  function triggerRebuild(refit = false) {
+    revision += 1;
+    if (refit) refitNext = true;
+    loop.request();
+    history.note();
   }
 
-  /** Each font's natural line gap differs; this is the default the Line spacing
-   *  slider multiplies. Pixel and condensed faces want a tighter one. */
-  function baseLineFactor(fontId: string): number {
-    if (fontId === 'vt323' || fontId === 'press-start-2p') return 0.44;
-    if (fontId === 'creepster') return 0.55;
-    return 0.62;
-  }
-
-  async function runRebuild() {
-    if (!dirty) return;
-    dirty = false;
-    workerBusy = true;
-    status.set('Building…');
-
-    try {
-      const [font, fallbackFont] = await Promise.all([
-        getFont(settings.font),
-        getFont(FALLBACK_FONT_ID).catch(() => null),
-      ]);
-
-      const line2Size = settings.size * settings.line2Scale;
-      const lineFactor = baseLineFactor(settings.font) * settings.lineSpacing;
-
+  async function runBuild(): Promise<Built> {
+    const s = { ...settings };
+    const [font, fallback] = await Promise.all([
+      getFont(s.font),
+      getFont(FALLBACK_FONT_ID).catch(() => null),
+    ]);
+    const build = async (name: string) => {
       const laid =
-        settings.layout === 'vertical'
-          ? getVerticalContours(font, fallbackFont, settings.name, settings.size, settings.lineSpacing, settings.letterSpacing)
+        s.layout === 'vertical'
+          ? getVerticalContours(font, fallback, name, s.size, s.lineSpacing, s.letterSpacing, { symbolShift: s.symbolShift })
           : getHorizontalContours(
-              font,
-              fallbackFont,
-              settings.name,
-              settings.secondLine,
-              settings.size,
-              line2Size,
-              0,
-              settings.line2Align,
-              lineFactor,
-              settings.letterSpacing,
-              { alignMode: 'block' },
+              font, fallback, name, s.secondLine, s.size, s.size * s.line2Scale, 0, s.line2Align,
+              baseLineFactor(s.font) * s.lineSpacing, s.letterSpacing, { alignMode: 'block', symbolShift: s.symbolShift },
             );
+      const params = { ...s, name };
+      const result = await worker.call({ textContours: laid.contours, params: { ...params, lines: laid.lines } });
+      return { result, box: laid.box, diagnostics: diagnose(result, params) };
+    };
 
-      worker.postMessage({
-        type: 'build',
-        textContours: laid.contours,
-        params: { ...settings, lines: laid.lines },
-      });
-    } catch (err) {
-      workerBusy = false;
-      status.set(err instanceof Error ? err.message : 'Could not lay out the text', 'error');
+    if (!names) {
+      const { result, box, diagnostics } = await build(s.name);
+      const k = result.letterScale;
+      const middle: [number, number, number] = [((box.minX + box.maxX) / 2) * k, ((box.minY + box.maxY) / 2) * k, 0];
+      return { s, one: { ...result, middle }, set: null, diagnostics };
     }
+
+    // One name at a time, so a change or Cancel is heard after the topper it lands on rather than
+    // after the last of a hundred.
+    const labels = names;
+    const started = revision;
+    const plate = plateSize(loadPlateChoice());
+    const built: { label: string; result: GeometryResult; diagnostics: Diagnostic[] }[] = [];
+    for (const label of labels) {
+      if (revision !== started) throw SUPERSEDED;
+      busy.setText(`${built.length + 1} of ${labels.length}…`);
+      built.push({ label, ...(await build(label)) });
+    }
+    return { s, one: null, set: layOut(built, plate), diagnostics: diagnoseSet(built) };
   }
 
-  worker.onmessage = (e: MessageEvent<GeometryResponse>) => {
-    const msg = e.data;
-    if (msg.type === 'ready') {
-      workerBusy = false;
-      triggerRebuild();
-      return;
+  /** Put a build on the stage, and say under the settings what only a build can know. */
+  function show({ s, one, set }: Built, refit: boolean) {
+    if (one) {
+      // Held by the middle of the letters: turning or moving the pen swings the pen's end round
+      // the name instead of sliding the name about.
+      viewer.setParts(one.parts, refit, one.middle);
+      lastSize = one.size;
+    } else if (set) {
+      shownPlate = Math.min(shownPlate, platesOf(set).length - 1);
+      viewer.setParts(setParts(set, shownPlate), refit);
     }
-    if (msg.type === 'batchProgress') {
-      batchProgress.textContent = `Building ${msg.label} — ${msg.done + 1} of ${msg.total}…`;
-      return;
-    }
-    if (msg.type === 'batchDone') {
-      batchRunning = false;
-      buildSetBtn.setDisabled(false);
-      batchProgress.classList.add('hidden');
-      setResults = msg.results;
-      shownPlate = 0;
-      showPlate(0);
-      const warn = batchWarnings(msg.results);
-      status.set(
-        `Set: ${msg.results.length} topper${msg.results.length === 1 ? '' : 's'} on ` +
-          `${msg.plates} plate${msg.plates === 1 ? '' : 's'} · ${msg.ms} ms` +
-          (warn.length ? ` · ${warn[0]}` : ''),
-        warn.length ? 'warn' : 'idle',
-      );
-      if (msg.plates > 1) {
-        toast(`${msg.results.length} toppers need ${msg.plates} plates — Download gives you a zip, one 3MF each.`, { kind: 'warn' });
-      }
-      refreshNamesCount();
-      return;
-    }
-    if (msg.type === 'parts') {
-      workerBusy = false;
-      // A queued preview rebuild must not replace a set that is already on the stage.
-      // The set took a minute to build; the single topper is one keystroke away.
-      if (setResults) return;
-      parts = msg.parts as PartMesh[] as ExportPart[];
-      viewer.setParts(parts, firstBuild);
-      firstBuild = false;
-      lastSize = [msg.stats.size[0], msg.stats.size[1]];
+    showPlates(set);
+    const grown = one && s.plateShape === 'none' && one.letterScale > 1.01;
+    say(grownNote, grown ? `The letters come out ${(s.size * one.letterScale).toFixed(0)} mm tall, so the pen hole fits inside them.` : '');
+    const short = one && s.penPath !== 'through' && one.depth < s.socketDepth - 0.5;
+    say(depthNote, short ? `This text has room for ${one.depth.toFixed(1)} mm.` : '');
+  }
 
-      refreshShape(msg.stats.letterScale);
-      builtDepth = msg.stats.depth;
-      refreshSocket();
-      const [w, d, h] = msg.stats.size;
-      const tris = parts.reduce((n, p) => n + p.indices.length / 3, 0);
-      const warn = msg.warnings[0];
-      status.set(
-        warn ??
-          `${w.toFixed(1)} × ${d.toFixed(1)} × ${h.toFixed(1)} mm · ${msg.stats.bore.toFixed(1)} mm bore · ` +
-            `${parts.length} part${parts.length === 1 ? '' : 's'} · ${tris} triangles · ${msg.stats.ms} ms`,
-        warn ? 'warn' : 'idle',
-      );
-      if (dirty) runRebuild();
-      return;
-    }
-    if (msg.type === 'error') {
-      workerBusy = false;
-      if (batchRunning) {
-        batchRunning = false;
-        buildSetBtn.setDisabled(false);
-        batchProgress.classList.add('hidden');
-      }
-      console.error(msg.message);
-      status.set('Could not build the model — see the console.', 'error');
-    }
+  /** The status line when nothing is wrong: the size of what will print, and its colors. */
+  function describe({ s, one, set }: Built): string {
+    const colors = count(s.colorScheme === 'single' ? 1 : s.colorScheme === 'plate-text' ? 2 : 3, 'color');
+    if (one) return `${one.size.map((v) => v.toFixed(1)).join(' × ')} mm · ${colors}`;
+    return `${count(set!.length, 'topper')} on ${count(platesOf(set!).length, 'plate')} · ${colors}`;
+  }
+
+  /** Footprint of the last single build, mm: what the set's plate estimate is drawn from. */
+  let lastSize: readonly number[] | null = null;
+
+  // ---------------------------------------------------------------------------
+  // Settings (left panel). Every control is held by the name of its setting, so a loaded project
+  // reaches all of them through `showSettings()`.
+  // ---------------------------------------------------------------------------
+  const percent = {
+    format: (v: number) => `${Math.round(v * 100)}%`,
+    parse: (typed: number) => typed / 100,
+  };
+  /** A line under a control that is only there when it has something to say. */
+  const note = () => el('p', { className: 'vl-hint', attrs: { hidden: '' } });
+  const say = (line: HTMLElement, text: string) => {
+    line.textContent = text;
+    line.hidden = !text;
+  };
+  /** Set one setting, and rebuild. */
+  const take = <K extends keyof TopperSettings>(key: K) => (value: TopperSettings[K]) => {
+    settings[key] = value;
+    applyVisibility();
+    triggerRebuild();
   };
 
-  let firstBuild = true;
-  /** Footprint of the last single build, mm — what the set's fit estimate is drawn from. */
-  let lastSize: [number, number] | null = null;
+  const penNote = note();
+  const holeNote = note();
+  const depthNote = note();
+  const plateNote = note();
+  const grownNote = note();
+  const pauses = note();
 
-  // ---------------------------------------------------------------------------
-  // 2. TEXT + SYMBOLS
-  // ---------------------------------------------------------------------------
-  const nameField = textField({
-    label: 'Text',
-    value: settings.name,
-    placeholder: 'Name or initial',
-    onInput: (v) => {
-      settings.name = v;
-      fontControl.setSample(fontSample(), fontCheckText());
-      triggerRebuild();
-    },
-  });
-  nameField.field.className = 'pt-text-input';
-  nameField.field.maxLength = 16;
-  const nameInput = nameField.field;
-
-  const secondField = textField({
-    label: 'Second line',
-    value: settings.secondLine,
-    placeholder: 'Optional second line',
-    onInput: (v) => {
-      settings.secondLine = v;
-      // The cards show only the first line, but the missing-letter marks read both.
-      fontControl.setSample(fontSample(), fontCheckText());
-      syncVisibility();
-      triggerRebuild();
-    },
-  });
-  secondField.field.className = 'pt-text-input';
-  secondField.field.maxLength = 16;
-  const secondInput = secondField.field;
-
-  /*
-    Inserting a symbol has to land at the caret, and the caret is gone by the time the
-    click fires — focus has already moved to the button and the selection offsets with
-    it. So the field and the offsets are captured on pointerdown, before the blur.
-  */
-  let symbolTarget: HTMLInputElement = nameInput;
-  let symbolCaret = { start: 0, end: 0 };
-
-  function rememberCaret() {
-    const active = document.activeElement === secondInput ? secondInput : nameInput;
-    symbolTarget = active;
-    symbolCaret = {
-      start: active.selectionStart ?? active.value.length,
-      end: active.selectionEnd ?? active.value.length,
-    };
-  }
-  for (const input of [nameInput, secondInput]) {
-    input.addEventListener('blur', rememberCaret);
-    input.addEventListener('keyup', rememberCaret);
-    input.addEventListener('click', rememberCaret);
-  }
-  symbolCaret = { start: settings.name.length, end: settings.name.length };
-
-  /*
-    A click on a symbol ADDS it. Always, including the click straight after the last
-    one.
-
-    This used to REPLACE the previous pick, on the theory that you would want to flip
-    through cat, dog, dragon and watch the topper become each one. It does do that —
-    and it also makes "Alex ★ ❤" impossible, because the heart silently eats the star.
-    One click cannot tell "try another" from "add another", and guessing wrong cost a
-    capability rather than a convenience. Every emoji picker ever written appends;
-    browsing is what backspace is for.
-  */
-  function insertSymbol(char: string) {
-    const { value } = symbolTarget;
-    symbolTarget.value = value.slice(0, symbolCaret.start) + char + value.slice(symbolCaret.end);
-    const next = symbolCaret.start + char.length;
-    symbolCaret = { start: next, end: next };
-    symbolTarget.dispatchEvent(new Event('input'));
-    symbolTarget.focus();
-    symbolTarget.setSelectionRange(next, next);
-  }
-
-  /*
-    Symbols come in two doses. The dozen people actually want are right here as
-    buttons — one click, no dialog, no search box. The other 1380 are one more click
-    away, opening on a curated shelf instead of on the digits.
-  */
-  const quickRow = el('div', { className: 'pt-quick' });
-  for (const icon of QUICK_PICKS) {
-    const btn = button({
-      label: icon.char,
-      className: 'pt-quick__btn',
-      title: icon.label,
-      onClick: () => insertSymbol(icon.char),
-    });
-    btn.setAttribute('aria-label', `Insert ${icon.label}`);
-    btn.style.fontFamily = fontFamilyFor(FALLBACK_FONT_ID);
-    btn.addEventListener('pointerdown', rememberCaret);
-    quickRow.append(btn);
-  }
-
-  const symbolBtn = symbolPickerButton({
-    items: ICONS,
-    categories: SYMBOL_GROUPS.map((g) => ({ id: g.id, label: g.label })),
-    defaultCategory: 'popular',
-    fontFamily: fontFamilyFor(FALLBACK_FONT_ID),
-    search: (q, cat) => searchGroup(q, cat),
-    onPick: (item) => insertSymbol(item.char),
-    stayOpen: true,
-    label: 'More symbols…',
-    className: 'vl-btn vl-btn--secondary pt-symbol-btn',
-    title: 'Insert a symbol',
-    hint: 'Click one to drop it into the text. The picker stays open, so you can add a few.',
-  });
-  symbolBtn.addEventListener('pointerdown', rememberCaret);
-
-  // ---------------------------------------------------------------------------
-  // 3. CONTROLS
-  // ---------------------------------------------------------------------------
   const controls = {
-    size: sliderRow({
-      label: 'Text size', min: 6, max: 26, step: 0.5, value: settings.size, unit: 'mm',
-      onInput: (v) => { settings.size = v; triggerRebuild(); },
+    // Text (right panel)
+    name: textField({
+      label: 'Name', value: settings.name, placeholder: 'Name or initial',
+      onInput: (v) => { settings.name = v; applyVisibility(); showSample(); triggerRebuild(); },
     }),
-    plateThickness: sliderRow({
-      label: 'Plate thickness', min: 1.5, max: 10, step: 0.2, value: settings.plateThickness, unit: 'mm',
-      help: 'A topper takes more handling than a keychain, so it wants more plate. With the hole inside the name, this cannot go below what the hole needs.',
-      onInput: (v) => { settings.plateThickness = v; refreshPath(); triggerRebuild(); },
-    }),
-    textThickness: sliderRow({
-      label: 'Letter height', min: 0.4, max: 3, step: 0.1, value: settings.textThickness, unit: 'mm',
-      onInput: (v) => { settings.textThickness = v; triggerRebuild(); },
-    }),
-    outlineWidth: sliderRow({
-      label: 'Border width', min: 0.5, max: 6, step: 0.1, value: settings.outlineWidth, unit: 'mm',
-      help: 'How much plate stands out around the letters.',
-      onInput: (v) => { settings.outlineWidth = v; triggerRebuild(); },
-    }),
-    smoothing: sliderRow({
-      label: 'Edge smoothing', min: 0, max: 4, step: 0.5, value: settings.smoothing, unit: 'mm',
-      help: 'Fills tight gaps between letters. If the plate breaks into pieces, raise this until it is one shape again.',
-      onInput: (v) => { settings.smoothing = v; triggerRebuild(); },
-    }),
-    chamfer: toggleSwitch({
-      label: 'Chamfer edges', checked: settings.chamferOn,
-      help: 'Bevels the top edges of the plate and letters.',
-      onChange: (on) => { settings.chamferOn = on; syncVisibility(); triggerRebuild(); },
-    }),
-    chamferSize: sliderRow({
-      label: 'Chamfer size', min: 0.15, max: 1, step: 0.05, value: settings.chamfer, unit: 'mm',
-      onInput: (v) => { settings.chamfer = v; triggerRebuild(); },
+    secondLine: textField({
+      label: 'Second line', value: settings.secondLine, placeholder: 'Optional',
+      onInput: (v) => { settings.secondLine = v; applyVisibility(); showSample(); triggerRebuild(); },
     }),
 
-    // --- Socket ---
-    socketAngle: sliderRow({
-      label: 'Pen angle', min: -90, max: 90, step: 5, value: settings.socketAngle, unit: '°',
-      help: '0° puts the pen straight below the name; -90° puts it out to the left, in line with it.',
-      onInput: (v) => { settings.socketAngle = v; refreshMount(); triggerRebuild(); },
-    }),
-    socketOffset: sliderRow({
-      label: 'Pen position', min: -1, max: 1, step: 0.05, value: settings.socketOffset,
-      format: (v) => (Math.abs(v) < 0.03 ? 'centred' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`),
-      parse: (typed) => typed / 100,
-      help: 'Slides the pen along the edge it enters, so the name can hang off one end instead of balancing in the middle.',
-      onInput: (v) => { settings.socketOffset = v; refreshMount(); triggerRebuild(); },
-    }),
-    barrelDia: sliderRow({
-      // Down to 4 for the things that are not pens — a hoodie cord is 4 to 5 mm, and a
-      // floor of 6 put the one preset that needs typing outside the range.
-      label: 'Barrel diameter', min: 4, max: 16, step: 0.1, value: settings.barrelDia, unit: 'mm',
-      help: 'The pen’s own outside diameter where the topper sits. On a hex pen or pencil, measure corner to corner.',
-      onInput: (v) => {
-        settings.barrelDia = v;
-        // Typing a diameter IS choosing "custom" — leaving the preset showing
-        // "BIC Cristal" next to a number that is not a BIC is how a fit gets blamed
-        // on the wrong thing.
-        if (settings.pen !== 'custom') { settings.pen = 'custom'; penSelect.setValue('custom'); }
-        refreshSocket();
-        refreshPath();
-        triggerRebuild();
+    // Pen
+    pen: selectField({
+      label: 'Fits', value: settings.pen,
+      options: PEN_PRESETS.map((p) => ({ value: p.id, label: p.label })),
+      onChange: (id) => {
+        settings.pen = id;
+        const preset = penPreset(id);
+        if (preset && id !== 'custom') {
+          settings.barrelDia = preset.barrel;
+          // A hex pen brings its hole shape with it. Still a preference, not a lock: a round
+          // hole goes on a hex pen perfectly well.
+          settings.holeShape = preset.hex ? 'hex' : 'round';
+          // A straw and a cord have no end to sit on, so the hole has to go right through.
+          if (preset.path) settings.penPath = preset.path;
+        }
+        useSettings(settings);
       },
     }),
-    socketDepth: sliderRow({
-      label: 'Socket depth', min: 5, max: 35, step: 0.5, value: settings.socketDepth, unit: 'mm',
-      help:
-        'How far the pen goes in. Under about twice the barrel it pivots on the mouth and wobbles. It is ' +
-        'capped by how much block there is to bore into, and the readout says so when that happens.',
-      onInput: (v) => { settings.socketDepth = v; refreshSocket(); triggerRebuild(); },
+    barrelDia: sliderRow({
+      // Down to 4 for the things that are not pens: a hoodie cord is 4 to 5 mm.
+      label: 'Pen width', min: 4, max: 16, step: 0.1, value: settings.barrelDia, unit: 'mm',
+      help: 'Measure where the topper will sit. On a hex pen, measure corner to corner.',
+      onInput: take('barrelDia'),
     }),
-    wallThickness: sliderRow({
-      label: 'Socket wall', min: 1, max: 4, step: 0.1, value: settings.wallThickness, unit: 'mm',
-      help: 'Material around the bore. Thinner is lighter; under 1.2 mm it splits.',
-      onInput: (v) => { settings.wallThickness = v; refreshSocket(); refreshPath(); triggerRebuild(); },
+    holeShape: segmentedControl<TopperSettings['holeShape']>({
+      label: 'Hole shape', value: settings.holeShape,
+      help: 'A hex hole holds a six-sided pen the same way round however you turn it.',
+      options: [{ value: 'round', label: 'Round' }, { value: 'hex', label: 'Hex' }],
+      onChange: take('holeShape'),
     }),
     ribCount: sliderRow({
       label: 'Grip ribs', min: 0, max: 6, step: 1, value: settings.ribCount,
       format: (v) => (v === 0 ? 'none' : String(v)),
-      help:
-        'Thin ribs standing into the hole — the only thing that touches the pen. Three suits a round ' +
-        'barrel. On a HEX barrel with a ROUND hole use four: three sit at 120° against six corners at 60°, ' +
-        'so they land on flats together and grip at half the rotations. A hex hole has no such problem.',
-      onInput: (v) => {
-        settings.ribCount = v;
-        // Dropping to zero here IS choosing None; leaving the Fit row on Normal would
-        // have it describing ribs that are not in the model.
-        if (v > 0) lastRibCount = v;
-        fitControl.setValue(v <= 0 ? 'none' : settings.fit);
-        syncVisibility();
-        refreshSocket();
-        refreshPath();
-        triggerRebuild();
-      },
+      help: 'Thin ribs inside the hole that hold the pen. With none, the topper slides on and off freely.',
+      onInput: take('ribCount'),
     }),
     ribHeight: sliderRow({
       label: 'Rib height', min: 0.1, max: 0.6, step: 0.01, value: settings.ribHeight, unit: 'mm',
-      help:
-        'How far each rib stands into the hole. It counts twice on the diameter, so a 0.3 mm rib in a hole ' +
-        '0.3 mm over the barrel squeezes the pen by 0.3 mm. The Fit buttons set this; the slider is the ' +
-        'override for a printer that runs tight or loose.',
-      onInput: (v) => {
-        settings.ribHeight = v;
-        refreshSocket();
-        refreshPath();
-        triggerRebuild();
-      },
+      onInput: (v) => { settings.ribHeight = v; showFit(); applyVisibility(); triggerRebuild(); },
+    }),
+    socketDepth: sliderRow({
+      label: 'Hole depth', min: 5, max: 35, step: 0.5, value: settings.socketDepth, unit: 'mm',
+      onInput: take('socketDepth'),
+    }),
+    wallThickness: sliderRow({
+      label: 'Hole wall', min: 1, max: 4, step: 0.1, value: settings.wallThickness, unit: 'mm',
+      help: 'How much plastic there is round the hole.',
+      onInput: take('wallThickness'),
     }),
 
-    // --- Colour ---
+    // Position
+    penPath: segmentedControl<TopperSettings['penPath']>({
+      label: 'Pen hole', value: settings.penPath,
+      // One per row: three across the panel leave eight letters each.
+      columns: 1,
+      help: 'Straight through lets the topper slide along a pencil, a straw or a cord.',
+      options: [
+        { value: 'inset', label: 'Inside the name' },
+        { value: 'through', label: 'Straight through' },
+        { value: 'collar', label: 'Separate collar' },
+      ],
+      onChange: take('penPath'),
+    }),
+    socketAngle: sliderRow({
+      label: 'Pen angle', min: -90, max: 90, step: 5, value: settings.socketAngle, unit: '°',
+      onInput: (v) => { settings.socketAngle = v; showMount(); triggerRebuild(); },
+    }),
+    socketOffset: sliderRow({
+      label: 'Pen position', min: -1, max: 1, step: 0.05, value: settings.socketOffset,
+      format: (v) => (Math.abs(v) < 0.03 ? 'center' : `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`),
+      parse: (typed) => typed / 100,
+      onInput: (v) => { settings.socketOffset = v; showMount(); triggerRebuild(); },
+    }),
+
+    // Lettering
+    style: segmentedControl<TopperSettings['style']>({
+      label: 'Letters', value: settings.style,
+      help: 'Raised letters stand up from the plate. Engraved letters are cut into it.',
+      options: [{ value: 'raised', label: 'Raised' }, { value: 'engraved', label: 'Engraved' }],
+      onChange: take('style'),
+    }),
+    layout: segmentedControl<TopperSettings['layout']>({
+      label: 'Direction', value: settings.layout,
+      options: [{ value: 'horizontal', label: 'Across' }, { value: 'vertical', label: 'Stacked' }],
+      onChange: (v) => { settings.layout = v; showMount(); applyVisibility(); showSample(); triggerRebuild(); },
+    }),
+    size: sliderRow({
+      label: 'Letter height', min: 6, max: 26, step: 0.5, value: settings.size, unit: 'mm',
+      onInput: take('size'),
+    }),
+    textThickness: sliderRow({
+      label: 'Letter thickness', min: 0.4, max: 3, step: 0.1, value: settings.textThickness, unit: 'mm',
+      onInput: take('textThickness'),
+    }),
+    boldness: sliderRow({
+      label: 'Boldness', min: -0.3, max: 0.7, step: 0.05, value: settings.boldness, unit: 'mm',
+      onInput: take('boldness'),
+    }),
+    letterSpacing: sliderRow({
+      label: 'Letter spacing', min: -0.08, max: 0.4, step: 0.02, value: settings.letterSpacing, ...percent,
+      onInput: take('letterSpacing'),
+    }),
+    symbolShift: sliderRow({
+      label: 'Symbol position', min: -0.5, max: 0.5, step: 0.02, value: settings.symbolShift, ...percent,
+      help: 'Moves your symbols up or down. At 0% they are level with the middle of the letters.',
+      onInput: take('symbolShift'),
+    }),
+    lineSpacing: sliderRow({
+      label: 'Line spacing', min: 0.5, max: 1.8, step: 0.05, value: settings.lineSpacing, ...percent,
+      onInput: take('lineSpacing'),
+    }),
+    line2Scale: sliderRow({
+      label: 'Second line size', min: 0.3, max: 1.5, step: 0.05, value: settings.line2Scale, ...percent,
+      onInput: take('line2Scale'),
+    }),
+
+    // Plate
+    plateShape: segmentedControl<TopperSettings['plateShape']>({
+      label: 'Shape', value: settings.plateShape,
+      help: 'With no plate, the letters themselves hold the pen.',
+      options: [
+        { value: 'outline', label: 'Outline' },
+        { value: 'rectangle', label: 'Block' },
+        { value: 'none', label: 'None' },
+      ],
+      onChange: take('plateShape'),
+    }),
+    plateThickness: sliderRow({
+      label: 'Plate thickness', min: 1.5, max: PLATE_MAX, step: 0.2, value: settings.plateThickness, unit: 'mm',
+      onInput: take('plateThickness'),
+    }),
+    outlineWidth: sliderRow({
+      label: 'Border width', min: 0.5, max: 6, step: 0.1, value: settings.outlineWidth, unit: 'mm',
+      onInput: take('outlineWidth'),
+    }),
+    smoothing: sliderRow({
+      label: 'Fill gaps', min: 0, max: 4, step: 0.5, value: settings.smoothing, unit: 'mm',
+      help: 'Joins letters that stand apart into one plate.',
+      onInput: take('smoothing'),
+    }),
+    chamferOn: toggleSwitch({
+      label: 'Bevel edges', checked: settings.chamferOn,
+      onChange: take('chamferOn'),
+    }),
+    chamfer: sliderRow({
+      label: 'Bevel size', min: 0.15, max: 1, step: 0.05, value: settings.chamfer, unit: 'mm',
+      onInput: take('chamfer'),
+    }),
+
+    // Colors
+    colorScheme: segmentedControl<TopperSettings['colorScheme']>({
+      label: 'How many', value: settings.colorScheme,
+      options: [
+        { value: 'single', label: '1' },
+        { value: 'plate-text', label: '2' },
+        { value: 'plate-halo-text', label: '3' },
+      ],
+      onChange: take('colorScheme'),
+    }),
+    plateColor: filamentRow({ label: 'Plate', value: settings.plateColor, onChange: take('plateColor') }),
+    haloColor: filamentRow({ label: 'Outline', value: settings.haloColor, onChange: take('haloColor') }),
+    textColor: filamentRow({ label: 'Letters', value: settings.textColor, onChange: take('textColor') }),
     haloWidth: sliderRow({
       label: 'Outline width', min: 0.2, max: 4, step: 0.1, value: settings.haloWidth, unit: 'mm',
-      onInput: (v) => { settings.haloWidth = v; triggerRebuild(); },
+      onInput: take('haloWidth'),
     }),
     haloThickness: sliderRow({
       label: 'Outline height', min: 0.2, max: 2, step: 0.1, value: settings.haloThickness, unit: 'mm',
-      onInput: (v) => { settings.haloThickness = v; refreshPauses(); triggerRebuild(); },
+      onInput: take('haloThickness'),
     }),
 
-    // --- Typography ---
-    boldness: sliderRow({
-      label: 'Boldness', min: -0.3, max: 0.7, step: 0.05, value: settings.boldness, unit: 'mm',
-      help: 'Fattens or thins the letter strokes.',
-      onInput: (v) => { settings.boldness = v; triggerRebuild(); },
-    }),
-    letterSpacing: sliderRow({
-      label: 'Letter spacing', min: -0.08, max: 0.4, step: 0.02, value: settings.letterSpacing,
-      format: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)}`,
-      onInput: (v) => { settings.letterSpacing = v; triggerRebuild(); },
-    }),
-    lineSpacing: sliderRow({
-      label: 'Line spacing', min: 0.5, max: 1.8, step: 0.05, value: settings.lineSpacing,
-      format: (v) => `${Math.round(v * 100)}%`,
-      parse: (typed) => typed / 100,
-      onInput: (v) => { settings.lineSpacing = v; triggerRebuild(); },
-    }),
-    line2Scale: sliderRow({
-      label: 'Second line scale', min: 0.3, max: 1.5, step: 0.05, value: settings.line2Scale,
-      onInput: (v) => { settings.line2Scale = v; triggerRebuild(); },
+    // Printing
+    printMode: segmentedControl<TopperSettings['printMode']>({
+      label: 'Change colors', value: settings.printMode,
+      options: [{ value: 'ams', label: 'With an AMS' }, { value: 'noams', label: 'By hand' }],
+      onChange: take('printMode'),
     }),
     layerHeight: sliderRow({
       label: 'Layer height', min: 0.08, max: 0.32, step: 0.02, value: settings.layerHeight, unit: 'mm',
-      help: 'Used to snap the colour bands onto whole layers so the swap lands cleanly.',
-      onInput: (v) => { settings.layerHeight = v; refreshPauses(); triggerRebuild(); },
+      onInput: take('layerHeight'),
     }),
   };
 
-  const penSelect = selectField({
-    label: 'Fits which pen',
-    value: settings.pen,
-    help: 'Sets the barrel diameter. Hex barrels are measured corner to corner, which is what a round socket has to clear.',
-    options: PEN_PRESETS.map((p) => ({ value: p.id, label: p.label })),
-    onChange: (id) => {
-      settings.pen = id;
-      const preset = penPreset(id);
-      if (preset && id !== 'custom') {
-        settings.barrelDia = preset.barrel;
-        controls.barrelDia.setValue(preset.barrel);
-        // A hex preset brings its hole shape with it. Still a preference, not a lock —
-        // the control is right there and a round hole goes on a hex pen perfectly well.
-        settings.holeShape = preset.hex ? 'hex' : 'round';
-        holeShapeControl.setValue(settings.holeShape);
-      }
-      // A straw and a drawstring have no end to perch on, so the only arrangement that
-      // works on them is a band the thing passes right through. Picking one and being
-      // left with a blind socket is a model that cannot go on the thing it was named
-      // after, so the preset carries the path and sets it.
-      if (preset?.path && preset.path !== settings.penPath) {
-        settings.penPath = preset.path;
-        pathControl.setValue(preset.path);
-        refreshPath();
-      }
-      // Without this the diameter row stays hidden after picking "Custom…", which
-      // leaves the one option that exists to be typed into with nothing to type into.
-      syncVisibility();
-      refreshSocket();
-      refreshPath();
-      triggerRebuild();
-    },
-  });
-
-  const holeShapeControl = segmentedControl<HoleShape>({
-    label: 'Hole shape',
-    value: settings.holeShape,
-    help:
-      'A hex hole matches a hexagonal pencil face for face, so it grips the same however the pencil is ' +
-      'turned — where a round hole with three ribs grips at half the rotations and rattles at the rest. ' +
-      'It also prints cleaner: sat point-up it needs no bridge over the top.',
-    options: [
-      { value: 'round', label: 'Round' },
-      { value: 'hex', label: 'Hex' },
-    ],
-    onChange: (v) => {
-      settings.holeShape = v;
-      refreshSocket();
-      refreshPath();
-      triggerRebuild();
-    },
-  });
-
-  /** The rib count to return to when leaving None. */
-  let lastRibCount = Math.max(1, DEFAULT_SETTINGS.ribCount);
-
-  const fitControl = segmentedControl<FitClass>({
-    label: 'Fit',
-    // One per row. Four across a 280 px panel gives each about six characters, which
-    // turned "Normal" into "No..." and "Loose" into "Loo..." — a control whose options
-    // cannot be read is not a control.
-    columns: 1,
-    value: settings.ribCount <= 0 ? 'none' : settings.fit,
-    help:
-      'How hard the ribs press. The hole itself never changes — it always clears the barrel — so nothing ' +
-      'here can stop the pen going in. Snug if it falls off. Loose halves the ribs, for a barrel whose ' +
-      'paint is getting marked. None removes them: the topper then slides on and off freely.',
-    options: [
-      { value: 'snug', label: 'Snug' },
-      { value: 'normal', label: 'Normal' },
-      { value: 'loose', label: 'Loose' },
-      { value: 'none', label: 'No ribs' },
-    ],
-    onChange: (v) => {
-      settings.fit = v;
-      // The fit IS the ribs — their height, and for None whether there are any. A fit
-      // preset that only re-tints a readout is not a control.
-      if (v !== 'none') settings.ribHeight = ribHeightForFit(settings.boreClearance, v);
-      settings.ribCount = ribCountForFit(v, lastRibCount);
-      if (settings.ribCount > 0) lastRibCount = settings.ribCount;
-      controls.ribHeight.setValue(settings.ribHeight);
-      controls.ribCount.setValue(settings.ribCount);
-      syncVisibility();
-      refreshSocket();
-      refreshPath();
-      triggerRebuild();
-    },
-  });
-
-  const layoutControl = segmentedControl<'horizontal' | 'vertical'>({
-    label: 'Layout',
-    value: settings.layout,
-    help: 'Across reads left to right; stacked runs the letters up the topper in a column.',
-    options: [
-      { value: 'horizontal', label: 'Across' },
-      { value: 'vertical', label: 'Stacked' },
-    ],
-    onChange: (v) => { settings.layout = v; refreshMount(); syncVisibility(); triggerRebuild(); },
-  });
-
-  const mountNote = el('p', { className: 'vl-hint pt-pen-note' });
-  const pathNote = el('p', { className: 'vl-hint pt-pen-note' });
-
-
-  const pathControl = segmentedControl<PenPath>({
-    label: 'Pen hole placement',
-    value: settings.penPath,
-    // One per row. Three across a 280 px panel leaves eight characters each, which is
-    // not enough to say what any of them do — stacked, the label can be the
-    // explanation and the tooltip stops being load-bearing.
-    columns: 1,
-    // The long version lives in the tooltip. Three buttons across a 300 px panel get
-    // about eight characters each before the label turns into "Right …", and a
-    // control you cannot read is worse than one you have to hover.
-    help:
-      'Inside — bored into the name block, which thickens to fit; the pen stops in it. ' +
-      'Through — carries on out the far side, so it slides anywhere along the barrel, a straw or a drawstring. ' +
-      'Collar — a separate tube on the plate edge, so the name can stay thin.',
-    options: [
-      { value: 'inset', label: 'Inside the name' },
-      { value: 'through', label: 'Straight through' },
-      { value: 'collar', label: 'Separate collar' },
-    ],
-    onChange: (v) => {
-      settings.penPath = v;
-      refreshPath();
-      syncVisibility();
-      triggerRebuild();
-    },
-  });
-
-  /** One line, and only when it says something the preview cannot: that the block is
-   *  being held thicker than the slider asks for. Everything else the buttons and
-   *  their tooltip already say, and repeating it in a paragraph under every control
-   *  is how a panel ends up more prose than product. */
-  function refreshPath() {
-    const floor = minPlateThickness(settings);
-    const clamped = floor > settings.plateThickness + 0.01;
-    pathNote.textContent = clamped
-      ? `Block held at ${floor.toFixed(1)} mm — the least that fits a ${boreFor(settings).toFixed(1)} mm hole with ${settings.wallThickness.toFixed(1)} mm walls.`
-      : '';
-    pathNote.classList.toggle('hidden', !clamped);
-    // The swap heights stand on that block, so they move whenever it does.
-    refreshPauses();
+  // The fields stop typing at a topper's length, but take a longer line as it is: a symbol goes
+  // in past the limit, and a saved name must come back whole.
+  for (const row of [controls.name, controls.secondLine]) {
+    row.field.maxLength = TYPED_MAX;
+    row.classList.add('pt-text');
   }
 
-  const mountControl = segmentedControl<string>({
-    label: 'Which way it faces',
-    value: matchMount(settings) ?? MOUNT_PRESETS[0]!.id,
-    help: MOUNT_PRESETS.map((m) => `${m.label} — ${m.note}`).join(' '),
+  // Two rows of quick picks over finer controls, so `showSettings()` lights them by hand.
+  const fit = segmentedControl<FitClass>({
+    label: 'Fit', value: 'normal', allowNone: true,
+    options: [{ value: 'snug', label: 'Snug' }, { value: 'normal', label: 'Normal' }, { value: 'loose', label: 'Loose' }],
+    onChange: (v) => {
+      settings.fit = v;
+      settings.ribHeight = ribHeightForFit(settings.boreClearance, v);
+      controls.ribHeight.setValue(settings.ribHeight);
+      applyVisibility();
+      triggerRebuild();
+    },
+  });
+  /** Light the fit the ribs are at, or none when they were set by hand. */
+  function showFit() {
+    const at = FITS.find((f) => Math.abs(ribHeightForFit(settings.boreClearance, f) - settings.ribHeight) < 0.005);
+    if (at) {
+      settings.fit = at;
+      fit.setValue(at);
+    } else fit.clear();
+  }
+  const facing = segmentedControl<string>({
+    label: 'Which way it faces', value: MOUNT_PRESETS[0]!.id, allowNone: true,
+    help: 'Upright stacks the letters above the pen.',
     options: MOUNT_PRESETS.map((m) => ({ value: m.id, label: m.label })),
     onChange: (id) => {
-      const preset = mountPreset(id);
-      if (!preset) return;
+      const preset = mountPreset(id)!;
       settings.socketAngle = preset.angle;
       settings.socketOffset = preset.offset;
       settings.layout = preset.layout;
-      controls.socketAngle.setValue(preset.angle);
-      controls.socketOffset.setValue(preset.offset);
-      layoutControl.setValue(preset.layout);
-      refreshMount();
-      syncVisibility();
-      triggerRebuild();
+      useSettings(settings);
     },
   });
-
-  /** Keep the preset row honest: nudging the angle by hand is a custom mount, and a
-   *  segmented control still showing "In line" would be lying about the model. */
-  function refreshMount() {
+  /** Light the way it faces, or none when the angle was set by hand. */
+  function showMount() {
     const id = matchMount(settings);
-    if (id) mountControl.setValue(id);
-    // Only speaks up when the angle has been hand-tuned away from a preset, because
-    // then the buttons genuinely do not describe the model any more.
-    mountNote.textContent = id ? '' : `Custom angle: ${settings.socketAngle.toFixed(0)}°`;
-    mountNote.classList.toggle('hidden', !!id);
+    if (id) facing.setValue(id);
+    else facing.clear();
   }
 
-  const styleControl = segmentedControl<'raised' | 'engraved'>({
-    label: 'Letter style',
-    value: settings.style,
-    help: 'Raised letters stand off the plate. Engraved sets them flush into it.',
-    options: [
-      { value: 'raised', label: 'Raised' },
-      { value: 'engraved', label: 'Engraved' },
-    ],
-    onChange: (v) => { settings.style = v; syncVisibility(); refreshPauses(); triggerRebuild(); },
-  });
-
-  const shapeControl = segmentedControl<PlateShape>({
-    label: 'Plate behind the letters',
-    value: settings.plateShape,
-    help:
-      'Outline follows the letters like a sticker. Block is a plain rounded rectangle behind them. ' +
-      'None takes the plate away altogether: the letters themselves are the body, and they are grown ' +
-      'until the pen hole fits inside them.',
-    options: [
-      { value: 'outline', label: 'Outline' },
-      { value: 'rectangle', label: 'Block' },
-      { value: 'none', label: 'None' },
-    ],
-    onChange: (v) => { settings.plateShape = v; syncVisibility(); triggerRebuild(); },
-  });
-
-  /** What the auto-grow did, and only when it did something. The size slider still
-   *  moves; with no plate it is the size BEFORE the letters are grown to hold the
-   *  hole, and a number that quietly stops meaning what it says is worse than a line
-   *  of text saying so. */
-  const shapeNote = el('p', { className: 'vl-hint pt-pen-note hidden' });
-  function refreshShape(letterScale: number) {
-    const grown = settings.plateShape === 'none' && letterScale > 1.01;
-    shapeNote.textContent = grown
-      ? `Letters grown ${letterScale.toFixed(2)}× — to ${(settings.size * letterScale).toFixed(0)} mm — so a ` +
-        `${boreFor(settings).toFixed(1)} mm hole fits inside them with ${settings.wallThickness.toFixed(1)} mm walls.`
-      : '';
-    shapeNote.classList.toggle('hidden', !grown);
-  }
-
-  const colorSchemeField = selectField({
-    label: 'Colours',
-    value: settings.colorScheme,
-    help: 'Each colour becomes its own part on its own filament slot in the exported 3MF.',
-    options: [
-      { value: 'single', label: '1 colour' },
-      { value: 'plate-text', label: '2 colours — plate + text' },
-      { value: 'plate-halo-text', label: '3 colours — plate + outline + text' },
-    ],
-    onChange: (v) => {
-      settings.colorScheme = v;
-      syncVisibility();
-      refreshPauses();
-      triggerRebuild();
-    },
-  });
-
-  const plateColorRow = filamentRow({
-    label: 'Plate',
-    value: settings.plateColor,
-    onChange: (hex) => { settings.plateColor = hex; triggerRebuild(); },
-  });
-  const haloColorRow = filamentRow({
-    label: 'Outline',
-    value: settings.haloColor,
-    onChange: (hex) => { settings.haloColor = hex; triggerRebuild(); },
-  });
-  const textColorRow = filamentRow({
-    label: 'Text',
-    value: settings.textColor,
-    onChange: (hex) => { settings.textColor = hex; triggerRebuild(); },
-  });
-
-  const printModeControl = segmentedControl<'ams' | 'noams'>({
-    label: 'How will you print it?',
-    value: settings.printMode,
-    options: [
-      { value: 'ams', label: 'AMS / auto' },
-      { value: 'noams', label: 'Manual swap' },
-    ],
-    onChange: (v) => { settings.printMode = v; syncVisibility(); refreshPauses(); triggerRebuild(); },
-  });
-
-  const pauseReadout = el('p', { className: 'vl-hint pt-pauses' });
-  function refreshPauses() {
-    pauseReadout.textContent = pauseText(settings);
-  }
-
-  const socketReadout = el('p', { className: 'vl-hint pt-socket-readout' });
-  /** How deep the last build actually got, which is not always what was asked for. */
-  let builtDepth = 0;
-  function refreshSocket() {
-    const preset = penPreset(settings.pen);
-    const bore = boreFor(settings);
-    const bite = interferenceFor(settings); // how much barrel the ribs have to give way for
-    const outer = (bore / 2 + settings.wallThickness) * 2;
-    const body = settings.penPath === 'collar' ? `collar ⌀${outer.toFixed(1)} mm` : `block ${outer.toFixed(1)} mm thick`;
-    // Said the way the pen is measured: a gap all round, and what fills it. The
-    // diameters are there too, because that is what a caliper reads off the print.
-    socketReadout.textContent =
-      `${settings.boreClearance.toFixed(2)} mm gap all round a ${settings.barrelDia.toFixed(1)} mm barrel — ` +
-      (settings.holeShape === 'hex'
-        ? `a hex hole, ${(bore / 1.1547).toFixed(1)} mm across the flats`
-        : `a ${bore.toFixed(1)} mm round hole`) +
-      (settings.ribCount > 0
-        ? ` · ${settings.ribCount} ribs ${settings.ribHeight.toFixed(2)} mm tall ${
-            bite > 0.005 ? `stand ${(bite / 2).toFixed(2)} mm proud of it` : bite < -0.005 ? 'stop short of it' : 'fill it exactly'
-          }`
-        : ' · no ribs — it slides on and off freely') +
-      (settings.ribCount <= 0
-        ? ''
-        : ` · ${
-            bite > 0.005
-              ? `they squeeze the pen ${bite.toFixed(2)} mm`
-              : bite < -0.005
-                ? `a light touch, ${(-bite / 2).toFixed(2)} mm short of the barrel`
-                : 'contact on the ribs only, no squeeze'
-          }`) +
-      ` · ${body}` +
-      (preset?.hollow && settings.ribHeight > 0.15 + 0.005
-        ? ` · held light: a tube folds flat where a barrel would not`
-        : '') +
-      // The depth earns a place in this line only when the block could not give the
-      // slider what it asked for — the answer to "why is the hole so shallow?" and the
-      // one thing about the socket the preview cannot show.
-      (settings.penPath !== 'through' && builtDepth > 0 && builtDepth < settings.socketDepth - 0.5
-        ? ` · only ${builtDepth.toFixed(1)} mm deep — that is as far as the block goes. Make the text bigger, or turn the pen to enter the long way.`
-        : '') +
-      // A pencil's first 15 mm is eraser and ferrule, not wood. Worth saying when the
-      // socket stops inside it.
-      (preset?.softEndMm && settings.penPath !== 'through' && builtDepth > 0 && builtDepth < preset.softEndMm
-        ? ` · the first ${preset.softEndMm} mm of a pencil is eraser and ferrule, so this one never reaches the wood — go deeper if you want it to hold once the eraser is gone`
-        : '') +
-      '.';
-    penNote.textContent = preset && settings.pen !== 'custom' ? preset.note : '';
-    penNote.classList.toggle('hidden', !penNote.textContent);
-  }
-  const penNote = el('p', { className: 'vl-hint pt-pen-note' });
-
-  // ---------------------------------------------------------------------------
-  // 4. FONTS
-  // ---------------------------------------------------------------------------
-  /** All the text the topper carries, both lines in full: what a face must be able to set.
-   *  The cards show only as much of the name as fits; the warning is about the print. */
-  const fontCheckText = () => settings.name + settings.secondLine;
-
+  /** What the font cards write: the text's letters, cut short to fit a card. */
   function fontSample(): string {
-    const t = settings.name.trim() || 'Aa';
+    const t = lettersOf(settings.name).trim() || 'Aa';
     return t.length > 6 ? t.slice(0, 5) + '…' : t;
   }
+  /** Every letter that is printed, which a font has to have. The second line is not used Stacked. */
+  const printedLetters = () =>
+    lettersOf((names ? names.join('') : settings.name) + (settings.layout === 'horizontal' ? settings.secondLine : ''));
 
-  /*
-    The whole font block is the kit's: the curated cards in the user's own text, "Browse
-    all" for the library, and the import row. Importing goes through `@vostok/fonts`, which
-    gives a file the same id every time it comes in, so a saved project that names an
-    imported face finds that face again when it is opened.
-  */
-  const fontControl = fontChooser({
+  // The whole font block: the curated cards in the user's own text, "Browse all" for the
+  // library, and "Import a font". An import gets the same id every time the file comes in, so a
+  // saved project that names an imported face finds it again when it is opened.
+  const fonts = fontChooser({
     fonts: FONTS.map(toPickerFont),
     curated: curatedFonts().map((f) => f.id),
     value: settings.font,
     sample: fontSample(),
-    checkText: fontCheckText(),
+    checkText: printedLetters(),
     supports: (f, text) => fontSupportsText(f.id, text),
-    onChange: (id) => {
-      settings.font = id;
-      triggerRebuild();
-    },
+    onChange: take('font'),
     onImport: async (file) => {
-      const { fonts, files, failed } = await importFontFiles(file);
+      const { fonts: imported, files, failed } = await importFontFiles(file);
       // Keep the files, not just the parsed fonts, so the host can restore them with the
       // project.
       if (host) {
@@ -884,517 +567,407 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           }
         }
       }
-      return { fonts: fonts.map(toPickerFont), failed };
+      return { fonts: imported.map(toPickerFont), failed };
     },
     // The host's own picker opens instead of the browser's, when it has one.
     host,
+    fill: true,
   });
-
-  const injectedStyles: HTMLStyleElement[] = [];
-  /** Imported typefaces as the host stored them, so a saved project travels with the faces
-   *  it was built in rather than coming back in the fallback one. */
-  const importedFontAssets: HostAsset[] = [];
-
-  // The symbol picker renders its glyphs in the fallback face, so it needs the rule.
-  const fallbackUrl = getFontUrl(FALLBACK_FONT_ID);
-  if (fallbackUrl) {
-    const style = document.createElement('style');
-    style.textContent = `@font-face { font-family: '${fontFamilyFor(FALLBACK_FONT_ID)}'; src: url(${fallbackUrl}); }`;
-    document.head.append(style);
-    injectedStyles.push(style);
+  function showSample() {
+    fonts.setSample(fontSample(), printedLetters());
   }
 
-  // ---------------------------------------------------------------------------
-  // 5. VISIBILITY — controls that do not apply are hidden, not disabled.
-  // ---------------------------------------------------------------------------
-  function syncVisibility() {
-    const twoLines = settings.layout === 'horizontal' && settings.secondLine.trim() !== '';
-    secondField.classList.toggle('hidden', settings.layout === 'vertical');
-    controls.line2Scale.classList.toggle('hidden', !twoLines);
-    controls.lineSpacing.classList.toggle('hidden', !twoLines && settings.layout !== 'vertical');
+  const rail = settingsRail({
+    label: 'Topper settings',
+    flush: true,
+    items: [
+      {
+        id: 'pen', label: 'Pen', icon: ICONS.pen,
+        body: [
+          controls.pen, penNote, controls.barrelDia, controls.holeShape, controls.ribCount, fit, holeNote,
+          controls.ribHeight, controls.socketDepth, depthNote, controls.wallThickness,
+        ],
+      },
+      {
+        id: 'position', label: 'Position', icon: ICONS.rotate3d,
+        body: [controls.penPath, facing, controls.socketAngle, controls.socketOffset],
+      },
+      { id: 'font', label: 'Font', icon: ICONS.text, fill: true, body: [fonts] },
+      {
+        id: 'lettering', label: 'Lettering', icon: ICONS.lettering,
+        body: [
+          controls.style, controls.layout, controls.size, controls.textThickness, controls.boldness,
+          controls.letterSpacing, controls.symbolShift, controls.lineSpacing, controls.line2Scale,
+        ],
+      },
+      {
+        id: 'plate', label: 'Plate', icon: ICONS.frame,
+        body: [
+          controls.plateShape, grownNote, controls.plateThickness, plateNote, controls.outlineWidth,
+          controls.smoothing, controls.chamferOn, controls.chamfer,
+        ],
+      },
+      {
+        id: 'colors', label: 'Colors', icon: ICONS.droplet,
+        body: [
+          controls.colorScheme, controls.plateColor, controls.haloColor, controls.textColor, controls.haloWidth,
+          controls.haloThickness,
+        ],
+      },
+      { id: 'printing', label: 'Printing', icon: ICONS.layers, body: [controls.printMode, controls.layerHeight, pauses] },
+    ],
+  });
 
-    controls.chamferSize.classList.toggle('hidden', !settings.chamferOn);
-    controls.ribHeight.classList.toggle('hidden', settings.ribCount === 0);
-    // A bore that goes right through has no depth to set.
-    controls.socketDepth.classList.toggle('hidden', settings.penPath === 'through');
-    // With no plate the hole does not go where a slider says; it goes down the middle
-    // of the band of material the letters actually offer, which is the only place it
-    // fits. A control that has stopped doing anything is worse than one that is gone.
-    controls.socketOffset.classList.toggle(
-      'hidden',
-      settings.plateShape === 'none' && settings.penPath !== 'collar',
-    );
-    // The barrel measurement belongs to the pen, not to the design. It appears only
-    // when there is no preset to speak for it — otherwise it sits there inviting a
-    // drag that silently contradicts the dropdown right above it.
-    controls.barrelDia.classList.toggle('hidden', settings.pen !== 'custom');
+  /** Hide what does not apply, never grey it, and keep the lines under the controls true. */
+  function applyVisibility() {
+    const s = settings;
+    const stacked = s.layout === 'vertical';
+    const twoLines = !stacked && s.secondLine.trim() !== '';
+    const raised = s.style === 'raised';
+    const outline = s.colorScheme === 'plate-halo-text';
 
-    const hasHalo = settings.colorScheme === 'plate-halo-text';
-    controls.haloWidth.classList.toggle('hidden', !hasHalo);
-    controls.haloThickness.classList.toggle('hidden', !hasHalo || settings.style !== 'raised');
-    haloColorRow.classList.toggle('hidden', !hasHalo);
-    textColorRow.classList.toggle('hidden', settings.colorScheme === 'single');
+    controls.name.hidden = !!names;
+    controls.secondLine.hidden = stacked;
+    insertSymbol.hidden = !!names && stacked;
 
-    const swappable = settings.style === 'raised' && settings.colorScheme !== 'single';
-    printModeControl.classList.toggle('hidden', !swappable);
-    pauseReadout.classList.toggle('hidden', !swappable);
-    controls.layerHeight.classList.toggle('hidden', !swappable || settings.printMode !== 'noams');
+    // The pen's width belongs to the pen, so it is only asked for when the list has no answer.
+    controls.barrelDia.hidden = s.pen !== 'custom';
+    fit.hidden = s.ribCount === 0;
+    controls.ribHeight.hidden = s.ribCount === 0;
+    controls.socketDepth.hidden = s.penPath === 'through';
+    // With no plate the hole goes down the middle of what the letters offer: the only place it fits.
+    controls.socketOffset.hidden = s.plateShape === 'none' && s.penPath !== 'collar';
+
+    controls.lineSpacing.hidden = !twoLines && !stacked;
+    const text = (names ? names.join('') : s.name) + (stacked ? '' : s.secondLine);
+    controls.symbolShift.hidden = lettersOf(text) === text;
+    controls.line2Scale.hidden = !twoLines;
+
+    // Around a hole that needs more than the slider has, there is nothing left to choose.
+    const needs = minPlateThickness(s);
+    controls.plateThickness.hidden = needs >= PLATE_MAX;
+    controls.chamfer.hidden = !s.chamferOn;
+
+    controls.haloColor.hidden = !outline;
+    controls.textColor.hidden = s.colorScheme === 'single';
+    controls.haloWidth.hidden = !outline;
+    controls.haloThickness.hidden = !outline || !raised;
+
+    // Colors can only be changed by hand where each has layers of its own.
+    const swappable = raised && s.colorScheme !== 'single';
+    controls.printMode.hidden = !swappable;
+    controls.layerHeight.hidden = !swappable || s.printMode !== 'noams';
+
+    say(penNote, penPreset(s.pen)?.note ?? '');
+    // Across the flats on a hex hole: what a caliper reads off the print.
+    const across = (dia: number) => (dia / (s.holeShape === 'hex' ? HEX_CORNER_FACTOR : 1)).toFixed(1);
+    say(holeNote, `The hole is ${across(boreFor(s))} mm wide${s.ribCount ? `, ${across(gripFor(s))} mm between the ribs` : ''}.`);
+    say(plateNote, needs > s.plateThickness + 0.01 ? `The plate is ${needs.toFixed(1)} mm thick, to hold the pen hole.` : '');
+    say(pauses, pauseText(s));
+
+    setButton.setLabel(names ? 'Change the names' : 'Make a set of names');
+    oneButton.hidden = !names;
+    rail.refresh();
   }
 
   /**
-   * Push `settings` into every control — after Load, or a shared link — and keep only what the
-   * controls can show.
-   *
-   * The kit's `syncControls` does the one-to-one fields and writes each control's value back.
-   * `coerceSettings` only checks that a value has the right type, so without the read-back a file
-   * saying `size: 40` built 40 mm behind a slider showing 26. Fit is derived (it reads No ribs
-   * while there are none), so it follows by hand, with the colours and the font.
+   * Put `settings` into every control, and keep only what the controls can show. The one way
+   * settings reach the screen without the customer touching a control: `useSettings()` below.
    */
   function showSettings() {
-    syncControls(settings, {
-      size: controls.size,
-      plateThickness: controls.plateThickness,
-      textThickness: controls.textThickness,
-      outlineWidth: controls.outlineWidth,
-      smoothing: controls.smoothing,
-      chamferOn: controls.chamfer,
-      chamfer: controls.chamferSize,
-      socketAngle: controls.socketAngle,
-      socketOffset: controls.socketOffset,
-      barrelDia: controls.barrelDia,
-      socketDepth: controls.socketDepth,
-      wallThickness: controls.wallThickness,
-      ribCount: controls.ribCount,
-      ribHeight: controls.ribHeight,
-      penPath: pathControl,
-      haloWidth: controls.haloWidth,
-      haloThickness: controls.haloThickness,
-      boldness: controls.boldness,
-      letterSpacing: controls.letterSpacing,
-      lineSpacing: controls.lineSpacing,
-      line2Scale: controls.line2Scale,
-      layerHeight: controls.layerHeight,
-      name: nameField,
-      secondLine: secondField,
-      pen: penSelect,
-      holeShape: holeShapeControl,
-      plateShape: shapeControl,
-      layout: layoutControl,
-      style: styleControl,
-      colorScheme: colorSchemeField,
-      printMode: printModeControl,
-    });
-    // With no ribs Fit reads No ribs, and `settings.fit` keeps the fit they come back at.
-    fitControl.setValue(settings.ribCount <= 0 ? 'none' : settings.fit);
-    if (settings.ribCount > 0) settings.fit = fitControl.getValue();
-    plateColorRow.setValue(settings.plateColor);
-    haloColorRow.setValue(settings.haloColor);
-    textColorRow.setValue(settings.textColor);
-    refreshShape(1);
-    fontControl.setSample(fontSample(), fontCheckText());
-    fontControl.setValue(settings.font);
-    refreshPath();
-    refreshMount();
-    syncVisibility();
-    refreshSocket();
-    refreshPauses();
+    syncControls(settings, controls);
+    showFit();
+    showMount();
+    fonts.setValue(settings.font);
+    showSample();
+    applyVisibility();
+  }
+
+  /** The one path for settings that come from anywhere but their own control. */
+  function useSettings(next: TopperSettings, refit = false) {
+    settings = next;
+    showSettings();
+    triggerRebuild(refit);
+  }
+
+  /** A project file, a share link or a host's project: checked, shown, and a history of its own.
+   *  It was saved as one topper, so that is what it opens as. */
+  function openSettings(raw: unknown) {
+    const { settings: next, lostFont } = readSettings(raw, (id) => FONTS.some((f) => f.id === id));
+    names = null;
+    useSettings(next, true);
+    history.reset();
+    if (lostFont) {
+      toast('This design uses a font of your own. Import the font again to get the same letters.', { kind: 'warn' });
+    }
   }
 
   // ---------------------------------------------------------------------------
-  // 6. CHROME
+  // Text (right panel)
   // ---------------------------------------------------------------------------
-  const quality = qualityCallout({
-    html: `For the best result, use the print profile on <a href="${BRAND.urls.makerworld}" target="_blank" rel="noopener">MakerWorld</a>.`,
-    storageKey: 'pen-topper-quality-callout',
+  // The symbols are the ones the text's fallback font draws, so a pick goes into the name as its
+  // character. The window stays open for the next one: "Alex ★ ❤" is two clicks.
+  const insertSymbol = insertSymbolButton({ fields: [controls.name, controls.secondLine], stayOpen: true });
+
+  // ---------------------------------------------------------------------------
+  // A set: one design, many names, laid out on the plate.
+  //
+  // A set is a MODE, not a second application. The same stage shows the plate instead of one
+  // topper, every setting goes on working on all of them, and the same Download button sends
+  // the plate instead of the one.
+  // ---------------------------------------------------------------------------
+  const namesCount = el('p', { className: 'vl-hint' });
+  const namesOver = note();
+  const namesField = textareaField({
+    label: 'Names, one per line',
+    rows: 10,
+    placeholder: 'Alex\nSam\nMaya\nJordan',
+    onInput: showNamesCount,
   });
+  namesField.classList.add('pt-text');
+  const makeSet = button({
+    label: 'Make the set',
+    emphasis: 'primary',
+    block: true,
+    onClick: () => {
+      names = parseNames(namesField.value).slice(0, MAX_NAMES);
+      shownPlate = 0;
+      // Out of the way: the set, and how far along it is, are on the stage.
+      closeAllDrawers();
+      setChanged();
+    },
+  });
+
+  /** How many names there are, and the one number that decides whether this is one print: drawn
+   *  from the topper on screen, since every name is a different width and none is built yet. */
+  function showNamesCount() {
+    const all = parseNames(namesField.value);
+    const used = Math.min(all.length, MAX_NAMES);
+    let fits = '';
+    if (used && lastSize) {
+      const [w, d] = plateSize(loadPlateChoice());
+      const perRow = Math.max(1, Math.floor((w - 12) / (lastSize[0]! + 3)));
+      fits = Math.ceil(used / perRow) * (lastSize[1]! + 3) <= d - 12 ? ', on about one plate' : ', on more than one plate';
+    }
+    namesCount.textContent = used ? `${count(used, 'name')}${fits}.` : 'No names yet.';
+    say(namesOver, all.length > MAX_NAMES ? `Only the first ${MAX_NAMES} are used.` : '');
+    makeSet.setDisabled(used === 0);
+  }
+
+  const setButton = button({
+    label: 'Make a set of names',
+    icon: ICONS.list,
+    emphasis: 'secondary',
+    block: true,
+    onClick: () => {
+      if (!namesField.value.trim()) namesField.setValue(settings.name.trim());
+      showNamesCount();
+      drawer({
+        title: 'Make a set',
+        content: el('div', { className: 'pt-set' }, [
+          el('p', { className: 'vl-hint', text: 'Every topper gets the design on screen. Only the name changes.' }),
+          namesField, namesCount, namesOver, makeSet,
+        ]),
+      });
+      namesField.field.focus();
+    },
+  });
+  const oneButton = button({ label: 'Back to one topper', emphasis: 'secondary', block: true, onClick: leaveSet });
+
+  /** Between one topper and a set, or to a set of other names. */
+  function setChanged() {
+    applyVisibility();
+    showSample();
+    triggerRebuild(true);
+  }
+  /** Back to the one topper: the button, and Cancel while a set is being made. */
+  function leaveSet() {
+    names = null;
+    setChanged();
+  }
+
+  /** The plates of the set on the stage, when there is more than one to look at. */
+  const plateNav = el('div', { attrs: { hidden: '' } });
+  function showPlates(set: SetTopper[] | null) {
+    const plates = set ? platesOf(set) : [];
+    plateNav.hidden = plates.length < 2;
+    plateNav.replaceChildren(
+      ...(plates.length < 2 ? [] : [segmentedControl<string>({
+        label: 'Plate on screen',
+        columns: Math.min(plates.length, 6),
+        value: String(shownPlate),
+        options: plates.map((n) => ({ value: String(n), label: String(n + 1) })),
+        onChange: (v) => {
+          shownPlate = Number(v);
+          viewer.setParts(setParts(set!, shownPlate));
+        },
+      })]),
+    );
+  }
+
+  const textSection = section({
+    title: 'Text',
+    body: [controls.name, controls.secondLine, insertSymbol, plateNav, setButton, oneButton],
+  });
+
+  // ---------------------------------------------------------------------------
+  // Undo, redo and Reset
+  // ---------------------------------------------------------------------------
+  const historyRow = historyControls({ onUndo: () => history.undo(), onRedo: () => history.redo() });
+  const history = undoHistory({
+    snapshot: () => JSON.stringify(settings),
+    // Our own step, not a file: not `readSettings`, which is for what comes from outside.
+    apply: (step) => useSettings(JSON.parse(step) as TopperSettings),
+    onState: (s) => historyRow.setState(s),
+    keys: true,
+  });
+
+  // Resets the settings and keeps what was typed: the text is the customer's, not a setting.
+  const reset = button({
+    label: 'Reset',
+    icon: ICONS.rotateLeft,
+    emphasis: 'secondary',
+    onClick: () => {
+      useSettings({ ...DEFAULT_SETTINGS, name: settings.name, secondLine: settings.secondLine }, true);
+      toast('Settings reset', { kind: 'ok' });
+    },
+  });
+
+  // ---------------------------------------------------------------------------
+  // Download, Save, Load
+  // ---------------------------------------------------------------------------
+  /**
+   * One file out, wherever this generator is running.
+   *
+   * With a host it goes to the host's own export path rather than the browser's
+   * download bar.
+   */
+  async function deliver(bytes: Uint8Array, fileName: string, mime: string) {
+    if (!host) return downloadFile(bytes, fileName, mime);
+    const { indexed } = await host.exportToLibrary({ name: fileName, bytes }, { designer: 'Pen Topper Generator' });
+    toast(indexed ? 'Exported to your library' : `Exported as ${fileName}`, { kind: 'ok' });
+  }
+
+  async function handleExport() {
+    // `settled()` waits for a build still running, a whole set included, and refuses, with its
+    // reason, when it failed or carries an error. The file is named for the model inside it.
+    const asked = names;
+    const { s, one, set } = await loop.settled();
+    if (asked && !names) throw new Error('The set was canceled, so nothing was downloaded.');
+    if (one) {
+      const slug = s.name.trim().replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'pen';
+      await deliver(topperFile(one.parts, s, 'Pen Topper'), `${slug}-pen-topper.3mf`, 'model/3mf');
+    } else {
+      const plates = platesOf(set!);
+      const stem = setFileName(set!.map((t) => t.label));
+      const file = (n: number) => topperFile(setParts(set!, n), s, 'Pen Topper set');
+      if (plates.length === 1) await deliver(file(plates[0]!), `${stem}.3mf`, 'model/3mf');
+      else {
+        // One file per plate, zipped: a plate is a print, and a print is a file. Stored, not
+        // deflated: a 3MF is a deflated zip already.
+        const files = Object.fromEntries(plates.map((n) => [`${stem}-plate-${n + 1}.3mf`, file(n)]));
+        await deliver(zipSync(files, { level: 0 }), `${stem}.zip`, 'application/zip');
+      }
+    }
+    licenseAfterExport({ badge: '3MF download started' });
+  }
 
   const footer = sidebarFooter({
     formats: [{ id: '3mf', label: '3MF' }],
-    onExport: async (format) => {
-      if (parts.length === 0) return toast('Nothing to export yet', { kind: 'warn' });
-      if (format !== '3mf') throw new Error('Unknown format: ' + format);
-
-      const meta = {
-        title: setResults ? 'Pen Topper set' : 'Pen Topper',
-        generator: 'pen-topper',
-        application: 'Vostok Labs Pen Topper Generator',
-        buildId: import.meta.env.VITE_BUILD_ID,
-        plateSize: plateSize(loadPlateChoice()),
-      };
-
-      /**
-       * One file out, wherever this generator is running.
-       *
-       * With a host it goes to the host's own export path rather than the browser's
-       * download bar. Without one it is the download it always was.
-       */
-      const deliver = async (bytes: Uint8Array, fileName: string, mime: string) => {
-        if (host) {
-          const { indexed } = await host.exportToLibrary(
-            { name: fileName, bytes },
-            { designer: 'Pen Topper Generator' },
-          );
-          toast(indexed ? 'Exported to your library' : `Exported as ${fileName}`, { kind: 'ok' });
-          return;
-        }
-        downloadFile(bytes, fileName, mime);
-      };
-
-      if (setResults) {
-        const plates = platesOf(setResults);
-        const stem = setFileName(setResults.map((r) => r.label));
-        if (plates.length === 1) {
-          await deliver(buildThreeMF(batchToParts(setResults, plates[0]!), meta), `${stem}.3mf`, 'model/3mf');
-        } else {
-          /*
-            One file per plate, zipped. A plate is a print, and a print is a file —
-            merging two plates into one 3MF would put a second plate's worth of toppers
-            inside the first one's bed, overlapping.
-
-            Stored, not deflated: a 3MF is already a deflated zip, so compressing it
-            again costs seconds and saves nothing.
-          */
-          const files: Record<string, Uint8Array> = {};
-          for (const n of plates) files[`${stem}-plate-${n + 1}.3mf`] = buildThreeMF(batchToParts(setResults, n), meta);
-          await deliver(zipSync(files, { level: 0 }), `${stem}.zip`, 'application/zip');
-        }
-      } else {
-        const slug = settings.name.trim().replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'pen';
-        await deliver(buildThreeMF(parts, meta), `${slug}-pen-topper.3mf`, 'model/3mf');
-      }
-
-      licenseAfterExport({ badge: '✓ 3MF export started' });
-    },
+    onExport: handleExport,
     // The host draws Save and Open itself once it owns projects; two Save buttons that do
     // different things is worse than either one alone. `Boolean(...)` and not `isDesktop()`:
     // a desktop host that does not offer the capability still needs these.
     hostOwnsProjects: Boolean(host?.registerProject),
-    onSave: () =>
+    onSave: () => {
       downloadFile(
         JSON.stringify(markProject(PROJECT_FILE, settings), null, 2),
         `${settings.name.trim() || 'pen'}-topper.json`,
         'application/json',
-      ),
+      );
+      toast('Project saved', { kind: 'ok' });
+    },
     onLoad: (file?: File) =>
       file &&
       readProjectFile(file, (data) => {
-        applySettings(data);
+        openSettings(data);
         toast('Project loaded', { kind: 'ok' });
       }, PROJECT_FILE),
     onHelp: () =>
       dialog({
         title: 'Pen Topper help',
         content: el('div', {}, [
-          el('p', { text: 'Type a name or drop in a symbol, pick a font, then tell it which pen you own — that sets the socket.' }),
-          el('p', { text: 'Where the hole goes is the big decision. “In the name” bores it into the name block itself, which thickens to fit — the solid pencil topper you see in shops. “Right through” carries on out the far side, so it slides anywhere along the barrel, or onto a straw. “Collar” hangs a separate tube off the edge and leaves the name thin.' }),
-          el('p', { text: 'It prints flat, face up, with no supports. The bore is horizontal and capped with a 45° roof so it holds itself up, and the little ribs inside are what actually grip the pen.' }),
-          el('p', { text: 'If the topper will not go on, set Fit to Loose or lower the rib height. If it falls off, go Snug or raise the ribs. Do not chase it with the barrel diameter — that is the pen’s measurement, not a tuning knob.' }),
-          el('p', { text: 'Export 3MF, open it in Bambu Studio or Orca, and each colour is already on its own filament slot.' }),
+          el('p', { text: 'Type a name on the right, then pick your pen on the left: that sets the size of the hole. Every other setting is there too, one category at a time.' }),
+          el('p', { text: 'Under Position, Inside the name puts the hole in the name itself. Straight through carries on out of the far side, for a pencil, a straw or a cord. Separate collar hangs the hole off the edge, so the name can stay thin.' }),
+          el('p', { text: 'If the topper will not go on, set Fit to Loose. If it falls off, set it to Snug. Leave the pen width as you measured it.' }),
+          el('p', { text: 'It prints flat, face up, with no supports. Download 3MF gives a file for your slicer, with each color as its own part. For the best print, use the print profile on our MakerWorld page.' }),
+          el('p', { text: 'Save keeps your design as a file; Load opens it again.' }),
         ]),
         actions: [{ label: 'Got it', primary: true }],
       }),
     themeStorageKey: 'pen-topper-theme',
+    extra: [presetShareButton({ getParams: () => ({ ...settings }), label: 'Copy a link to this design' })],
   });
 
   // ---------------------------------------------------------------------------
-  // 5b. THE SET — one design, many names, laid out on the plate.
-  //
-  // A set is a MODE, not a second application. The shell does not move: the same
-  // stage shows the plate instead of one topper, and the same Download button sends
-  // the plate instead of the one. The alternative — a set builder in its own window
-  // with its own preview and its own export — is a thing you leave the generator to
-  // use, and everything you tuned on the way in has to be reachable from inside it.
-  // (The keycap generator learned this the expensive way.)
+  // Stage
   // ---------------------------------------------------------------------------
-
-  /** Non-null while the stage is showing a set rather than the single topper. */
-  let setResults: BatchResult[] | null = null;
-  /** Which plate of a multi-plate set is on screen. */
-  let shownPlate = 0;
-  /** True from the moment a batch is posted until `batchDone`. */
-  let batchRunning = false;
-
-  const namesField = textareaField({
-    label: 'Names, one per line',
-    rows: 8,
-    placeholder: 'One name per line\n\nAlex\nSam\nMaya\nJordan',
-    onInput: () => refreshNamesCount(),
-  });
-  const namesInput = namesField.field;
-  // The icon face has to be in the stack, or a symbol pasted into the list renders as a
-  // tofu box — the same trap the single-name field had, and for the same reason: a
-  // generic family at the end of a stack never falls through.
-  namesInput.style.fontFamily = `'Chakra Petch', '${fontFamilyFor(FALLBACK_FONT_ID)}', system-ui, sans-serif`;
-
-  const namesCount = el('p', { className: 'vl-hint pt-names-count' });
-  const namesWarn = el('p', { className: 'vl-hint pt-names-warn' });
-  const batchProgress = el('p', { className: 'vl-hint pt-batch-progress hidden' });
-
-  const buildSetBtn = button({
-    label: 'Build the set',
-    emphasis: 'primary',
-    className: 'pt-batch-go',
-    onClick: () => void buildSet(),
-  });
-
-  const backToOneBtn = button({
-    label: 'Back to one topper',
-    emphasis: 'secondary',
-    className: 'pt-batch-go hidden',
-    onClick: () => {
-      setResults = null;
-      shownPlate = 0;
-      refreshSetUi();
-      firstBuild = true;
-      triggerRebuild();
-    },
-  });
-
-  const plateNav = el('div', { className: 'pt-plate-nav hidden' });
-
-  /** What the list currently says, capped. */
-  function currentNames(): string[] {
-    return parseNames(namesInput.value).slice(0, MAX_NAMES);
-  }
-
-  /**
-   * The count line, and the one number that decides whether this is one print.
-   *
-   * The footprint is estimated from the LAST single build, not measured — every name is
-   * a different width and nothing is built yet. It is honest about that: the real plate
-   * count comes back from the build and replaces this.
-   */
-  function refreshNamesCount() {
-    const names = currentNames();
-    const over = parseNames(namesInput.value).length - names.length;
-    const size = plateSize(loadPlateChoice());
-    const last = lastSize;
-    let fit = '';
-    if (names.length && last) {
-      const perRow = Math.max(1, Math.floor((size[0] - 12) / (last[0] + 3)));
-      const rows = Math.ceil(names.length / perRow);
-      const needed = rows * (last[1] + 3);
-      fit = ` · about ${rows} row${rows === 1 ? '' : 's'}, ${
-        needed <= size[1] - 12 ? 'one plate' : 'more than one plate'
-      }`;
-    }
-    namesCount.textContent = names.length
-      ? `${names.length} name${names.length === 1 ? '' : 's'}${fit}`
-      : 'Nothing in the list yet.';
-    namesWarn.textContent = over > 0 ? `Only the first ${MAX_NAMES} are used — ${over} ignored.` : '';
-    namesWarn.classList.toggle('hidden', over <= 0);
-    buildSetBtn.setDisabled(names.length === 0 || batchRunning);
-  }
-
-  /** Lay every name out on this thread, then hand the whole list to the worker. */
-  async function buildSet() {
-    const names = currentNames();
-    if (!names.length || batchRunning) return;
-
-    batchRunning = true;
-    buildSetBtn.setDisabled(true);
-    buildSetBtn.setLabel('Building…');
-    batchProgress.classList.remove('hidden');
-    batchProgress.textContent = `Laying out ${names.length} names…`;
-
-    try {
-      const [font, fallbackFont] = await Promise.all([
-        getFont(settings.font),
-        getFont(FALLBACK_FONT_ID).catch(() => null),
-      ]);
-      const line2Size = settings.size * settings.line2Scale;
-      const lineFactor = baseLineFactor(settings.font) * settings.lineSpacing;
-
-      const items = names.map((name) => {
-        // Every setting except the text comes from the panel as it stands. That IS the
-        // feature: the set is the topper you approved, repeated.
-        const laid =
-          settings.layout === 'vertical'
-            ? getVerticalContours(font, fallbackFont, name, settings.size, settings.lineSpacing, settings.letterSpacing)
-            : getHorizontalContours(
-                font, fallbackFont, name, settings.secondLine, settings.size, line2Size, 0,
-                settings.line2Align, lineFactor, settings.letterSpacing, { alignMode: 'block' },
-              );
-        return { label: name, textContours: laid.contours, params: { ...settings, name, lines: laid.lines } };
-      });
-
-      worker.postMessage({ type: 'batch', items, plate: plateSize(loadPlateChoice()) });
-    } catch (err) {
-      batchRunning = false;
-      buildSetBtn.setDisabled(false);
-      buildSetBtn.setLabel('Build the set');
-      batchProgress.classList.add('hidden');
-      toast(err instanceof Error ? err.message : 'Could not lay out the names', { kind: 'error' });
-    }
-  }
-
-  /** Show one plate of the set in the viewer. */
-  function showPlate(n: number) {
-    if (!setResults) return;
-    shownPlate = n;
-    parts = batchToParts(setResults, n);
-    viewer.setParts(parts, true);
-    refreshSetUi();
-  }
-
-  /** Point the drawer's controls at whichever mode is live. */
-  function refreshSetUi() {
-    const on = !!setResults;
-    backToOneBtn.classList.toggle('hidden', !on);
-    buildSetBtn.setLabel(on ? 'Rebuild the set' : 'Build the set');
-    plateNav.replaceChildren();
-    const plates = setResults ? platesOf(setResults) : [];
-    plateNav.classList.toggle('hidden', plates.length < 2);
-    if (plates.length >= 2) {
-      const nav = segmentedControl<string>({
-        label: 'Plate',
-        value: String(shownPlate),
-        options: plates.map((n) => ({ value: String(n), label: String(n + 1) })),
-        onChange: (v) => showPlate(Number(v)),
-      });
-      plateNav.append(nav);
-    }
-  }
-
-  const batchBtn = button({
-    label: 'Make a set of names…',
-    emphasis: 'secondary',
-    className: 'pt-batch-open',
-    onClick: () => {
-      if (!namesInput.value.trim()) namesInput.value = settings.name.trim();
-      refreshNamesCount();
-      drawer({
-        title: 'Make a set',
-        content: el('div', { className: 'pt-batch' }, [
-          el('p', {
-            className: 'vl-hint',
-            text: 'Every topper gets the design you have set up — font, colours, pen, all of it. Only the text changes.',
-          }),
-          namesField,
-          namesCount,
-          namesWarn,
-          batchProgress,
-          buildSetBtn,
-          plateNav,
-          backToOneBtn,
-        ]),
-      });
-      namesInput.focus();
-    },
-  });
-
-  const status = stageStatus('Starting the geometry worker…');
+  // `every`: each problem on a line of its own with what to do about it, never only the first.
+  const status = stageStatus('Building…', { every: true });
+  // Waits a moment before it shows, so a quick build never flashes it.
+  const busy = busyChip({ defaultText: 'Building…', delay: 250 });
   const stageCanvas = el('div', { className: 'pt-stage-canvas' });
+  const viewBar = previewBar<'3d' | 'top'>({
+    label: 'View',
+    modes: {
+      label: 'View',
+      options: [{ value: '3d', label: '3D' }, { value: 'top', label: 'Top' }],
+      value: '3d',
+      onChange: (v) => viewer.setView(v === 'top' ? 'top' : 'iso'),
+    },
+  });
 
   const shell = appShell({
-    topbar: topbarLinks({ githubUrl: BRAND.urls.github, boostUrl: BRAND.urls.makerworld, themeToggle: false }),
+    topbar: topbarLinks({ themeToggle: false }),
+    // The phone layout watches the window for as long as the page lives, so it is for the web
+    // page alone: a host takes the generator down again.
+    phone: !host,
     left: {
-      scroll: [
-        generatorHeader({
-          title: 'Pen Topper Generator',
-          description: 'Name it, cap it, print it. A topper that actually stays on the pen.',
-        }),
-        ...(quality ? [quality] : []),
-        /*
-          Every group on this panel is a `collapsibleSection`, and that uniformity is the
-          point. It used to be five plain sections followed by three collapsible ones, so
-          half the headings could be folded away and half could not, with nothing on
-          screen to say which was which. The numbered ones open by default because they
-          are the job; the last one does not because it is the exceptions.
-        */
-        collapsibleSection({
-          title: '1 · What it says',
-          body: [nameField, secondField, quickRow, symbolBtn, layoutControl, batchBtn],
-        }),
-        collapsibleSection({
-          title: '2 · Which pen',
-          body: [penSelect, penNote, controls.barrelDia, holeShapeControl, fitControl, socketReadout],
-        }),
-        collapsibleSection({
-          title: '3 · How it sits on the pen',
-          body: [pathControl, pathNote, mountControl, mountNote],
-        }),
-        collapsibleSection({
-          title: '4 · Look',
-          body: [shapeControl, shapeNote, styleControl, controls.size, controls.plateThickness],
-        }),
-        // Colour lives here, with the rest of the design decisions. It sat in the right
-        // panel next to the printing settings, which put "what it looks like" on one side
-        // of the screen and "how many filaments" on the other.
-        collapsibleSection({
-          title: '5 · Colours',
-          body: [
-            colorSchemeField,
-            el('div', { className: 'pt-colors' }, [plateColorRow, haloColorRow, textColorRow]),
-          ],
-        }),
-        /*
-          One drawer for everything you only open when something is wrong, sub-headed
-          rather than split. Three separate collapsibles put three-quarters of the panel's
-          headings into the part of it nobody needs — and made "which of these three holds
-          the wall thickness?" a question you had to answer by opening all of them.
-
-          `open: false` is explicit: the kit's collapsible defaults to OPEN, so leaving it
-          off would put fifteen sliders back on screen and make the folding decorative.
-        */
-        collapsibleSection({
-          open: false,
-          title: 'Fine tuning',
-          body: [
-            el('p', { className: 'vl-label pt-subhead', text: 'Socket' }),
-            controls.socketAngle,
-            controls.socketOffset,
-            controls.socketDepth,
-            controls.wallThickness,
-            controls.ribCount,
-            controls.ribHeight,
-            el('p', { className: 'vl-label pt-subhead', text: 'Text' }),
-            controls.boldness,
-            controls.letterSpacing,
-            controls.lineSpacing,
-            controls.line2Scale,
-            controls.smoothing,
-            el('p', { className: 'vl-label pt-subhead', text: 'Plate' }),
-            controls.textThickness,
-            controls.outlineWidth,
-            controls.chamfer,
-            controls.chamferSize,
-            controls.haloWidth,
-            controls.haloThickness,
-          ],
-        }),
-      ],
+      compact: true,
+      header: [generatorHeader({ title: 'Pen Topper', hideCredit: true })],
+      scroll: [rail],
+      footer: [buttonRow(historyRow, reset)],
+      credit: panelCredit({ title: 'Pen Topper', updates: { entries: CHANGELOG, title: 'Updates' } }),
     },
     stage: [
       stageCanvas,
-      el('p', { className: 'vl-stage__label', text: 'Live 3D Preview' }),
+      stageTools([stageRow([viewBar.root])]),
+      busy,
       status.root,
       el('p', { className: 'vl-stage__hint', text: 'Hold left click to rotate, right click to pan, scroll to zoom.' }),
     ],
-    right: {
-      scroll: [
-        section({ title: 'Font', body: [fontControl] }),
-        section({
-          title: 'Printing',
-          body: [
-            printModeControl,
-            controls.layerHeight,
-            pauseReadout,
-            presetShareButton({ getParams: () => ({ ...settings }), label: 'Copy a link to this design' }),
-          ],
-        }),
-      ],
-      footer: [footer],
-    },
+    right: { scroll: [textSection], footer: [footer] },
   });
-
   container.append(shell.root);
 
-  const viewer = createViewer(stageCanvas);
-  mountPlatePicker(shell.stage, viewer);
+  // `frame` keeps the model at the same share of the stage whatever its size.
+  const viewer = createViewer(stageCanvas, { frame: { fill: 0.6 }, forceContextLoss: true });
+  // A set is laid out for the plate it prints on, so another plate means laying it out again.
+  mountPlatePicker(shell.stage, viewer, () => { if (names) triggerRebuild(); });
+  // Someone turning the model keeps their angle, even when a new model lands a moment later.
+  viewer.controls.addEventListener('start', () => { refitNext = false; });
 
-  showSettings();
-  worker.postMessage({ type: 'init' });
+  // ---------------------------------------------------------------------------
+  // Host
+  // ---------------------------------------------------------------------------
+  /** Imported typefaces as the host stored them, so a saved project travels with the faces
+   *  it was built in rather than coming back in the fallback one. */
+  const importedFontAssets: HostAsset[] = [];
+
+  // The first model: the design a share link carries, or the one the generator starts with.
+  // Starting the worker and loading its WASM are part of this build, so a failure there is
+  // reported like any failed build.
+  openSettings(readParamsFromHash() ?? DEFAULT_SETTINGS);
 
   /**
    * Hand the host the three things it needs to own projects for this generator.
@@ -1414,48 +987,12 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       // Fonts first. Applying the parameters before the typeface they name is registered
       // lays the name out in the fallback face and then never rebuilds it.
       if (assets) await restoreFonts(assets);
-      applySettings(loaded);
+      openSettings(loaded);
     },
     assets: () => importedFontAssets,
     capturePreview,
     suggestName: () => settings.name.trim() || 'Pen topper',
   });
-
-  /**
-   * Everything this generator has to give back.
-   *
-   * It used to be a `beforeunload` listener, which is the right hook for a browser tab:
-   * there is only ever one generator in it and the page is going away regardless. Inside a
-   * host it never fires — the user moves from one generator to the next without the
-   * document ever unloading — so the worker, the WebGL context and the injected
-   * @font-face rule would all survive, one more set of them per visit.
-   */
-  const teardown = () => {
-    // Dialogs and drawers render on <body>, outside the container the host clears.
-    closeAllDialogs();
-    closeAllDrawers();
-    clearTimeout(rebuildTimer);
-    worker.terminate();
-    viewer.dispose();
-    for (const style of injectedStyles) style.remove();
-    for (const fn of cleanups.reverse()) {
-      try { fn(); } catch { /* one failed cleanup must not strand the rest */ }
-    }
-    cleanups.length = 0;
-    container.replaceChildren();
-  };
-
-  // ---------------------------------------------------------------------------
-  // Helpers
-  // ---------------------------------------------------------------------------
-  /** Put a saved parameter blob back on screen. Both load paths — the web's file picker
-   *  and the host's project browser — come through here, so they cannot drift apart. */
-  function applySettings(data: unknown): void {
-    settings = coerceSettings(data);
-    showSettings();
-    firstBuild = true;
-    triggerRebuild();
-  }
 
   /**
    * Re-registers the typefaces a saved project was built with.
@@ -1481,20 +1018,27 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       }
     }
     // The chooser keeps its own copy of the library: show it the faces that just came back.
-    fontControl.setFonts(FONTS.map(toPickerFont), curatedFonts().map((f) => f.id));
+    fonts.setFonts(FONTS.map(toPickerFont), curatedFonts().map((f) => f.id));
   }
 
   /** A still of the stage for the host's project list. Undefined rather than a throw: a
    *  missing thumbnail is not worth failing a save over. */
   function capturePreview(): string | undefined {
-    const canvas = stageCanvas.querySelector('canvas');
-    if (!(canvas instanceof HTMLCanvasElement)) return undefined;
     try {
-      return canvas.toDataURL('image/png');
+      return stageCanvas.querySelector('canvas')?.toDataURL('image/png');
     } catch {
       return undefined;
     }
   }
 
-  return teardown;
+  return () => {
+    // Dialogs and drawers render on <body>, outside the container the host clears.
+    closeAllDialogs();
+    closeAllDrawers();
+    history.dispose();
+    loop.dispose();
+    worker.dispose();
+    viewer.dispose();
+    container.replaceChildren();
+  };
 }

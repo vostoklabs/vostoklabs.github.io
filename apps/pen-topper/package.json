@@ -9,7 +9,7 @@
     "build:offline": "node ../../scripts/offline.mjs pen-topper",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node tests/pauses.test.mjs"
+    "test": "esbuild tests/batch.test.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/batch.test.mjs --log-level=error && node node_modules/.cache/batch.test.mjs && node tests/pauses.test.mjs && node tests/pen-hole.test.mjs && node tests/mount.test.mjs"
   },
   "dependencies": {
     "@vostok/brand": "workspace:*",

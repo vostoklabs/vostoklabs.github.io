@@ -1,20 +1,6 @@
-/* App-specific styles only.
+/* App-specific styles only: everything structural comes from @vostok/ui-kit/styles.css. */
 
-   Everything structural already comes from @vostok/ui-kit/styles.css:
-     tokens.css      colours, spacing, radii, fonts   (var(--accent), …)
-     base.css        .vl-section .vl-label .vl-hint .vl-btn .vl-row
-     components.css  sliders, toggles, dialogs, toasts, footer, topbar
-     patterns.css    sources / dropzone / samples / mode bar / stage panel
-     symbol-picker.css  the symbol browser
-     app-shell.css   the three-column layout and its panels
-   plus @vostok/plates/plates.css for the build-plate picker.
-
-   If you find yourself restyling one of those, fix it in the ui-kit instead —
-   that is what keeps every generator looking like the same product. */
-
-/* The page frame — background, text colour, fonts, margin — comes from the kit's
-   root.css. A generator only adds this: it fills the viewport, so the page itself
-   never scrolls (the panels do). */
+/* A generator fills the viewport, so the page itself never scrolls (the panels do). */
 body {
   overflow: hidden;
 }
@@ -26,102 +12,14 @@ body {
   z-index: 0;
 }
 
-.pt-stage-canvas canvas {
-  display: block;
+/* The symbol font first, so a symbol in the text shows in its field too; it has no letters. */
+.pt-text :is(input, textarea) {
+  font-family: 'VL-icon-fallback', var(--font-body, inherit);
 }
 
-/* --- Text --------------------------------------------------------------- */
-
-.pt-text-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  font: inherit;
-  /* The stack, and the order is the whole point: Latin comes from Chakra Petch,
-     and the symbol-font glyphs — which Chakra does not have — fall through to the
-     icon face. `var(--font-display)` cannot be used here because it ends in a
-     generic family, and a generic never falls through: it renders a tofu box, which
-     is exactly what a symbol looked like after you inserted it. */
-  font-family: 'Chakra Petch', 'VL-icon-fallback', system-ui, sans-serif;
-  font-size: 18px;
-  color: var(--text);
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-}
-.pt-text-input:focus-visible { outline: none; box-shadow: var(--ring); }
-
-.pt-symbol-btn { width: 100%; }
-
-/* --- Socket readouts ---------------------------------------------------- */
-
-.pt-socket-readout {
-  padding: 8px 10px;
-  background: var(--panel-2);
-  border-radius: var(--radius-s);
-  /* Tabular figures: these numbers change under a dragging finger, and the line
-     jittering as digit widths change reads as the model twitching too. */
-  font-variant-numeric: tabular-nums;
-}
-
-.pt-pen-note { font-style: italic; }
-
-/* --- Quick symbols ------------------------------------------------------ */
-
-/* The dozen most-wanted glyphs, inline, so the common case never opens a dialog. */
-.pt-quick {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
-}
-
-.pt-quick__btn {
+/* The drawer that takes a set's names. */
+.pt-set {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  /* 44px is the coarse-pointer minimum and these are the smallest targets in the
-     panel, so it is a floor rather than a suggestion. */
-  min-height: 44px;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1;
-  color: var(--text);
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-btn);
-  cursor: pointer;
-}
-.pt-quick__btn:hover { border-color: var(--accent); background: var(--panel); }
-.pt-quick__btn:focus-visible { outline: none; box-shadow: var(--ring); }
-
-/* Sub-heading inside the Fine tuning drawer. Smaller and quieter than a section
-   title, because it is grouping controls INSIDE a group — at the same weight the two
-   levels read as one flat list of nineteen things. */
-.pt-subhead {
-  margin: 10px 0 -4px;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.pt-subhead:first-child { margin-top: 0; }
-
-/* --- The set drawer ------------------------------------------------------ */
-
-.pt-batch { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-
-.pt-names-count { font-variant-numeric: tabular-nums; }
-.pt-names-warn { color: var(--warn); }
-.pt-batch-progress { font-variant-numeric: tabular-nums; }
-.pt-batch-go { width: 100%; }
-.pt-batch-open { width: 100%; }
-
-.pt-plate-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-/* --- Colours ------------------------------------------------------------ */
-
-.pt-colors { display: flex; flex-direction: column; gap: 6px; }
-
-.hidden {
-  display: none !important;
+  flex-direction: column;
+  gap: var(--space-3);
 }

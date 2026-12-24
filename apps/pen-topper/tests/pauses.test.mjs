@@ -99,7 +99,8 @@ const check = (tag, cond, detail) => {
 };
 // The vertices are Float32, so a face lands within microns of the height it was built at.
 const near = (a, b, tol = 1e-3) => Math.abs(a - b) <= tol;
-const onLayer = (z, lh) => Math.abs(z / lh - Math.round(z / lh)) < 1e-6;
+// The printer's first layer is 0.2 mm whatever the ones above it are.
+const onLayer = (z, lh) => Math.abs((z - 0.2) / lh - Math.round((z - 0.2) / lh)) < 1e-6;
 
 const D = h.DEFAULT_SETTINGS;
 const PATHS = [
@@ -147,15 +148,15 @@ for (const [penPath, pathLabel] of PATHS) {
 
         const text = h.pauseText(s);
         if (printMode === 'ams') {
-          check(tag, !/\d/.test(text), `the AMS readout names a height: "${text}"`);
+          check(tag, text === '', `the AMS readout says something: "${text}"`);
           continue;
         }
 
         // The readout: each height it names is where that colour starts, on a whole layer.
-        const named = [...text.matchAll(/(\d+(?:\.\d+)?) mm → ([a-z]+ colour)/g)].map((m) => ({ z: Number(m[1]), label: m[2] }));
+        const named = [...text.matchAll(/(\d+\.\d+) mm for the ([a-z]+)/g)].map((m) => ({ z: Number(m[1]), label: m[2] }));
         const starts = halo
-          ? [{ z: z.halo.lo, label: 'halo colour' }, { z: z.text.lo, label: 'text colour' }]
-          : [{ z: z.text.lo, label: 'text colour' }];
+          ? [{ z: z.halo.lo, label: 'outline' }, { z: z.text.lo, label: 'letters' }]
+          : [{ z: z.text.lo, label: 'letters' }];
         check(tag, named.length === starts.length, `"${text}" names ${named.length} swaps; the model has ${starts.length}`);
         starts.forEach((want, i) => {
           const got = named[i];
@@ -169,7 +170,7 @@ for (const [penPath, pathLabel] of PATHS) {
         if (penPath !== 'collar') {
           check(tag, z.plate.hi <= starts[0].z + 0.01, `the body reaches ${z.plate.hi}, above the swap at ${starts[0].z}`);
         }
-        console.log(`  ${tag.padEnd(62)} ${text.replace('Pause and swap filament at: ', '')}`);
+        console.log(`  ${tag.padEnd(62)} ${text.replace('The printer pauses at ', '')}`);
       }
     }
   }
@@ -181,7 +182,7 @@ for (const [penPath, pathLabel] of PATHS) {
   for (const extra of [{ colorScheme: 'single' }, { style: 'engraved' }, { style: 'engraved', colorScheme: 'plate-halo-text' }]) {
     const s = { ...D, penPath, printMode: 'noams', ...extra };
     const text = h.pauseText(s);
-    check(`${pathLabel} / ${JSON.stringify(extra)}`, h.noAmsPauses(s).length === 0 && !/\d/.test(text), `names a swap: "${text}"`);
+    check(`${pathLabel} / ${JSON.stringify(extra)}`, h.noAmsPauses(s).length === 0 && text === '', `names a swap: "${text}"`);
   }
 }
 
