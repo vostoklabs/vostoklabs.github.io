@@ -222,7 +222,7 @@ export function createModelMode(deps: ModelModeDeps) {
   }
 
   /** Post a build. `quiet` for a control still moving: the status says so, but the viewport's
-   *  loading overlay stays down, the same as the image clicker's live edits. */
+   *  busy chip stays down, the same as the image clicker's live edits. */
   function build(quiet = false): void {
     if (loading) return; // the load's reply triggers the build
     if (!loaded) {
@@ -539,7 +539,8 @@ export function createModelMode(deps: ModelModeDeps) {
   // A tap on the model, with the Button cutter: the button goes there.
   viewer.onSurfacePick((x, y) => {
     const s = store.get();
-    if (s.importMode !== 'model' || s.modelCut.cutter !== 'button') return;
+    // Not while the model is cut again: it may be about to be turned or replaced under the click.
+    if (s.building || s.importMode !== 'model' || s.modelCut.cutter !== 'button') return;
     const i = panel.selected();
     if (i > 0) {
       const more = Array.from({ length: buttonCount(s.modelCut) - 1 }, (_, k) =>

@@ -1749,7 +1749,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     onColourLevel: (index, level) => {
       // A row sets the whole colour, and so clears the shapes of that colour that were raised
       // one by one: the rule a colour row already follows for its filament. Baked into the
-      // geometry by a real rebuild (quiet, so a press does not flash the overlay).
+      // geometry by a real rebuild (quiet, so a press does not flash the busy chip).
       const s = store.get();
       const colourLevels = s.colourLevels.slice();
       while (colourLevels.length <= index) colourLevels.push(0);
@@ -2295,6 +2295,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // ---- Click a colored region on the 3D model to recolor it (live, no rebuild) ----
   viewer.onPartPick((index, clientX, clientY, shiftKey) => {
     const s = store.get();
+    // The next design is on its way: a click would land on a shape of the one it replaces.
+    if (s.building) return;
     // The meshes on screen are test tiles, and every index below means a part of the design.
     if (s.fitTestActive) return;
 
@@ -3599,7 +3601,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     const params = buildParamsFor(s);
 
     if (quiet) {
-      // Live edit preview (extrude / edges): rebuild silently — no full-screen overlay.
+      // Live edit preview (extrude / edges): rebuild silently, with no busy chip.
     } else if (isInitialLoad) {
       store.set({ status: 'Building clicker…' });
     } else {
@@ -3635,7 +3637,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   }
   const debouncedRebuild = debounce(rebuild, 130);
   // Quiet rebuild used by live edit modes (extrude / edges) so the preview reflects
-  // the real geometry without flashing the loading overlay on every step.
+  // the real geometry without flashing the busy chip on every step.
   const debouncedQuietRebuild = debounce(() => rebuild(true), 160);
   const debouncedReprocess = debounce(reprocess, 220);
 

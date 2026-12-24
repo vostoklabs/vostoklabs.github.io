@@ -104,7 +104,7 @@ export interface Viewer {
   setHoleHandle(handle: PlaneHandle | null): void;
   /** A hole drag: where the pointer is on the tunnel's height plane, in the parts' frame, mm. */
   onHoleDrag(cb: (x: number, y: number, phase: 'start' | 'move' | 'end') => void): void;
-  /** The switch the Clicker category is moving: an outline round its place on the top. Null clears. */
+  /** The switch the Switch category is moving: an outline round its place on the top. Null clears. */
   setSwitchMark(m: SwitchMark | null): void;
   /** How far Exploded lifts the top, mm; null = the image clicker's own, which grows with the
    *  model's height. A fixed gap is also framed, so a tall top never leaves the view. */

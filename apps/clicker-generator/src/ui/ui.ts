@@ -39,6 +39,7 @@ import {
   colorPopover,
   closeColorPopover,
   paletteRow,
+  busyChip,
   listRow,
   type ListRowHandle,
   iconButton,
@@ -989,17 +990,7 @@ export function createUi(
 
       <!-- Image Panel -->
       <div id="imagePanel" class="mode-panel">
-        <div class="drop" id="drop" role="button" tabindex="0" aria-label="Upload image. Drop a file here, or activate to browse.">
-          <svg class="drop-icon" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="17 8 12 3 7 8"/>
-            <line x1="12" y1="3" x2="12" y2="15"/>
-          </svg>
-          <div class="drop-title">Upload image</div>
-          <div class="drop-text">Drop an image, or <u>click to browse</u></div>
-          <span style="font-size:10px; opacity:0.8; display:block; margin-top:4px;">PNG with transparency works best</span>
-        </div>
-        <input type="file" id="file" accept="image/*" hidden />
+        <div id="imageDropMount"></div>
         <div id="adjustImageMount"></div>
         <div id="removeBgMount"></div>
         <div id="sampleGridMount"></div>
@@ -1121,44 +1112,24 @@ export function createUi(
   });
   $('historyControls').append(history);
 
-  /** The host's picker if there is one, the hidden input if there is not. */
-  async function pickOrBrowse(
-    kind: string,
-    extensions: string[],
-    fallback: () => void,
-  ): Promise<File | null> {
-    if (!cb.pickFile) { fallback(); return null; }
-    return cb.pickFile(kind, extensions);
-  }
+  // With a host, its own file picker opens; without one, the browser's dialog.
+  const pickFile = cb.pickFile;
+  const pickImage = pickFile ? { pick: () => pickFile('image', ['png', 'jpg', 'jpeg', 'webp']) } : {};
 
   // --- Image ---
-  const drop = $('drop');
-  const file = $<HTMLInputElement>('file');
-  // With a host this opens the host's own picker. Without one it clicks the hidden input,
-  // whose own change handler picks it up from there.
-  drop.addEventListener('click', () => {
-    void pickOrBrowse('image', ['png', 'jpg', 'jpeg', 'webp'], () => file.click()).then((f) => {
+  // A drop goes on to the window's own handler, below: an SVG, a model or a font dropped here opens
+  // as what it is.
+  $('imageDropMount').replaceWith(dropZone({
+    title: 'Upload image',
+    text: 'Drop an image, or click to browse',
+    note: 'PNG with transparency works best',
+    accept: 'image/*',
+    bubble: true,
+    ...pickImage,
+    onFiles: ([f]) => {
       if (f) cb.onUpload(f);
-    });
-  });
-  file.addEventListener('change', () => {
-    if (file.files?.[0]) cb.onUpload(file.files[0]);
-  });
-
-  drop.addEventListener('dragenter', (e) => {
-    e.preventDefault();
-    drop.classList.add('over');
-  });
-  drop.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    drop.classList.add('over');
-  });
-  drop.addEventListener('dragleave', () => {
-    drop.classList.remove('over');
-  });
-  drop.addEventListener('drop', () => {
-    drop.classList.remove('over');
-  });
+    },
+  }));
 
   // Global drag & drop for the whole window. On `window` rather than the drop zone so a
   // file dropped anywhere else does not navigate the whole page to it — which also means
@@ -1191,28 +1162,11 @@ export function createUi(
 
   // Choose Sample Picker Modal
   // Inline sample grid: click a thumbnail to load it directly
-  /* `role="button"` makes a div ANNOUNCE as a button; it does not make Enter and Space
-     activate it. That is the half everyone forgets, and without it the drop zone and the sample
-     tiles are focusable and still dead — arguably worse than before, because focus now stops
-     somewhere that does nothing. Space is prevented from scrolling the panel, which is what a
-     real <button> does too. */
-  const activateOnKey = (el: HTMLElement) => {
-    el.addEventListener('keydown', (e) => {
-      const k = (e as KeyboardEvent).key;
-      if (k !== 'Enter' && k !== ' ') return;
-      e.preventDefault();
-      (e.target as HTMLElement).closest<HTMLElement>('[role="button"]')?.click();
-    });
-  };
-  activateOnKey(drop);
-
   /* The bundled samples, and then every pack's artwork under its own heading.
 
      `sampleGrid()` rather than the six `<div role="button" tabindex="0">` tiles that were
-     here: `role="button"` announces as a button without being one, which is why the block
-     above exists to bolt Enter and Space back on. Fifteen pack tiles in that same shape
-     would have made the problem three times the size, and `check:ui` would not have said a
-     word — a div is not a control it counts.
+     here: `role="button"` announces as a button without being one, and `check:ui` would not
+     have said a word — a div is not a control it counts.
 
      One grid per pack, in `orderedPacks` order, so the pack whose season it is leads. They
      sit in the Image panel and not behind a "Packs" tab because the source row above is
@@ -1261,9 +1215,7 @@ export function createUi(
   $('removeBgSvgMount').append(removeBgSvgToggle);
 
   // --- SVG Panel Setup ---
-  // With a host, its own picker opens; without one, the browser's dialog. Several files can be
-  // picked, and the first is the one added, as it always was.
-  const pickFile = cb.pickFile;
+  // Several files can be picked, and the first is the one added, as it always was.
   $('svgUploadMount').replaceWith(uploadCta({
     label: 'Upload SVG file(s)',
     icon: ICONS.upload,
@@ -1281,12 +1233,11 @@ export function createUi(
      size and place, and Size and the pad (move, turn) take it from there. The zone
      takes its own drop, so a picture dropped here never also opens the top's window. Locked
      with the rest of the rail while the fit test shows. */
-  const pickBottom = pickFile ? { pick: () => pickFile('image', ['png', 'jpg', 'jpeg', 'webp']) } : {};
   const bottomZone = dropZone({
     title: 'Add a picture',
     text: 'Drop an image, or click to browse',
     accept: 'image/*',
-    ...pickBottom,
+    ...pickImage,
     onFiles: ([f]) => {
       if (f) cb.onBottomPicture(f);
     },
@@ -1300,7 +1251,7 @@ export function createUi(
     label: 'Replace',
     icon: ICONS.upload,
     accept: 'image/*',
-    ...pickBottom,
+    ...pickImage,
     onFiles: ([f]) => {
       if (f) cb.onBottomPicture(f);
     },
@@ -1993,21 +1944,12 @@ export function createUi(
 
 
 
-  // --- Add loading overlay to viewport dynamically ---
+  // --- The stage: the busy chip over the model, and the tools ---
+  // Up only while a build takes a moment: one that is over inside the wait never flashes it.
+  const busy = busyChip({ place: 'middle', delay: 'wait' });
   const viewport = $('viewport');
   if (viewport) {
-    let overlay = $('loadingOverlay');
-    if (!overlay) {
-      overlay = document.createElement('div');
-      overlay.id = 'loadingOverlay';
-      overlay.className = 'loading-overlay';
-      overlay.setAttribute('hidden', '');
-      overlay.innerHTML = `
-        <div class="loading-spinner"></div>
-        <div class="loading-text">Generating 3D model…</div>
-      `;
-      viewport.appendChild(overlay);
-    }
+    viewport.append(busy);
 
     /* The stage's top-left: 2D or 3D first, on a row of its own; then, in 3D, how the model is
        shown (the bar, filled in below); then Cut it open's own settings while it is on. One
@@ -3490,19 +3432,9 @@ export function createUi(
     const exportBtn = $<HTMLButtonElement>('export');
     if (exportBtn) exportBtn.disabled = !state.hasParts || state.building;
 
-    // Toggle loading overlay
-    const overlay = $('loadingOverlay');
-    if (overlay) {
-      if (state.building) {
-        overlay.removeAttribute('hidden');
-        const textEl = overlay.querySelector('.loading-text');
-        if (textEl) {
-          textEl.textContent = state.status;
-        }
-      } else {
-        overlay.setAttribute('hidden', '');
-      }
-    }
+    // The chip is one line: a long file name is cut short there, and whole in the status line.
+    if (state.building) busy.show(state.status.length > 40 ? `${state.status.slice(0, 39)}…` : state.status);
+    else busy.hide();
 
     renderPalette(
       state.palette,

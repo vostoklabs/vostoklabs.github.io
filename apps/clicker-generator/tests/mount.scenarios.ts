@@ -825,6 +825,23 @@ const coverIn = (png: unknown) => (png instanceof Uint8Array ? new TextDecoder()
 }
 
 {
+  // The busy chip lets the pointer through to the model, so a click can land while the next one is
+  // being made: it would be read against the shapes of the model it replaces.
+  const unmount = await fresh();
+  ui().onImportMode('model');
+  await clock.advance(1);
+  const busy = seen.state?.building;
+  seen.partPick?.(0, 120, 80, false);
+  const during = seen.popovers.length;
+  await clock.advance(300);
+  const done = seen.state?.building;
+  seen.partPick?.(0, 120, 80, false);
+  check('a click on the model while the next one is being made does nothing; once it is there, it opens the picker', busy === true && during === 0 && done === false && seen.popovers.length === 1,
+    `building ${busy}, then ${done}; ${during} opened during, ${seen.popovers.length} in all`);
+  finish(unmount);
+}
+
+{
   const unmount = await fresh();
   ui().onCustomColor('#123456');
   ui().onCustomColor('#00ae42'); // a shelf colour is not a new one

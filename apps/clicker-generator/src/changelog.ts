@@ -36,6 +36,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       { kind: 'added', text: 'Ready-made Valentine clickers.' },
       { kind: 'added', text: 'Textures: hearts and polka dots.' },
       { kind: 'added', text: '3D model: a soft heart and a low poly heart.' },
+      { kind: 'changed', text: 'The model stays in view while a new one is made.' },
+      { kind: 'fixed', text: '3D model: moving the switch in Split in two no longer moves it in On a stand.' },
     ],
   },
   {

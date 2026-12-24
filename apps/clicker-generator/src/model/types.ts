@@ -115,7 +115,8 @@ export interface ModelCutParams {
     x: number | null;
     y: number | null;
   };
-  /** Nudge of the switch from where the build put it (slice), and its turn. */
+  /** Nudge of the switch from where the build put it (slice), and its turn (slice, button). A stand
+   *  takes neither. */
   switchNudge: { x: number; y: number; rotation: number };
   /** Separate buttons, each on its own switch: Split and Button only. Absent (an old project) = 1. */
   buttons?: number;

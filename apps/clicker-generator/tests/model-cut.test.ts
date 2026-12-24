@@ -442,6 +442,21 @@ for (const c of CASES) {
   check('thin disc: low still leaves a roof over the switch', lowDisc.warnings.length === 0 && Math.abs(roofed - a.slice(a.boundingBox().max[2] - 1).area()) < 0.5, `${roofed.toFixed(0)} mm² a millimetre under the top`);
   a.delete();
   b.delete();
+  // The switch moved and turned in Split in two stays there: Stand has no control that shows it, so
+  // its plate keeps the switch in its own place, whatever the shape of the plate.
+  const moved = { x: 4, y: -3, rotation: 30 };
+  for (const shape of ['circle', 'square', 'outline'] as const) {
+    const stand = { shape, marginMm: 4 };
+    const plain = buildModelClicker(wasm, kit, disc, { ...params, cutter: 'stand', stand });
+    const after = buildModelClicker(wasm, kit, disc, { ...params, cutter: 'stand', stand, switchNudge: moved });
+    check(`stand, ${shape}: a switch moved in Split in two does not move this one`,
+      JSON.stringify(after.meta.switchAt) === JSON.stringify(plain.meta.switchAt)
+        && after.parts.every((p, i) => Buffer.compare(Buffer.from(p.vertProperties.buffer), Buffer.from(plain.parts[i].vertProperties.buffer)) === 0),
+      `${JSON.stringify(after.meta.switchAt)} (${JSON.stringify(plain.meta.switchAt)} expected)`);
+  }
+  const split = buildModelClicker(wasm, kit, disc, { ...params, cutter: 'slice', switchNudge: moved });
+  check('split in two: the move still counts there', Math.abs(split.meta.switchAt.x - sliced.meta.switchAt.x - moved.x) < 1e-6,
+    `x ${split.meta.switchAt.x} against ${sliced.meta.switchAt.x}`);
   disc.delete();
 }
 

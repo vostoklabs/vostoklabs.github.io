@@ -102,17 +102,14 @@ export function cutStand(
   }
 
   // ---- Heights, in S (plate plane 0) ----
-  const switchAt = { x: cx + p.switchNudge.x, y: cy + p.switchNudge.y };
+  // Not `switchNudge`: that is Split in two's move and turn, and Stand has no control that shows it.
+  const switchAt = { x: cx, y: cy };
   const low = p.stand.low ? lowPlateTop(wasm, sc, kit, standing, p, switchAt) : null;
   const plateTop = low ?? kit.postTop + PLATE; // the model stands here
   // Proud by the travel: flush when pressed. Low: the model is what stands proud.
   const rim = low === null ? plateTop - Math.max(0, p.travel) : plateTop - LOW_OUT;
   const bottomS = kit.socketBottom - SOCKET_FLOOR;
-  const pose: SwitchPose = {
-    ...switchAt,
-    z: -plateTop,
-    rotation: p.switchNudge.rotation,
-  };
+  const pose: SwitchPose = { ...switchAt, z: -plateTop, rotation: 0 };
   const at = (cs: Section, z0: number, z1: number): Solid =>
     sc.keep(sc.keep(extrude(wasm, cs, Math.max(0.01, z1 - z0))).translate([0, 0, pose.z + z0]));
 
@@ -171,7 +168,7 @@ function lowPlateTop(wasm: Wasm, sc: Scope, kit: SwitchKit, model: Solid, p: Mod
   const room = sc.keep(movingPocket(wasm, sc, kit, p.travel).translate([0, 0, LOW_ROOF]));
   for (let top = kit.postBottom + LOW_IN + LOW_OUT; top < kit.postTop + PLATE - 0.2; top += 0.2) {
     const over = sc.keep(room.trimByPlane([0, 0, 1], top + 0.05));
-    const lacks = sc.keep(place(sc, over, { ...at, z: -top, rotation: p.switchNudge.rotation }).subtract(model));
+    const lacks = sc.keep(place(sc, over, { ...at, z: -top, rotation: 0 }).subtract(model));
     if (lacks.volume() < 0.5) return top;
   }
   return null;

@@ -365,59 +365,6 @@ button.primary:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
   margin-top: 15px;
 }
 
-.drop {
-  border: 2px dashed var(--accent);
-  outline: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  outline-offset: 3px;
-  border-radius: 12px;
-  padding: 30px 20px;
-  text-align: center;
-  color: var(--muted);
-  cursor: pointer;
-  background: color-mix(in srgb, var(--accent) 3%, var(--panel-2));
-  font-size: 15px;
-  line-height: 1.4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  transition:
-    border-color var(--dur-hover) var(--ease-standard),
-    outline-color var(--dur-hover) var(--ease-standard),
-    background-color var(--dur-hover) var(--ease-standard),
-    color var(--dur-hover) var(--ease-standard),
-    transform var(--dur-hover) var(--ease-standard),
-    box-shadow var(--dur-hover) var(--ease-standard);
-}
-.drop-icon {
-  color: var(--accent);
-  margin-bottom: 10px;
-  transition:
-    transform var(--dur-in-sm) var(--ease-standard),
-    color var(--dur-hover) var(--ease-standard);
-}
-.drop-title {
-  font-size: 18.5px;
-  font-weight: 700;
-  color: var(--text);
-  margin-bottom: 4px;
-}
-.drop-text {
-  color: var(--text);
-  opacity: 0.85;
-}
-.drop:hover, .drop.over {
-  border-color: var(--accent);
-  outline-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, var(--panel-2));
-  color: var(--text);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
-}
-.drop:hover .drop-icon, .drop.over .drop-icon {
-  transform: translateY(-2px);
-}
-
 /* The status line is the kit's folded `stageStatus()`: a button on the stage, styled by the kit. */
 .hint { color: var(--muted); font-size: 14px; line-height: 1.4; margin-top: 8px; }
 
@@ -647,10 +594,10 @@ body.tutorial-active.focus-center #viewport {
 /* Galleries and scrollables */
 #uploadGallery, #gallery {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   max-height: 320px;
-  overflow-y: auto;
+  overflow: hidden auto;
   padding-right: 4px;
   align-content: start;
 }
@@ -758,72 +705,6 @@ body.tutorial-active.focus-center #viewport {
   border-color: var(--accent);
 }
 
-/* ---- Loading Overlay ---- */
-.loading-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 100;
-  background: rgba(21, 23, 28, 0.6);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  opacity: 1;
-  transition:
-    opacity var(--dur-in-lg) var(--ease-enter),
-    visibility var(--dur-in-lg) var(--ease-enter),
-    backdrop-filter var(--dur-in-lg) var(--ease-enter);
-  color: #ffffff;
-}
-
-/* `display: none` cannot be transitioned, so the 240 ms crossfade declared above never ran once
-   — the overlay hard-cut in and out on every rebuild, which is every parameter change, which
-   makes it the most-seen animation in the app and the one most worth having. `visibility` gets
-   the same "gone, and not hit-testable" result while still being animatable, so the fade the
-   author wrote actually plays. `display` had to be `!important` to beat the `[hidden]` UA rule;
-   `visibility` does not fight anything, but the UA `display: none` for `[hidden]` does — hence
-   the explicit `display: flex` here. */
-.loading-overlay[hidden] {
-  display: flex;
-  visibility: hidden;
-  opacity: 0;
-  backdrop-filter: blur(0);
-  -webkit-backdrop-filter: blur(0);
-  pointer-events: none;
-}
-
-.loading-spinner {
-  width: 52px;
-  height: 52px;
-  border: 4.5px solid rgba(255, 255, 255, 0.15);
-  border-top-color: var(--accent, #3b82f6);
-  border-radius: 50%;
-  animation: spin var(--dur-spin) var(--ease-linear) infinite;
-}
-
-.loading-text {
-  font-size: 16.5px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-  max-width: 80%;
-  text-align: center;
-  line-height: 1.4;
-  color: #f3f4f6;
-  animation: pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 0.85; }
-  50% { opacity: 1; }
-}
 /* The filament-chip button styled here is gone — the palette is the kit's `paletteRow()` now
    (see the palette comment above), whose chip carries its own focus ring and hover/press
    states. */
