@@ -1,0 +1,10 @@
+{
+  "mode": "open", "hookShape": "dring", "hookSize": 40, "hookBar": 3.5, "hookThick": 6, "gateFit": "soft",
+  "attach": "swivel-eye", "swivelStem": 3, "loopBar": 2.2,
+  "icon": "bolt", "iconSameColor": true, "iconSize": 12, "iconAngle": 75, "iconOffset": 1, "iconRotate": 15, "iconRaise": 0.6,
+  "linkShape": "circle", "linkCount": 2, "linkSize": 18, "linkBar": 2.6, "linkThick": 4, "connectorRings": 1, "connectorExtra": 3,
+  "charm": true, "charmMount": "chain", "charmShape": "heart", "charmSize": 28, "charmThick": 5, "charmFill": "solid", "charmBar": 3,
+  "charmIcon": "shape:star", "charmIconSize": 9, "charmIconStyle": "engrave",
+  "edge": "round", "edgeSize": 0.8, "oneColor": false,
+  "hookColor": [10, 20, 30], "iconColor": [255, 240, 214], "linkColor": [206, 214, 228], "charmColor": [255, 122, 109]
+}

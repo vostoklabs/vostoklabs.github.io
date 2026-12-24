@@ -10,7 +10,7 @@ import { pipGeometry, pipLevels, pipLayout, pipMesh, PIP_MIN_BAND, PIP_Z_GAP, PI
  *  loop that spins wants more than a sliding fit. */
 const PIP_SWIVEL_GAP = 1.0;
 import { packShelf } from '@vostok/plates';
-import { withScope, type Keep } from '@vostok/manifold';
+import { csOf, extrude, fillSectionHoles, ringsOf, solidFromMesh, withScope, type Keep } from '@vostok/manifold';
 
 /*
   The set, and how one construction makes all of it.
@@ -139,7 +139,7 @@ const SEG = 32;
 // --- 2D helpers -----------------------------------------------------------------------------
 
 function cs(wasm: any, rings: Ring[], keep: Keep, rule: 'NonZero' | 'Positive' = 'NonZero'): any {
-  return keep(new wasm.CrossSection(rings, rule));
+  return keep(csOf(wasm, rings, rule));
 }
 
 function add(a: Pt, b: Pt, k = 1): Pt {
@@ -162,19 +162,18 @@ function strip(wasm: any, pts: Pt[], width: number, keep: Keep): any {
     if (len < 1e-6) continue;
     const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
     const rect = keep(
-      CrossSection.square([len, width], true)
-        .rotate(ang)
+      keep(keep(CrossSection.square([len, width], true)).rotate(ang))
         .translate([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]),
     );
     out = out ? keep(out.add(rect)) : rect;
-    if (i > 0) out = keep(out.add(keep(CrossSection.circle(width / 2, 16).translate(a))));
+    if (i > 0) out = keep(out.add(keep(keep(CrossSection.circle(width / 2, 16)).translate(a))));
   }
   return out ?? keep(CrossSection.circle(0.01, 3));
 }
 
 /** A plain ring: inside radius `r`, bar `bar`. */
 function ringCS(wasm: any, r: number, bar: number, keep: Keep): any {
-  return keep(wasm.CrossSection.circle(r + bar, SEG).subtract(keep(wasm.CrossSection.circle(r, SEG))));
+  return keep(keep(wasm.CrossSection.circle(r + bar, SEG)).subtract(keep(wasm.CrossSection.circle(r, SEG))));
 }
 
 /** Rounded rectangle centred on the origin. */
@@ -220,20 +219,6 @@ function band(wasm: any, outline: any, bar: number, keep: Keep): { cs: any; soli
   return { cs: keep(outline.subtract(inner)), solid: false, cutRegion, inner };
 }
 
-function polyArea(poly: number[][]): number {
-  let a = 0;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j]![0]! * poly[i]![1]! - poly[i]![0]! * poly[j]![1]!;
-  return a / 2;
-}
-
-/** Keep only the outer loops. A glyph's counters (a cat's eyes) would otherwise be islands. */
-function fillHoles(wasm: any, section: any, keep: Keep): any {
-  const polys = section.toPolygons() as number[][][];
-  const outers = polys.filter((p) => polyArea(p) > 0);
-  if (outers.length === polys.length || outers.length === 0) return section;
-  return keep(new wasm.CrossSection(outers, 'Positive'));
-}
-
 /** Glyph contours fitted so their bounding box's long side is `size`, centred on the origin. */
 function fitContours(contours: number[][][], size: number): { rings: Ring[]; w: number; h: number } {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -273,12 +258,12 @@ function orient(geom: ShapeGeom, t: number, dir: Pt, size: number): Ring {
  * just under half the local thickness — measured by casting a ray inward until it meets the
  * outline again — so a 0.4 mm glyph stroke rounds by 0.18 rather than folding through itself.
  */
-function edgeExtrude(cs2: any, height: number, keep: Keep, edge: EdgeSpec): any {
+function edgeExtrude(wasm: any, cs2: any, height: number, keep: Keep, edge: EdgeSpec): any {
   const rr = Math.min(edge.size, height * 0.3);
-  if (rr < 0.1) return keep(cs2.extrude(height));
+  if (rr < 0.1) return keep(extrude(wasm, cs2, height));
   const round = edge.style === 'round';
 
-  const polys = cs2.toPolygons() as number[][][];
+  const polys = ringsOf(cs2);
   type Seg = { ax: number; ay: number; bx: number; by: number };
   const segs: Seg[] = [];
   for (const poly of polys) {
@@ -335,7 +320,7 @@ function edgeExtrude(cs2: any, height: number, keep: Keep, edge: EdgeSpec): any 
     segIndex += n;
   }
 
-  const solid = keep(cs2.extrude(height, FILLET_DIV));
+  const solid = keep(extrude(wasm, cs2, height, FILLET_DIV));
   const levels = FILLET_DIV + 1;
   const half = Math.floor((FILLET_DIV + 1) / 2);
   const warped = solid.warp((v: number[]) => {
@@ -363,9 +348,7 @@ function cylinderAlong(wasm: any, from: Pt, to: Pt, z: number, r: number, keep: 
   const len = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const ang = (Math.atan2(to[1] - from[1], to[0] - from[0]) * 180) / Math.PI;
   return keep(
-    wasm.Manifold.cylinder(len, r, r, SEG)
-      .rotate([0, 90, 0])
-      .rotate([0, 0, ang])
+    keep(keep(keep(wasm.Manifold.cylinder(len, r, r, SEG)).rotate([0, 90, 0])).rotate([0, 0, ang]))
       .translate([from[0], from[1], z]),
   );
 }
@@ -505,20 +488,20 @@ function pipPlanFor(p: BuildParams, attach: Attach, E: Pt, sw: Swivel | null, wa
   const levels = pipLevels(H);
   if (levels.h < PIP_MIN_BAND) {
     const minT = Math.ceil((2 * PIP_MIN_BAND + PIP_Z_GAP) * 2) / 2;
-    warn(`The print-in-place chain wants its links at least ${minT} mm thick — the bridges are only ${levels.h.toFixed(1)} mm here.`);
+    warn(`The print-in-place chain wants its links at least ${minT} mm thick. The bridges are only ${levels.h.toFixed(1)} mm here.`);
   }
   const length = Math.max(8, p.pipLinkSize);
   const width = length / PIP_ASPECT[p.pipLinkAspect];
   const geom = pipGeometry({ length, width, bar: p.pipLinkBar }, levels);
-  if (geom.bar < p.pipLinkBar - 1e-6) warn('The link bar was thinned to leave a hole in the link.');
+  if (geom.bar < p.pipLinkBar - 1e-6) warn('The link bar was made thinner, to leave a hole in the link.');
   if (!geom.feasible) {
     const f = geom.flags;
     const why = !f.tip
-      ? `the tips of neighbouring links would sit closer than ${PIP_TIP_MIN} mm and weld on the first layer`
+      ? `their tips sit closer than ${PIP_TIP_MIN} mm`
       : !f.facet || !f.scan
-        ? 'the crossings do not fit on the links’ straight facets'
-        : 'the 45° slopes do not fit between the crossings';
-    warn(`The print-in-place links are too small for this bar${!f.tip || !f.facet ? '' : ' and hook thickness'} — ${why}, so links would fuse. Make the links bigger${f.tip && f.facet ? ', the bar thinner or the hook thinner' : ' or the bar thinner'}.`);
+        ? 'their crossings do not fit'
+        : 'their slopes do not fit';
+    warn(`These print-in-place links would fuse together: ${why}.`);
   }
   const count = Math.max(0, Math.min(16, Math.round(p.pipLinkCount)));
   if (!p.pipAttached) {
@@ -548,7 +531,7 @@ function pipLinkSolid(wasm: any, plan: PipPlan, k: number, edge: EdgeSpec, keep:
   const m = pipMesh(e.outline, plan.levels, e.features, plan.geom.ramp, edge);
   const mesh = new wasm.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices });
   mesh.merge();
-  const solid = keep(wasm.Manifold.ofMesh(mesh));
+  const solid = keep(solidFromMesh(wasm, mesh));
   if (solid.isEmpty()) throw new Error(`print-in-place element ${k} did not make a solid`);
   return keep(solid.translate([plan.x, e.cy, 0]));
 }
@@ -575,7 +558,7 @@ function buildHook(wasm: any, p: BuildParams, attach: Attach, captiveCharm: bool
   const outline = cs(wasm, [ring], keep);
   const bar = Math.min(p.hookBar, p.hookSize * 0.45);
   const b = band(wasm, outline, bar, keep);
-  if (b.solid) warn('The hook bar is too wide for its size — the hook came out solid.');
+  if (b.solid) warn('The hook came out solid: its bar is too wide for its size.');
   let body = b.cs;
 
   const fe = frameAt(ring, p.hookGeom.eye);
@@ -596,7 +579,7 @@ function buildHook(wasm: any, p: BuildParams, attach: Attach, captiveCharm: bool
   const gateNearEye = tDistance(ring, gateT, p.hookGeom.eye) < gussetR + 2;
   const eyeInCorner = turnNear(ring, p.hookGeom.eye, bar + 1) > Math.PI / 4;
   if (!b.solid && !gateNearEye && attach !== 'none' && eyeInCorner) {
-    const gusset = keep(keep(wasm.CrossSection.circle(gussetR, SEG).translate(E)).intersect(outline));
+    const gusset = keep(keep(keep(wasm.CrossSection.circle(gussetR, SEG)).translate(E)).intersect(outline));
     body = keep(body.add(gusset));
   }
 
@@ -628,10 +611,10 @@ function buildHook(wasm: any, p: BuildParams, attach: Attach, captiveCharm: bool
     const rings = fit.rings.map((poly) => poly.map(([x, y]) => add(centre, rot([x, y], p.iconRotate)) as Pt));
     // Fully filled: a glyph's counters would be band-coloured islands in a one-colour print
     // and floating ones in a two-colour one.
-    let icon = fillHoles(wasm, cs(wasm, rings, keep), keep);
+    let icon = fillSectionHoles(wasm, cs(wasm, rings, keep), keep);
     if (gate) icon = keep(icon.subtract(gate));
     const overlap = keep(icon.intersect(body)).area();
-    if (overlap < icon.area() * 0.12) warn('The icon barely touches the hook — drag it onto the band.');
+    if (overlap < icon.area() * 0.12) warn('The symbol barely touches the hook.');
     iconCS = icon;
     body = keep(body.add(icon));
     iconZone = { x: centre[0], y: centre[1], r: Math.max(fit.w, fit.h) / 2 };
@@ -643,14 +626,14 @@ function buildHook(wasm: any, p: BuildParams, attach: Attach, captiveCharm: bool
   if (attach === 'none') {
     // The chain's first ring goes through the hook's own hole at the eye: it rests on the
     // band there, so the carry point is the hole's bottom on the centre line.
-    const wall = b.solid ? bar : wallThickness(E, [0, 1], b.inner.toPolygons() as number[][][]);
+    const wall = b.solid ? bar : wallThickness(E, [0, 1], ringsOf(b.inner));
     carry = [E[0], E[1] + (Number.isFinite(wall) ? wall : bar)];
-    solid = edgeExtrude(body, T, keep, edgeOf(p));
+    solid = edgeExtrude(wasm, body, T, keep, edgeOf(p));
   } else if (attach === 'loop' || !sw) {
     if (pip) {
       // The loop IS the chain's first link: full height where it fuses into the band, twisted
       // at its far end so the next link is already through it.
-      solid = edgeExtrude(body, T, keep, edgeOf(p));
+      solid = edgeExtrude(wasm, body, T, keep, edgeOf(p));
       solid = keep(solid.add(pipLinkSolid(wasm, pip, 0, edgeOf(p), keep)));
       carry = pipCarry(pip);
     } else {
@@ -658,7 +641,7 @@ function buildHook(wasm: any, p: BuildParams, attach: Attach, captiveCharm: bool
       const c = add(E, down, r + p.loopBar - FUSE);
       body = keep(body.add(keep(ringCS(wasm, r, p.loopBar, keep).translate(c))));
       carry = [c[0], c[1] - r];
-      solid = edgeExtrude(body, T, keep, edgeOf(p));
+      solid = edgeExtrude(wasm, body, T, keep, edgeOf(p));
     }
   } else {
     const housing = keep(roundedRect(wasm, sw.housingW, sw.housingL, 2.5, keep).translate(add(E, down, sw.housingL / 2 - FUSE)));
@@ -666,7 +649,7 @@ function buildHook(wasm: any, p: BuildParams, attach: Attach, captiveCharm: bool
     // The window goes straight through, so it is part of the section and its edges round.
     const window = keep(roundedRect(wasm, sw.windowW, sw.windowLen, 0.8, keep).translate(add(E, down, SW_WALL + sw.windowLen / 2)));
     body = keep(body.subtract(window));
-    solid = edgeExtrude(body, T, keep, edgeOf(p));
+    solid = edgeExtrude(wasm, body, T, keep, edgeOf(p));
     // The tunnel: out through the floor, along the hang axis.
     const tunnelFrom = add(E, down, SW_WALL + sw.windowLen - 0.2);
     const tunnelTo = add(E, down, sw.housingL - FUSE + 1);
@@ -685,7 +668,7 @@ function buildHook(wasm: any, p: BuildParams, attach: Attach, captiveCharm: bool
   let marks = 0;
   const voids = identityVoids({ ring, bar, thick: T, gateT, eyeT: p.hookGeom.eye, icon: iconZone });
   for (const v of voids) {
-    const sphere = keep(Manifold.sphere(v.d / 2, 12).translate([v.x, v.y, v.z]));
+    const sphere = keep(keep(Manifold.sphere(v.d / 2, 12)).translate([v.x, v.y, v.z]));
     const inter = keep(solid.intersect(sphere));
     if (inter.volume() >= sphere.volume() * 0.98) {
       solid = keep(solid.subtract(sphere));
@@ -697,13 +680,13 @@ function buildHook(wasm: any, p: BuildParams, attach: Attach, captiveCharm: bool
   if (iconCS && !iconCS.isEmpty()) {
     // Split the bevelled body along the icon's outline: a straight vertical cut, so the two
     // colours meet on a plane and the bevel is continuous across it.
-    const prism = keep(iconCS.extrude(T + 2).translate([0, 0, -1]));
+    const prism = keep(keep(extrude(wasm, iconCS, T + 2)).translate([0, 0, -1]));
     parts.push(meshOf(keep(solid.subtract(prism)), 'Hook', p.hookColor));
     let symbol = keep(solid.intersect(prism));
     // Raised: the same outline continues above the face, with the small bevel a raised part
     // gets. Still one part, so it is one colour and one object in the slicer.
     const raise = Math.max(0, Math.min(4, p.iconRaise));
-    if (raise >= 0.2) symbol = keep(symbol.add(keep(edgeExtrude(iconCS, raise, keep, raiseEdge(p)).translate([0, 0, T - 0.01]))));
+    if (raise >= 0.2) symbol = keep(symbol.add(keep(edgeExtrude(wasm, iconCS, raise, keep, raiseEdge(p)).translate([0, 0, T - 0.01]))));
     parts.push(meshOf(symbol, 'Symbol', p.iconColor));
   } else {
     parts.push(meshOf(solid, 'Hook', p.hookColor));
@@ -744,7 +727,7 @@ function buildCaptive(wasm: any, p: BuildParams, sw: Swivel, captiveCharm: boole
     name = 'Charm';
     if (charm.raise) {
       const raised = keep(charm.raise.translate(shift));
-      parts.push(meshOf(keep(edgeExtrude(raised, RAISE_H, keep, raiseEdge(p)).translate([0, 0, T - 0.01])), 'Charm symbol', p.iconColor));
+      parts.push(meshOf(keep(edgeExtrude(wasm, raised, RAISE_H, keep, raiseEdge(p)).translate([0, 0, T - 0.01])), 'Charm symbol', p.iconColor));
     }
     if (charm.engrave) engrave = keep(charm.engrave.translate(shift));
   } else {
@@ -756,13 +739,13 @@ function buildCaptive(wasm: any, p: BuildParams, sw: Swivel, captiveCharm: boole
 
   // The captive body is as thick as the hook: the stem sits at the hook's mid-height and the
   // barrel is sized from the same thickness.
-  let solid = pipSolid ?? edgeExtrude(bodyCS, T, keep, edgeOf(p));
-  if (engrave) solid = keep(solid.subtract(keep(engrave.extrude(ENGRAVE_MAX + 1).translate([0, 0, T - Math.min(ENGRAVE_MAX, T * 0.3)]))));
+  let solid = pipSolid ?? edgeExtrude(wasm, bodyCS, T, keep, edgeOf(p));
+  if (engrave) solid = keep(solid.subtract(keep(keep(extrude(wasm, engrave, ENGRAVE_MAX + 1)).translate([0, 0, T - Math.min(ENGRAVE_MAX, T * 0.3)]))));
   const stemTo = add(captiveTop, down, FUSE);
   solid = keep(solid.add(cylinderAlong(wasm, barrelFrom, stemTo, T / 2, sw.stemR, keep)));
   // The barrel: a cylinder along the hang axis, flattened so it sits on the bed and clears the top.
   let barrel = cylinderAlong(wasm, barrelFrom, barrelTo, T / 2, sw.barrelR, keep);
-  const clip = keep(Manifold.cube([sw.barrelR * 4, sw.barrelLen + 2, T - SW_BARREL_TOP_CLEAR], false)
+  const clip = keep(keep(Manifold.cube([sw.barrelR * 4, sw.barrelLen + 2, T - SW_BARREL_TOP_CLEAR], false))
     .translate([E[0] - sw.barrelR * 2, barrelTo[1] - 1, 0]));
   barrel = keep(barrel.intersect(clip));
   solid = keep(solid.add(barrel));
@@ -789,7 +772,7 @@ function charmSection(wasm: any, p: BuildParams, warn: (s: string) => void, keep
   const frame = p.charmFill === 'frame';
   if (frame) {
     const b = band(wasm, outline, Math.min(p.charmBar, p.charmSize * 0.45), keep);
-    if (b.solid) warn('The charm bar is too wide for its size — the charm came out solid.');
+    if (b.solid) warn('The charm came out solid: its frame is too wide for its size.');
     body = b.cs;
   }
   if (!frame && p.charmIconContours.length && p.charmIconSize > 0) {
@@ -806,10 +789,10 @@ function charmSection(wasm: any, p: BuildParams, warn: (s: string) => void, keep
       if (inside >= candidate.area() * 0.995) { icon = candidate; break; }
       size *= 0.88;
     }
-    if (!icon) warn('The charm is too small for its icon at this size — no icon was made.');
+    if (!icon) warn('The symbol does not fit on the charm, so it was left out.');
     else {
-      if (size < wanted - 0.01) warn('The charm icon was shrunk to keep a wall round it.');
-      if (p.charmIconStyle === 'cut') body = keep(body.subtract(fillHoles(wasm, icon, keep)));
+      if (size < wanted - 0.01) warn('The symbol on the charm was made smaller, to keep a wall round it.');
+      if (p.charmIconStyle === 'cut') body = keep(body.subtract(fillSectionHoles(wasm, icon, keep)));
       else if (p.charmIconStyle === 'engrave') engrave = icon;
       else raise = icon;
     }
@@ -830,10 +813,10 @@ function buildCharm(wasm: any, p: BuildParams, lastThick: number, warn: (s: stri
   const r = charmLoopId(p, lastThick) / 2;
   const c = add(top, [0, 1], r + p.loopBar - FUSE);
   const withLoop = keep(body.add(keep(ringCS(wasm, r, p.loopBar, keep).translate(c))));
-  let solid = edgeExtrude(withLoop, T, keep, edgeOf(p));
-  if (engrave) solid = keep(solid.subtract(keep(engrave.extrude(ENGRAVE_MAX + 1).translate([0, 0, T - Math.min(ENGRAVE_MAX, T * 0.3)]))));
+  let solid = edgeExtrude(wasm, withLoop, T, keep, edgeOf(p));
+  if (engrave) solid = keep(solid.subtract(keep(keep(extrude(wasm, engrave, ENGRAVE_MAX + 1)).translate([0, 0, T - Math.min(ENGRAVE_MAX, T * 0.3)]))));
   const parts = [meshOf(solid, 'Charm', p.charmColor)];
-  if (raise) parts.push(meshOf(keep(edgeExtrude(raise, RAISE_H, keep, raiseEdge(p)).translate([0, 0, T - 0.01])), 'Charm symbol', p.iconColor));
+  if (raise) parts.push(meshOf(keep(edgeExtrude(wasm, raise, RAISE_H, keep, raiseEdge(p)).translate([0, 0, T - 0.01])), 'Charm symbol', p.iconColor));
   return { parts, eye: c };
 }
 
@@ -842,9 +825,9 @@ function buildCharm(wasm: any, p: BuildParams, lastThick: number, warn: (s: stri
 function splitRing(wasm: any, ring: Ring, bar: number, thick: number, name: string, color: [number, number, number], edge: EdgeSpec, warn: (s: string) => void, keep: Keep): { part: PartMesh; hole: HoleBox | null; ring: Ring; holePolys: number[][][] } {
   const outline = cs(wasm, [ring], keep);
   const b = band(wasm, outline, bar, keep);
-  if (b.solid) warn(`The ${name.toLowerCase()} bar is too wide for its size — it came out solid.`);
+  if (b.solid) warn(`The ${name.toLowerCase()} came out solid: its bar is too wide for its size.`);
   let body = b.cs;
-  const holePolys = b.solid ? [] : (b.inner.toPolygons() as number[][][]);
+  const holePolys = b.solid ? [] : (ringsOf(b.inner));
   if (!b.solid) {
     // The slit goes straight across the band on its straightest convex run — a heart's lower
     // flank, a star's arm flank, anywhere on a circle. That only works where the band IS a
@@ -862,7 +845,7 @@ function splitRing(wasm: any, ring: Ring, bar: number, thick: number, name: stri
       const B = add(fg.p, fg.n, -(width + 0.8));
       body = keep(body.subtract(keep(strip(wasm, [A, B], 0.5, keep).intersect(b.cutRegion))));
     } else {
-      warn(`The ${name.toLowerCase()} is too small for its shape — the bar swallows the hole. Make it bigger or the bar thinner.`);
+      warn(`The ${name.toLowerCase()} is too small for its shape: its bar fills most of the hole.`);
       const [outer, hole] = thinnestCut(ring, holePolys);
       const dir: Pt = [outer[0] - hole[0], outer[1] - hole[1]];
       const len = Math.hypot(dir[0], dir[1]) || 1;
@@ -884,7 +867,7 @@ function splitRing(wasm: any, ring: Ring, bar: number, thick: number, name: stri
     }
     hole = { minX, maxX, minY, maxY };
   }
-  return { part: meshOf(edgeExtrude(body, thick, keep, edge), name, color), hole, ring, holePolys };
+  return { part: meshOf(edgeExtrude(wasm, body, thick, keep, edge), name, color), hole, ring, holePolys };
 }
 
 /** How far from the origin, along `dir`, the polygons are last crossed — the extent of the
@@ -1009,10 +992,10 @@ export function buildSet(wasm: any, p: BuildParams): BuildResult {
     if (attach === 'swivel') {
       sw = swivelFor(p.hookThick, p.swivelStem);
       if (!sw) {
-        warn(`The swivel needs the hook at least ${SWIVEL_MIN_THICK} mm thick — printed with a plain loop instead.`);
+        warn(`The swivel needs the hook at least ${SWIVEL_MIN_THICK} mm thick, so the hook got a plain loop.`);
         attach = 'loop';
       } else if (sw.stemClamped) {
-        warn(`A ${p.swivelStem} mm stem needs a hook ${Math.ceil((p.swivelStem / 2 + SW_GAP + SW_SKIN) * 2 * 2) / 2} mm thick — it was thinned to ${(sw.stemR * 2).toFixed(1)} mm to fit this one.`);
+        warn(`A ${p.swivelStem} mm stem needs a hook ${Math.ceil((p.swivelStem / 2 + SW_GAP + SW_SKIN) * 2 * 2) / 2} mm thick. It was thinned to ${(sw.stemR * 2).toFixed(1)} mm to fit this one.`);
       }
     }
     // The charm rides the swivel's stem only when there is a charm and a swivel to ride.
@@ -1119,7 +1102,7 @@ export function buildSet(wasm: any, p: BuildParams): BuildResult {
       for (let i = 0; i + 1 < chain.length; i++) {
         const a = chain[i]!, c = chain[i + 1]!;
         if (a.holeMin < c.thick + 0.2 || c.holeMin < a.thick + 0.2) {
-          warn('A chain part cannot pass through its neighbour — make the links bigger or the bar thinner.');
+          warn('The chain cannot be put together: a part does not pass through the next one.');
           break;
         }
       }
@@ -1138,7 +1121,7 @@ export function buildSet(wasm: any, p: BuildParams): BuildResult {
     for (const e of chain) printGroups.push(e.parts.map((q) => clonePart(q)));
     const boxes = printGroups.map((g) => meshBounds(g));
     const places = packShelf(boxes.map((b) => ({ w: b.maxX - b.minX, d: b.maxY - b.minY })), { plate: p.plate, margin: 6, gap: 4 });
-    if (places.some((pl) => pl.plate > 0)) warn('The set does not fit on one plate at this size — shrink something or drop a few links.');
+    if (places.some((pl) => pl.plate > 0)) warn('The set does not fit on one plate.');
     const printOffset: [number, number] = [0, 0];
     printGroups.forEach((g, i) => {
       const b = boxes[i]!, at = places[i]!;

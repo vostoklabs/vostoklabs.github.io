@@ -21,10 +21,6 @@ export interface BuildParams extends SetSettings {
   plate: [number, number];
 }
 
-export type GeometryRequest =
-  | { type: 'init' }
-  | { type: 'build'; params: BuildParams };
-
 /** The one part shape the viewer and the exporter both speak. */
 export interface PartMesh {
   name: string;
@@ -57,26 +53,3 @@ export interface ChainInfo {
   pivot: [number, number, number];
   elements: { parts: number[]; top: [number, number, number]; bottom: [number, number, number] }[];
 }
-
-export interface BuildStats {
-  /** Overall bounding box of the laid-out set, mm. */
-  size: [number, number, number];
-  /** How many provenance voids landed in the hook. Dev information; never shown as a number. */
-  marks: number;
-  ms: number;
-}
-
-export type GeometryResponse =
-  | { type: 'ready' }
-  | {
-      type: 'parts';
-      /** As printed: every part flat on the plate. This is what exports. */
-      parts: PartMesh[];
-      /** As worn: chain interlinked, charm hanging. Preview only. */
-      assembled: PartMesh[];
-      chain: ChainInfo | null;
-      hookFrame: HookFrame;
-      warnings: string[];
-      stats: BuildStats;
-    }
-  | { type: 'error'; message: string };

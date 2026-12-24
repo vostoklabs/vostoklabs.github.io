@@ -34,6 +34,11 @@ export function allShapes(): ShapeDef[] {
   return shapes;
 }
 
+/** Whether the shape is there yet: the SVG ones arrive a moment after the page. */
+export function hasShape(id: string): boolean {
+  return shapes.some((s) => s.id === id);
+}
+
 export function shapeById(id: string): ShapeDef {
   return shapes.find((s) => s.id === id) ?? shapes[0]!;
 }
@@ -53,16 +58,6 @@ interface ManifestEntry {
   file: string;
   /** Picker group; assets default to "seasonal". */
   group?: ShapeGroup;
-}
-
-/** The picker's groups, in order, each with the shapes it holds. Empty groups are dropped. */
-export function shapeGroups(): { id: ShapeGroup; label: string; shapes: ShapeDef[] }[] {
-  const groups: { id: ShapeGroup; label: string }[] = [
-    { id: 'basic', label: 'Basic' },
-    { id: 'fun', label: 'Fun' },
-    { id: 'seasonal', label: 'Seasonal' },
-  ];
-  return groups.map((g) => ({ ...g, shapes: shapes.filter((s) => s.group === g.id) })).filter((g) => g.shapes.length > 0);
 }
 
 /**

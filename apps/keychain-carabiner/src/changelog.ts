@@ -8,6 +8,18 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-24',
+    title: 'A new look, and many more symbols',
+    changes: [
+      { kind: 'changed', text: 'Every setting now sits in one of seven categories on the left, starting with four ready-made sets as pictures.' },
+      { kind: 'added', text: 'More than 300 symbols to put on the hook or the charm, each one solid piece when printed. There were 17.' },
+      { kind: 'added', text: 'Every problem with a set is listed under the preview, with what to do about it. A set that would not work cannot be downloaded.' },
+      { kind: 'fixed', text: 'A saved design or a link with a pumpkin, coffin or potion opens with that shape, not an oval.' },
+      { kind: 'fixed', text: 'Switching between Assembled and Print layout no longer moves your view.' },
+      { kind: 'fixed', text: 'Reset can be undone.' },
+    ],
+  },
+  {
     date: '2026-09-09',
     title: 'Four sets to start from, and a way back',
     changes: [

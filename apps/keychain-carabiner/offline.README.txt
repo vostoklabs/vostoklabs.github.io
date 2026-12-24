@@ -4,8 +4,8 @@ Keychain Carabiner Set — offline copy
 Unzip anywhere and double-click keychain-carabiner-offline.html. That is the whole
 thing: one file, no install, no server, no internet. It works on a plane.
 
-It is about 4 MB because everything is inside it — the geometry engine, the symbol
-font and the shape library. Give it a few seconds the first time your browser opens
+It is about 4 MB because everything is inside it — the geometry engine, the symbols
+and the shape library. Give it a few seconds the first time your browser opens
 it. After that it is quick.
 
 Chrome, Edge, Firefox and Safari all run it. If your browser asks whether to allow

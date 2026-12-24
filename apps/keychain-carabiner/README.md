@@ -22,6 +22,9 @@ inset by the bar width) → features cut or fused at marked points on the outlin
 | Link, connector | band → one slit where the band is thinnest; closed by hand |
 | Charm | filled outline or band → symbol cut through / engraved / raised → a loop at `top`, or the swivel's captive stem |
 
+Symbols are four of the shapes themselves (`shape:heart`) or the ones of `@vostok/symbols` that
+print as one solid piece (`src/symbols.ts`).
+
 Shapes come from `src/shapes/builtin.ts` (formulas) and from SVG assets in
 `public/assets/shapes/` (see the README there for the one-file contract).
 
