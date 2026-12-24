@@ -36,7 +36,7 @@ export const STEM_FIT_STOCK_MM = 0.1;
 
 /** How much wider than drawn the post may be, mm, across its whole width. Only wider, and only
  *  this far: the post goes down into the switch's top housing on every press, and the opening is
- *  tightest 3.22 mm from the axis (measured on mx-switch.3mf, 2026-11-09) against the post's
+ *  tightest 3.22 mm from the axis (measured on an MX switch, 2026-11-09) against the post's
  *  2.755. At +0.4 that leaves a quarter of a millimetre a side for the printer's error. Past it
  *  the post lands on the housing, and the clicker stops clicking. */
 export const STEM_OUTER_MIN_MM = 0;

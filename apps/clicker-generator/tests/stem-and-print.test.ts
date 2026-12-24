@@ -77,7 +77,7 @@ const stockGot = measure(stock.solid);
 check('0: the stock fit, the cross hole 0.1 mm wider than drawn', stock.applied && Math.abs(stockGot.hole - asDrawn.hole - 0.1) < 0.005 && Math.abs(stockGot.outer - asDrawn.outer) < 0.005, `hole ${asDrawn.hole.toFixed(3)} -> ${stockGot.hole.toFixed(3)} mm`);
 stock.solid.delete();
 
-// The housing's top begins 3.22 mm from the axis at its tightest (mx-switch.3mf, 2026-11-09).
+// The housing's top begins 3.22 mm from the axis at its tightest (measured on an MX switch, 2026-11-09).
 const OPENING_RADIUS = 3.22;
 check('the widest post still clears the switch by more than a printer\'s error',
   OPENING_RADIUS - (asDrawn.outer + STEM_OUTER_MAX_MM) / 2 >= 0.2,

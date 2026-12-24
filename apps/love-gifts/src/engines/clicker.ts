@@ -562,7 +562,8 @@ function mxSwitch(k: Kit): Prop[] {
   let parts = drawn.get(kit);
   if (!parts) {
     const all = k.solid(meshToSolid(k.wasm, switchMesh.positions, switchMesh.indices));
-    const cross = all.above(MX_BANDS[3]!.z1 + 0.02);
+    // The slider with its cross, cut out in the gap it goes down in.
+    const cross = all.and(k.solid(k.wasm.Manifold.cube([7.4, 6.2, 9]).translate([-3.7, -3.1, 4.71])));
     const legs = all.below(-5.05).sub(k.rod(2.2, [0, 0, -9], [0, 0, 0]));
     const kept = (s: Solid) => s.m.translate([0, 0, 0]);
     parts = [

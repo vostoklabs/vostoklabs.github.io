@@ -20,6 +20,7 @@
     "./assets/*": "./assets/*"
   },
   "scripts": {
+    "switch": "esbuild tools/switch.ts --bundle --platform=node --format=esm --external:manifold-3d --outfile=node_modules/.cache/switch.mjs --log-level=error && node node_modules/.cache/switch.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "esbuild tests/parts.test.ts --bundle --platform=node --format=esm --external:manifold-3d --outfile=node_modules/.cache/parts.test.mjs --log-level=error && node node_modules/.cache/parts.test.mjs"
   },

@@ -67,7 +67,7 @@ for (let i = 2; i < parts.switchMesh.positions.length; i += 3) {
   tip = Math.max(tip, parts.switchMesh.positions[i]!);
   foot = Math.min(foot, parts.switchMesh.positions[i]!);
 }
-check('the switch of the picture is seated: its cross ends 10.00 over the plate, its pins 8.23 under', near(tip, MX_SEAT.tip, 0.02) && near(foot, -8.23, 0.02), `${tip.toFixed(3)}, ${foot.toFixed(3)} mm`);
+check('the switch of the picture is seated: its cross ends 10.00 over the plate, its pins end inside the pocket', near(tip, MX_SEAT.tip, 0.02) && foot > kit.socketBottom && foot < kit.socketBottom + 0.1, `${tip.toFixed(3)}, ${foot.toFixed(3)} mm`);
 
 const cross = (mm: number) => cut(postSolid(wasm, sc, kit, mm).solid, kit.postBottom + 1)[1]!.w;
 const [snug, stock, loose] = [TOP_FIT_MM.snugger, TOP_FIT_MM.standard, TOP_FIT_MM.looser].map(cross) as [number, number, number];

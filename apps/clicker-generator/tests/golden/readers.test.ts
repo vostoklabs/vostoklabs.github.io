@@ -46,7 +46,7 @@ const hash = (m: { positions: Float32Array; indices: Uint32Array }) =>
 const GOLDEN: Record<string, string> = {
   'MX mx-socket.3mf': '06c865c2dda6be23',
   'MX mx-stem.3mf': '70e0a0abaf9c1e11',
-  'MX mx-switch.3mf': '00b8af983ff01947',
+  'MX mx-switch.3mf': 'db18f67bc551f6e6',
   'sample pumpkin.3mf': '59c6481b5067267f',
   'sample skull.3mf': '7808a68f70162cbc',
   'sample ghost.3mf': 'a8b7805733a388b6',
