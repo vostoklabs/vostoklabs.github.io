@@ -434,6 +434,14 @@ for (const c of CASES) {
   check('thin disc: slice says it cannot', sliced.warnings.some((w) => /too short|too thin/.test(w)), sliced.warnings.join(' | '));
   const stood = buildModelClicker(wasm, kit, disc, { ...params, cutter: 'stand' });
   check('thin disc: stand works', stood.warnings.length === 0 && stood.parts.length === 3, stood.warnings.join(' | ') || 'no warnings');
+  // No room in 6 mm for the switch's top and a roof: asked to sit low, it takes the lowest plate that leaves both.
+  const lowDisc = buildModelClicker(wasm, kit, disc, { ...params, cutter: 'stand', stand: { ...params.stand, low: true } });
+  const topOf = (o: typeof stood) => wasm.Manifold.union(o.parts.filter((p) => p.group === 'top').map((p) => solidFromPart(p)));
+  const [a, b] = [topOf(stood), topOf(lowDisc)];
+  const roofed = b.slice(b.boundingBox().max[2] - 1).area();
+  check('thin disc: low still leaves a roof over the switch', lowDisc.warnings.length === 0 && Math.abs(roofed - a.slice(a.boundingBox().max[2] - 1).area()) < 0.5, `${roofed.toFixed(0)} mm² a millimetre under the top`);
+  a.delete();
+  b.delete();
   disc.delete();
 }
 
@@ -453,6 +461,30 @@ for (const sample of MODEL_SAMPLES) {
   check(`sample ${sample.id}: opens clean as ${sample.preset.cutter}${sample.preset.cutter === 'slice' ? ', gap hidden' : ''}`,
     out.warnings.length === 0 && closed && out.parts.length >= 2 && hiddenOk,
     out.warnings.join(' | ') || `${out.parts.length} closed pieces at ${sizeMm} mm, cut ${out.meta.cutHeightMm?.toFixed(1) ?? '-'} mm, hidden ${out.meta.hideSeam}`);
+  if (sample.preset.stand?.low) {
+    // The model is the button: it presses clear of the base, and the whole stands low.
+    const top = wasm.Manifold.union(solids.filter((_, i) => out.parts[i].group === 'top'));
+    const base = solids[out.parts.findIndex((p) => p.group === 'base')];
+    let worst = 0;
+    for (let t = 0; t <= TRAVEL_CHECK + 1e-9; t += 0.25) {
+      const down = top.translate([0, 0, -t]);
+      const hit = down.intersect(base);
+      worst = Math.max(worst, hit.volume());
+      hit.delete();
+      down.delete();
+    }
+    const pieces = top.decompose();
+    check(`sample ${sample.id}: the button is one solid piece`, pieces.length === 1 && out.parts.length === 2, `${pieces.length} piece(s), ${out.parts.length} parts`);
+    for (const q of pieces) q.delete();
+    const tb = top.boundingBox(), bb = base.boundingBox();
+    const plain = buildModelClicker(wasm, kit, prep.solid, { ...DEFAULT_MODEL_CUT, sizeMm, ...sample.preset, stand: { ...sample.preset.stand, low: false } } as ModelCutParams);
+    const plainTop = Math.max(...plain.parts.map((p) => { let z = -Infinity; for (let i = 2; i < p.vertProperties.length; i += p.numProp) z = Math.max(z, p.vertProperties[i]); return z; }));
+    const plainLow = Math.min(...plain.parts.map((p) => { let z = Infinity; for (let i = 2; i < p.vertProperties.length; i += p.numProp) z = Math.min(z, p.vertProperties[i]); return z; }));
+    const tall = tb.max[2] - bb.min[2];
+    check(`sample ${sample.id}: presses clear of its low base`, worst < 0.05, `${worst.toFixed(3)} mm³`);
+    check(`sample ${sample.id}: low is lower than on a plate, and under 28 mm`, tall < 28 && tall < plainTop - plainLow - 4, `${tall.toFixed(1)} mm, ${(plainTop - plainLow).toFixed(1)} on a plate`);
+    top.delete();
+  }
   for (const q of solids) q.delete();
   prep.solid.delete();
 }

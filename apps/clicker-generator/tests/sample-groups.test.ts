@@ -9,6 +9,7 @@ import '../../../packages/ui-kit/tests/support/install-mini-dom';
 import { sampleGroups } from '../src/ui/sampleGroups.ts';
 import { CHRISTMAS } from '../src/packs/christmas.ts';
 import { HALLOWEEN } from '../src/packs/halloween.ts';
+import { VALENTINE } from '../src/packs/valentine.ts';
 
 let failures = 0;
 const check = (name: string, ok: boolean, detail: string) => {
@@ -27,12 +28,12 @@ const read = (groups: Group[]) => groups.map((g) => {
 const has = (s: string, heading: string, state: string) => s.split(' | ').some((g) => g.startsWith(heading) && g.endsWith(`:${state}`));
 
 {
-  const groups = sampleGroups(noop, new Date(2026, 10, 16)) as Group[];
+  const groups = sampleGroups(noop, noop, new Date(2026, 10, 16)) as Group[];
   const s = read(groups);
-  check('16 November: three groups, each one folds', groups.length === 3 && !s.includes('no fold'), s);
+  check('16 November: a group a pack, one more for ready-made clickers, and the stock samples; each one folds', groups.length === 5 && !s.includes('no fold'), s);
   check('16 November: Christmas leads, open, said to be in season', s.split(' | ')[0]?.startsWith(`${CHRISTMAS.name} · in season`) && has(s, CHRISTMAS.name, 'open'), s);
   check('16 November: Halloween starts folded', has(s, HALLOWEEN.name, 'closed'), s);
-  check('16 November: the stock samples come last and start open', s.split(' | ')[2]?.startsWith('Choose a sample image') && has(s, 'Choose a sample image', 'open'), s);
+  check('16 November: the stock samples come last and start open', s.split(' | ').at(-1)?.startsWith('Choose a sample image') && has(s, 'Choose a sample image', 'open'), s);
 
   // What markLoadedSample does with a loaded design: every grid is told, the one holding it opens.
   const halloweenDesign = HALLOWEEN.designs[0]!.name;
@@ -42,20 +43,31 @@ const has = (s: string, heading: string, state: string) => s.split(' | ').some((
     has(after, HALLOWEEN.name, 'open') && has(after, CHRISTMAS.name, 'open') && has(after, 'Choose a sample image', 'open'), after);
 }
 {
-  const s = read(sampleGroups(noop, new Date(2026, 5, 15)) as Group[]);
+  const s = read(sampleGroups(noop, noop, new Date(2026, 5, 15)) as Group[]);
   check('15 June: both packs start folded, the stock samples open', has(s, CHRISTMAS.name, 'closed') && has(s, HALLOWEEN.name, 'closed') && has(s, 'Choose a sample image', 'open'), s);
   check('15 June: no heading says in season', !s.includes('in season'), s);
 }
 {
-  const s = read(sampleGroups(noop, new Date(2026, 9, 15)) as Group[]);
+  const s = read(sampleGroups(noop, noop, new Date(2026, 9, 15)) as Group[]);
   check('15 October: Halloween leads, open; Christmas folded', s.split(' | ')[0]?.startsWith(HALLOWEEN.name) && has(s, HALLOWEEN.name, 'open') && has(s, CHRISTMAS.name, 'closed'), s);
 }
 {
   const picked: string[] = [];
-  const groups = sampleGroups((_load, label) => picked.push(label), new Date(2026, 10, 16)) as Group[];
+  const groups = sampleGroups((_load, label) => picked.push(label), noop, new Date(2026, 10, 16)) as Group[];
   const tile = groups[0]!.querySelector('button') as (HTMLElement & { click(): void }) | null;
   tile?.click();
   check('a pack tile loads that design by its name', picked.join() === CHRISTMAS.designs[0]!.name, picked.join());
+}
+
+{
+  const picked: string[] = [];
+  const opened: string[] = [];
+  const groups = sampleGroups((_load, label) => picked.push(label), (c) => opened.push(c.id), new Date(2027, 1, 1)) as Group[];
+  const s = read(groups);
+  check('1 February: the ready-made clickers lead, then the pictures, both open and in season',
+    s.startsWith(`${VALENTINE.name}, ready-made · in season:open | ${VALENTINE.name}, pictures · in season:open`), s);
+  (groups[0]!.querySelector('button') as (HTMLElement & { click(): void }) | null)?.click();
+  check('a ready-made tile opens that clicker, and no import window', opened.join() === VALENTINE.clickers![0]!.id && picked.length === 0, `${opened.join()}; ${picked.length} pictures`);
 }
 
 if (failures) {

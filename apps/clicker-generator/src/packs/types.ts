@@ -10,6 +10,7 @@
  *   designs → exactly the path an uploaded SVG takes, no new code at all
  *   font    → an id from FONT_OPTIONS, which the text/blocks modes already accept
  *   palette → filament suggestions, applied the way the palette swatches already are
+ *   clickers → finished designs, opened exactly as a saved project is
  *
  * The consequence, on purpose: a new pack is a folder of SVGs and one manifest file. Nothing
  * in `src/geometry/` or `src/export/` has to know it exists.
@@ -19,6 +20,8 @@
  * thing most likely to bring someone to the app in the first place, which is worth more than
  * what gating it would earn.
  */
+import type { SampleId } from '../model/samples';
+import type { SavedSetting } from '../settings';
 
 /** One silhouette a pack contributes to the base-shape picker. */
 export interface PackShape {
@@ -51,6 +54,27 @@ export interface PackDesign {
   file: string;
 }
 
+/**
+ * A finished clicker a pack contributes: one tap opens it, ready to export or to change.
+ *
+ * It is a saved project, as data: the keys Save writes, only the ones that differ from what the
+ * app starts with. It opens down the path a project file does, so every mode the app has (blocks,
+ * text, a cut model) can be in a pack without the pack knowing how any of them is built.
+ */
+export interface PackClicker {
+  /** Stable id, never renamed. */
+  id: string;
+  /** Unique over every pack, clickers and designs alike: a loaded tile is known by its name. */
+  name: string;
+  /** Its picture under the pack's `clickers/` folder: the app's own render, on a clear ground. */
+  picture: string;
+  project: {
+    settings: Partial<Record<SavedSetting, unknown>>;
+    /** For a clicker cut from a model: one of Model mode's samples. */
+    model?: { sample: SampleId };
+  };
+}
+
 /** Is this design a vector file? Everything else is a bitmap and rides the upload path. */
 export function designIsVector(design: PackDesign): boolean {
   return /\.svgz?$/i.test(design.file);
@@ -81,6 +105,8 @@ export interface Pack {
   season?: Season;
   shapes: PackShape[];
   designs: PackDesign[];
+  /** Finished clickers, shown ahead of the designs. */
+  clickers?: PackClicker[];
   /** A font from `FONT_OPTIONS` that suits the pack, offered rather than forced. */
   fontId?: string;
   /** Filament colours that suit the pack, as hex. Offered as a one-click palette. */

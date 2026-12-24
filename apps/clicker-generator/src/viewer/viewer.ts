@@ -56,11 +56,16 @@ const COVER_PAD = 1.15;
 const FRAME_MUL = MAKERLAB ? 2.75 : 2.2;
 const FRAME_PAD = MAKERLAB ? 19 : 15;
 
+/** A direction from the model towards the camera, Z up. */
+export type Side = readonly [number, number, number];
+const CORNER: Side = [1, -1, 0.75];
+
 export interface Viewer {
   /** `loopBase`: the piece a Model-mode build welded the keyring loop to, without the loop. It
    *  stands in for that piece while the loop is being moved, and the frame is set on it, so
-   *  a loop moved and built never shifts the model. */
-  setParts(parts: ClickerPart[], preserveCamera?: boolean, loopBase?: LoopBase | null): void;
+   *  a loop moved and built never shifts the model. `from`: the side a model framed afresh is
+   *  seen from, a direction towards the camera, Z up; absent, the app's usual corner. */
+  setParts(parts: ClickerPart[], preserveCamera?: boolean, loopBase?: LoopBase | null, from?: Side): void;
   setView(mode: ViewMode): void;
   /** Turn the cut on or off. Independent of assembled/exploded — you can cut either. */
   setSectionEnabled(on: boolean): void;
@@ -145,7 +150,7 @@ function partToGeometry(p: ClickerPart): THREE.BufferGeometry {
   geo.setIndex(new THREE.BufferAttribute(p.triVerts, 1));
   // Crease-split normals: keep the domed top / round walls smooth while keeping
   // hard edges crisp (preview shading only — matches the keycap generator).
-  const creased = toCreasedNormals(geo, (35 * Math.PI) / 180);
+  const creased = toCreasedNormals(geo, ((p.creaseDeg ?? 35) * Math.PI) / 180);
   geo.dispose();
   return creased;
 }
@@ -887,7 +892,7 @@ export function createViewer(container: HTMLElement): Viewer {
     }
   }
 
-  function setParts(parts: ClickerPart[], preserveCamera = false, loopBase: LoopBase | null = null) {
+  function setParts(parts: ClickerPart[], preserveCamera = false, loopBase: LoopBase | null = null, from: Side = CORNER) {
     clearPlaceholder();
     // The welded piece's own geometry back on it, so the clear below frees that one; the one
     // without the loop is freed here.
@@ -972,7 +977,9 @@ export function createViewer(container: HTMLElement): Viewer {
       // clicker's framing is left exactly as it always was.
       const tall = explodeGap !== null && viewMode === 'exploded' ? size.z + explodeOffset : size.z;
       const radius = Math.max(size.x, size.y, tall) * FRAME_MUL + FRAME_PAD;
-      camera.position.set(radius, -radius, radius * 0.75);
+      // As far off as the usual corner is, from whichever side.
+      const far = (radius * Math.hypot(...CORNER)) / Math.hypot(...from);
+      camera.position.set(from[0] * far, from[1] * far, from[2] * far);
       controls.target.set(0, 0, tall / 2);
       controls.update();
     }

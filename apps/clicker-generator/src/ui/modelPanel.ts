@@ -493,8 +493,9 @@ export function createModelPanel(deps: ModelPanelDeps): ModelPanel {
     topColour.setValue(hex(c.colors.top));
     modelColour.setValue(hex(c.colors.model));
     bodyColour.setValue(hex(c.colors.body));
-    // The model only has a colour of its own when it stands on a plate; cut, it IS the parts.
-    modelColour.hidden = c.cutter !== 'stand';
+    // The model only has a colour of its own when it stands on a plate; cut, or set low as the
+    // button itself, it IS the parts.
+    modelColour.hidden = c.cutter !== 'stand' || !!c.stand.low;
   }
 
   return {

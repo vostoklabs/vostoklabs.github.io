@@ -7,11 +7,14 @@
 // an upload, because meshing them in the app would cost seven to ten seconds each.
 import type { ModelCutParams } from './types';
 
-export type SampleId = 'pumpkin' | 'skull' | 'ghost' | 'duck' | 'cupcake';
+export type SampleId = 'pumpkin' | 'skull' | 'ghost' | 'duck' | 'cupcake' | 'soft-heart' | 'low-poly-heart';
 
 export interface ModelSample {
   id: SampleId;
   label: string;
+  /** For a model of flat faces: edges sharper than this are drawn as edges, degrees. Absent: the
+   *  viewer's own, which rounds the shallow ones. */
+  creaseDeg?: number;
   /** What it opens with, over whatever the mode had. */
   preset: Pick<ModelCutParams, 'cutter'> & Partial<Pick<ModelCutParams, 'slice' | 'stand'>>;
 }
@@ -22,6 +25,8 @@ export const MODEL_SAMPLES: ModelSample[] = [
   { id: 'ghost', label: 'Ghost', preset: { cutter: 'stand', stand: { shape: 'circle', marginMm: 2.5 } } },
   { id: 'duck', label: 'Duck', preset: { cutter: 'stand', stand: { shape: 'circle', marginMm: 2.5 } } },
   { id: 'cupcake', label: 'Cupcake', preset: { cutter: 'slice', slice: { heightMm: 20, hideSeam: true } } },
+  { id: 'soft-heart', label: 'Soft heart', preset: { cutter: 'stand', stand: { shape: 'outline', marginMm: 0, low: true } } },
+  { id: 'low-poly-heart', label: 'Low poly heart', preset: { cutter: 'stand', stand: { shape: 'outline', marginMm: 0, low: true } }, creaseDeg: 8 },
 ];
 
 /** The one the mode opens on when nothing is loaded. */

@@ -1261,6 +1261,44 @@ const regionNames = (msg: any) => (msg ? msg.regions.map((r: any) => r.partName)
   finish(unmount);
 }
 
+/* ================================================================= Ready-made clickers */
+
+{
+  const unmount = await fresh();
+  const made = (id: string, settings: object) => ({ id, name: `Made ${id}`, picture: `${id}.webp`, project: { settings } });
+  ui().onWidth(50);
+  await clock.advance(300);
+  ui().onPackClicker(made('one', { importMode: 'text', currentText: 'One' }));
+  ui().onPackClicker(made('two', { importMode: 'text', currentText: 'Two', bodyColorRgb: [206, 32, 48], baseColorOverride: [1, 2, 3] }));
+  await clock.advance(400);
+  check('a ready-made clicker opens as a project does: its settings, and the app\'s own for the rest',
+    seen.state?.importMode === 'text' && seen.state?.bodyColorRgb.join() === '206,32,48' && seen.state?.capWidthMm === 35 && !!seen.state?.hasParts,
+    `${seen.state?.importMode}, body ${seen.state?.bodyColorRgb}, ${seen.state?.capWidthMm} mm`);
+  check('…the last one asked for wins, and its tile is marked', seen.state?.loadedSampleId === 'Made two', String(seen.state?.loadedSampleId));
+  check('…and it is put together on screen', seen.state?.view === 'assembled', String(seen.state?.view));
+  ui().onUpload(new File([new Uint8Array(8)], 'cat.png', { type: 'image/png' }));
+  await clock.advance(300);
+  check('…and an upload after it takes the mark away', seen.state?.loadedSampleId === null, String(seen.state?.loadedSampleId));
+  finish(unmount);
+}
+
+{
+  // The app opens on a sample that arrives a moment later. A clicker opened before it has stays.
+  for (const [when, prepare, wait] of [
+    ['while the opening sample downloads', () => { net.ms['default-clicker'] = 300; }, 60],
+    ['before the switch files are in', () => { net.ms['switch/'] = 300; }, 10],
+  ] as [string, () => void, number][]) {
+    const unmount = await fresh(prepare);
+    await clock.advance(wait);
+    ui().onPackClicker({ id: 'early', name: 'Early', picture: 'early.webp', project: { settings: { importMode: 'text', currentText: 'Early' } } });
+    await clock.advance(1200);
+    check(`a clicker opened ${when} is not painted over by it`,
+      seen.state?.loadedSampleId === 'Early' && seen.state?.importMode === 'text' && !JSON.stringify(seen.screen.map((p) => p.name)).includes('default-sample'),
+      `${seen.state?.loadedSampleId}; ${JSON.stringify(seen.screen.map((p) => p.name))}`);
+    finish(unmount);
+  }
+}
+
 /* ================================================================= Design size */
 
 {

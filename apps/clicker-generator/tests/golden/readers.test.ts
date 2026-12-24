@@ -52,6 +52,8 @@ const GOLDEN: Record<string, string> = {
   'sample ghost.3mf': 'a8b7805733a388b6',
   'sample duck.3mf': '4d0e65d9f03ea8ea',
   'sample cupcake.3mf': '2b8d2faa3e5cfbae',
+  'sample soft-heart.3mf': '19cdaaa9a46ea3d6',
+  'sample low-poly-heart.3mf': '69131d3223da8954',
   'binary STL': '3fde8086313eb92c',
   'ASCII STL': '3fde8086313eb92c',
   'OBJ, quads and negative indices': 'e2e9d9049a63d566',

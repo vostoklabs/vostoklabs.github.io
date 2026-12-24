@@ -396,6 +396,8 @@ export interface ClickerPart extends MeshData {
    *  flat face either; it stands on its skirt and stem (buildClicker). Absent = the group's
    *  usual orientation. */
   printUpright?: boolean;
+  /** Preview shading only: edges sharper than this are drawn as edges, degrees. Absent = 35. */
+  creaseDeg?: number;
 }
 
 /** A region with its resolved filament color, ready for the worker. */

@@ -10,6 +10,7 @@
 import { csOf, extrude, ringsOf, solidFromMesh } from '@vostok/manifold';
 import { signedArea } from '@vostok/shapes';
 import { ShapeUtils, Vector2 } from 'three';
+import { isStamp, stampMeshes, stampPeakMm, type StampTexture } from './stamps';
 import type { BlockTexture, Ring } from './types';
 
 type Wasm = any;
@@ -47,7 +48,7 @@ const tri = (t: number) => 1 - Math.abs(2 * frac(t) - 1);
  *  steepest flank under the bump is ~50°, printable on a vertical wall. */
 const bump = (d: number, r: number) => (d >= r ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * d) / r));
 
-const TEXTURES: Record<Exclude<BlockTexture, 'smooth'>, TextureSpec> = {
+const TEXTURES: Record<Exclude<BlockTexture, 'smooth' | StampTexture>, TextureSpec> = {
   // Diamond knurl: two sets of 45° grooves crossing, leaving square pyramids. The flanks are
   // 27° off vertical, so the downward-facing ones print without support.
   knurl: {
@@ -89,6 +90,7 @@ const TEXTURES: Record<Exclude<BlockTexture, 'smooth'>, TextureSpec> = {
  *  name this build does not know (an old or hand-edited project), which then builds smooth. */
 export function texturePeakMm(texture: BlockTexture | undefined): number {
   if (!texture || texture === 'smooth') return 0;
+  if (isStamp(texture)) return stampPeakMm(texture);
   return TEXTURES[texture]?.depth ?? 0;
 }
 
@@ -173,11 +175,12 @@ export interface SkinOptions {
 
 /**
  * The closed outer wall of one body outline as a triangle mesh: textured sides, chamfered top
- * and bottom edges, flat top and bottom faces. `ring` must be counter-clockwise, with every
+ * and bottom edges, flat top and bottom faces. Hearts and polka dots are not in it: they are
+ * solids of their own, which `skinShell` joins to the smooth wall. `ring` must be counter-clockwise, with every
  * corner rounded to a radius larger than the texture depth and the bottom chamfer.
  */
 export function skinMesh(ring: Ring, o: SkinOptions): { vert: Float32Array; tri: Uint32Array } {
-  const spec = o.texture === 'smooth' ? null : TEXTURES[o.texture];
+  const spec = o.texture === 'smooth' || isStamp(o.texture) ? null : TEXTURES[o.texture];
   const z0 = o.bottomZ;
   const z1 = o.rimZ;
   const bandLo = z0 + o.chamferBottom;
@@ -340,11 +343,23 @@ export function skinMesh(ring: Ring, o: SkinOptions): { vert: Float32Array; tri:
  * normal step on its way up the closing ladder.
  */
 export function skinShell(wasm: Wasm, ring: Ring, o: SkinOptions): Solid {
-  const m = skinMesh(ring, o);
+  const solidOf = (m: { vert: Float32Array; tri: Uint32Array }): Solid => {
+    try {
+      return solidFromMesh(wasm, { numProp: 3, vertProperties: m.vert, triVerts: m.tri });
+    } catch (e) {
+      throw new Error(`Body wall did not close (${(e as { code?: string }).code ?? e}).`);
+    }
+  };
+  if (!isStamp(o.texture)) return solidOf(skinMesh(ring, o));
+  const stamps = stampMeshes(ring, o.bottomZ + o.chamferBottom, o.rimZ - o.chamferTop, o.texture);
+  if (!stamps.length) throw new Error('No room on this wall for its texture.');
+  const pieces: Solid[] = [];
   try {
-    return solidFromMesh(wasm, { numProp: 3, vertProperties: m.vert, triVerts: m.tri });
-  } catch (e) {
-    throw new Error(`Body wall did not close (${(e as { code?: string }).code ?? e}).`);
+    pieces.push(solidOf(skinMesh(ring, o)));
+    for (const m of stamps) pieces.push(solidOf(m));
+    return wasm.Manifold.union(pieces);
+  } finally {
+    for (const p of pieces) p.delete();
   }
 }
 

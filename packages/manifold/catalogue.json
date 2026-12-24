@@ -5,6 +5,7 @@
     { "name": "Mesh to solid", "category": "engine", "use": ["solidFromMesh", "warp"], "for": "Turn a triangle mesh you built into a manifold solid, or move every vertex of a solid, without the leak the glue leaves when the mesh does not close or the move fails: the failure is thrown, never left in the heap or handed back as an empty solid." },
     { "name": "Disposal scope", "category": "engine", "use": ["withScope"], "for": "Run a rebuild and free every manifold object it kept afterwards, even when it throws, so the WASM heap does not grow on every slider step." },
     { "name": "Chamfer cutter", "category": "engine", "use": ["chamferCutter"], "for": "The solid that chamfers the top or bottom edge of an extruded footprint when it is subtracted: one sloped face from a scaled extrusion, not a staircase, freeing everything it makes on the way." },
+    { "name": "Curved wall", "category": "engine", "use": ["loftSolid"], "with": ["bendSteps"], "for": "Outlines stacked at heights and joined into one closed solid: a wall with a round foot and a soft rim, a bowl, a lid. bendSteps gives the steps of a quarter round." },
     { "name": "Sphere cut on a mesh", "category": "engine", "use": ["carveSphere"], "for": "Take a small sphere out of a closed triangle mesh, mesh in and mesh out, freeing everything on the way: the void watermark cut on a finished file, when the solid it came from is gone." }
   ]
 }

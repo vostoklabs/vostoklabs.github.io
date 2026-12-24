@@ -30,6 +30,15 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-24',
+    changes: [
+      { kind: 'added', text: "Valentine's Day samples." },
+      { kind: 'added', text: 'Ready-made Valentine clickers.' },
+      { kind: 'added', text: 'Textures: hearts and polka dots.' },
+      { kind: 'added', text: '3D model: a soft heart and a low poly heart.' },
+    ],
+  },
+  {
     date: '2026-11-29',
     changes: [
       { kind: 'added', text: 'Blocks: wider, longer or taller keycaps.' },

@@ -16,9 +16,9 @@ export const CHRISTMAS: Pack = {
   name: 'Christmas',
   blurb: 'Christmas artwork: a tree, a snowman, a gift and the rest.',
   dir: 'christmas',
-  // 15 November to 6 January: the run-up, the holidays and twelfth night. Wraps the new year.
-  // It never overlaps Halloween's season, so at most one pack leads at a time.
-  season: { from: '11-15', to: '01-06' },
+  // 15 November to 23 December, the weeks presents are made in; Valentine's Day leads from the
+  // 24th. It never overlaps another pack's season, so at most one pack leads at a time.
+  season: { from: '11-15', to: '12-23' },
 
   // No base shapes: the shape picker skips a pack without any.
   shapes: [],

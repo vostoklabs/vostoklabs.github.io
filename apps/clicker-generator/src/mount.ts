@@ -27,7 +27,7 @@ import {
   undoHistory,
 } from '@vostok/ui-kit';
 import './style.css';
-import { createViewer, type SectionAxis } from './viewer/viewer';
+import { createViewer, type SectionAxis, type Side } from './viewer/viewer';
 import { mountPlatePicker } from '@vostok/plates';
 import { downloadFile } from '@vostok/export';
 import { BLANK_COVER, exportToHost, modelExport, type HostLink, type HostModelExportOptions } from '@vostok/export/makerlab';
@@ -57,6 +57,7 @@ import { clampDesignScale, TEXT_SCALE_MIN } from './geometry/sizeLimits';
 import { HOLD_SCALE_MAX, holdMm, holdScale, pictureMmOf, roundShare } from './geometry/pictureHold';
 import { FIT_TEST_FONT_ID, FIT_TEST_STEP_MM, fitTestLabel, fitTestLadder } from './geometry/fitStrip';
 import { openSvgPreview } from './ui/svgPreview';
+import type { PackClicker } from './packs';
 import { allShapes, findShape, loadPackShapes } from './shapes/directory';
 // The shape editor, a paid feature fenced in src/pro/, is imported dynamically from
 // `virtual:shape-editor` inside `openShapeEditorForState`, behind `__SHAPE_EDITOR__`.
@@ -127,6 +128,9 @@ const MAKERLAB_LINK: HostLink<HostModelExportOptions> = {
   connect: () => initMakerlab(),
   send: (options) => sdkExport(options),
 };
+
+/** The side a pack's ready-made clicker opens from: the front, a little to the right, from above. */
+const PACK_CLICKER_SIDE: Side = [0.2, -1, 1];
 
 /**
  * Builds the generator into `container` and returns its teardown.
@@ -571,6 +575,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   let latestLoopBase: LoopBase | null = null;
   let assetsReady = false;
   let defaultClickerLoaded = false;
+  /** A project or a ready-made clicker has been opened: the sample the app opens on, still on its
+   *  way in, gives way to it. */
+  let projectOpened = false;
   /** What Export exports: the build on screen, once it has landed (export/shownBuild.ts). Every
    *  message to the worker goes through `send()` and every reply through `worker.onmessage`, so
    *  it sees each build go out and come back. */
@@ -876,6 +883,27 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       // could name it from here).
       pendingSampleLoadName = label ?? null;
       openWizard(load);
+    },
+    onPackClicker: (clicker) => {
+      // One at a time, and only the last one asked for: opening one waits on its font.
+      packClicker = clicker;
+      packClickerDone = packClickerDone.then(async () => {
+        if (packClicker !== clicker) return;
+        const mode = clicker.project.settings.importMode as UiState['importMode'];
+        if (store.get().designView && !hasDesignView(mode)) showDesignView(false);
+        // Shown finished, and from the front: words read, and a heart is a heart.
+        if (store.get().view !== 'assembled') setViewMode('assembled');
+        pendingReframe = true;
+        pendingSide = PACK_CLICKER_SIDE;
+        store.set({ selectedParts: [] });
+        await applyProject({ version: PROJECT_VERSION, ...clicker.project });
+        pendingSampleLoadName = clicker.name;
+      }).catch((err) => {
+        console.error('[pack clicker]', err);
+        pendingReframe = false;
+        pendingSide = undefined;
+        store.set({ ...notBuilding(), status: 'Could not open that clicker.' });
+      });
     },
     onCustomColor: (hex) => rememberColour(hexToRgb(hex)),
     onAdjustImage: () => {
@@ -2173,6 +2201,11 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
      cleared on cancel), never left standing: otherwise an unrelated slider tweak two minutes
      later would inherit a stale sample name. */
   let pendingSampleLoadName: string | null = null;
+  /** The side the next re-frame is seen from, when it is not the usual corner. */
+  let pendingSide: Side | undefined;
+  /* The ready-made clicker asked for last, and the opening of the ones before it. */
+  let packClicker: PackClicker | null = null;
+  let packClickerDone: Promise<void> = Promise.resolve();
   /* Set when switching TO icon mode silently swaps an Outline base for Circle
      (`buildParamsFor`'s `effectiveBaseShape`) — icons are line art, not a filled region, so an
      Outline base would trace to a broken ring. Surfaced once, on the build that switch
@@ -2250,6 +2283,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
 
   // Load Vostok Labs logo sample on startup
   SAMPLES[0].load().then((img) => {
+    if (projectOpened) return;
     originalImage = img;
     if (assetsReady && !defaultClickerLoaded) {
       reprocess();
@@ -2688,7 +2722,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
             store.set({ currentIconName: first.name });
           }
         }
-        if (isInitialLoad) {
+        if (isInitialLoad && !projectOpened) {
           loadDefaultClicker();
         } else {
           reprocess();
@@ -2725,8 +2759,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           // Re-frame the camera only when the SUBJECT changed (a new image, icon, SVG, or a
           // different import mode). Editing what is already on screen — the text, the font,
           // the legend size — must leave the view exactly where the user put it.
-          viewer.setParts(msg.parts, !pendingReframe, latestLoopBase);
+          viewer.setParts(msg.modelMeta ? modelMode.shaded(msg.parts) : msg.parts, !pendingReframe, latestLoopBase, pendingSide);
           pendingReframe = false;
+          pendingSide = undefined;
           viewer.setView(store.get().view);
           // Seat one preview switch per (clamped) placement the geometry was built around.
           viewer.setSwitchPlacements(latestSwitchPlacements);
@@ -2810,7 +2845,9 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
             : msg.modelMeta
               ? modelMode.cleanStatus(msg.modelMeta)
               : pendingSampleLoadName
-                ? `Sample: ${pendingSampleLoadName}. Drop your own image to replace it.`
+                ? store.get().importMode === 'image'
+                  ? `Sample: ${pendingSampleLoadName}. Drop your own image to replace it.`
+                  : `Sample: ${pendingSampleLoadName}. Change anything you like.`
                 : '',
           // The build's notes are what the stage's message button shows as a warning.
           statusWarnText: showingFitTest ? store.get().statusWarnText : notes.join(' · '),
@@ -2819,7 +2856,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
           // marked before untouched instead of clearing it every rebuild (audit #2).
           ...(pendingSampleLoadName ? { loadedSampleId: pendingSampleLoadName } : {}),
         });
-        pendingSampleLoadName = null;
+        // A ready-made clicker with a cap colour of its own is built twice: the name is for the last.
+        if (!onScreen.designsInFlight) pendingSampleLoadName = null;
         isInitialLoad = false;
 
         // After a re-trace, the first build becomes the new undo baseline.
@@ -2893,6 +2931,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       const response = await fetch(base + 'assets/default-clicker.json');
       if (!response.ok) throw new Error('Failed to fetch default clicker asset');
       const serializedParts = await response.json();
+      if (projectOpened) return;
       const parts: ClickerPart[] = serializedParts.map((p: any) => ({
         kind: p.kind,
         group: p.group,
@@ -3913,6 +3952,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // Its settings land across several awaits (a font, the picture, a pack shape), so Export
     // waits for the build they end in rather than taking what was on screen before.
     const release = holdDesign();
+    projectOpened = true;
     try {
       exitFitTest();
       store.set({ building: true, status: 'Loading project…' });

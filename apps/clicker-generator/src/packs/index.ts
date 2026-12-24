@@ -12,18 +12,19 @@ import { loadUrlToImage, parseSvg, type RgbaImage } from '@vostok/trace';
 import type { RegionSet, Ring } from '../types';
 import { CHRISTMAS } from './christmas';
 import { HALLOWEEN } from './halloween';
-import { orderPacks, type Pack, type PackDesign, type PackShape } from './types';
+import { orderPacks, type Pack, type PackClicker, type PackDesign, type PackShape } from './types';
+import { VALENTINE } from './valentine';
 
 export * from './types';
 
 /** Every pack the app ships. Order here is the fallback order; `orderedPacks()` puts the
  *  one that is in season first. */
-export const PACKS: Pack[] = [CHRISTMAS, HALLOWEEN];
+export const PACKS: Pack[] = [CHRISTMAS, HALLOWEEN, VALENTINE];
 
 /** Packs with at least one asset wired up. A manifest whose files have not been added yet is
  *  a placeholder, and a placeholder must not put an empty group in a picker. */
 export function availablePacks(): Pack[] {
-  return PACKS.filter((p) => p.shapes.length > 0 || p.designs.length > 0);
+  return PACKS.filter((p) => p.shapes.length > 0 || p.designs.length > 0 || !!p.clickers?.length);
 }
 
 /** In-season first, then the declared order. Ordering only — nothing is ever hidden. */
@@ -48,7 +49,7 @@ export function resolveShape(token: string): { pack: Pack; shape: PackShape } | 
 }
 
 /** URL of one of a pack's files. */
-export function packAssetUrl(pack: Pack, kind: 'shapes' | 'designs', file: string): string {
+export function packAssetUrl(pack: Pack, kind: 'shapes' | 'designs' | 'clickers', file: string): string {
   return assetUrl(`assets/packs/${pack.dir}/${kind}/${kind === 'designs' ? shippedPicture(file) : file}`);
 }
 
@@ -95,6 +96,11 @@ export function designUrl(pack: Pack, design: PackDesign): string {
   return packAssetUrl(pack, 'designs', design.file);
 }
 
+/** The picture of one of a pack's ready-made clickers. */
+export function clickerUrl(pack: Pack, clicker: PackClicker): string {
+  return packAssetUrl(pack, 'clickers', clicker.picture);
+}
+
 /** A VECTOR pack design: the same `RegionSet` an uploaded SVG produces, so every colour
  *  control, the palette and the export behave identically. */
 export async function loadDesign(pack: Pack, design: PackDesign): Promise<{ svgText: string; regionSet: RegionSet }> {
@@ -118,7 +124,7 @@ export function loadDesignImage(pack: Pack, design: PackDesign): Promise<RgbaIma
   return loadUrlToImage(designUrl(pack, design));
 }
 
-/** Every design in every available pack, in the same order the packs are offered. */
+/** Every available pack with a design or a ready-made clicker, in the order the packs are offered. */
 export function orderedDesignPacks(now: Date = new Date()): Pack[] {
-  return orderedPacks(now).filter((p) => p.designs.length > 0);
+  return orderedPacks(now).filter((p) => p.designs.length > 0 || !!p.clickers?.length);
 }

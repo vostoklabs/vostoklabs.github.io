@@ -508,7 +508,7 @@ export function loadedSymbols(raw: unknown): Record<string, BlockSymbol> | undef
 
 const LAYOUTS: readonly BlockLayout[] = ['row', 'column', 'grid', 'wasd', 'arrows', 'custom'];
 const STYLES: readonly BlockStyle[] = ['walls', 'open'];
-const TEXTURES: readonly BlockTexture[] = ['smooth', 'knurl', 'ribs', 'flutes', 'dots', 'chevron'];
+const TEXTURES: readonly BlockTexture[] = ['smooth', 'knurl', 'ribs', 'flutes', 'dots', 'chevron', 'hearts', 'polka'];
 
 /** What a saved project may set for blocks. */
 export type LoadedBlocks = Partial<BlockState & BlockSizeState & {

@@ -34,6 +34,10 @@ const { readModel } = await import('@vostok/export/read');
 const { buildClicker } = await import('../src/geometry/buildClicker.ts');
 const { HALLOWEEN } = await import('../src/packs/halloween.ts');
 const { CHRISTMAS } = await import('../src/packs/christmas.ts');
+const { VALENTINE } = await import('../src/packs/valentine.ts');
+const { coerceSettings, SAVED_SETTINGS } = await import('../src/settings.ts');
+const { loadedBlocks } = await import('../src/geometry/blockLayout.ts');
+const { MODEL_SAMPLES } = await import('../src/model/samples.ts');
 const { designIsVector, inSeason, orderPacks, packFold } = await import('../src/packs/types.ts');
 const { PACKS, orderedDesignPacks } = await import('../src/packs/index.ts');
 const { SAMPLES } = await import('../src/image/sample.ts');
@@ -275,7 +279,7 @@ check(
   HALLOWEEN.designs.length > 0,
   `${HALLOWEEN.designs.length} design(s)`,
 );
-for (const pack of [HALLOWEEN, CHRISTMAS]) for (const d of pack.designs) {
+for (const pack of PACKS) for (const d of pack.designs) {
   const design = { ...d, id: `${pack.id}/${d.id}` };
   const file = join(appDir, 'public/assets/packs', pack.dir, 'designs', design.file);
   const there = existsSync(file);
@@ -300,20 +304,22 @@ for (const pack of [HALLOWEEN, CHRISTMAS]) for (const d of pack.designs) {
   );
 }
 
-// ---------------------------------------------------------------- the Christmas pack
+// ---------------------------------------------------------------- the Christmas and Valentine packs
 
-check('PACKS holds Christmas then Halloween', PACKS.map((p) => p.id).join() === 'christmas,halloween', PACKS.map((p) => p.id).join());
-check('Christmas has fifteen designs', CHRISTMAS.designs.length === 15, `${CHRISTMAS.designs.length}`);
-check('Christmas has no base shapes', CHRISTMAS.shapes.length === 0, `${CHRISTMAS.shapes.length}`);
-check(
-  'Christmas design ids are unique inside the pack',
-  new Set(CHRISTMAS.designs.map((d) => d.id)).size === CHRISTMAS.designs.length,
-  CHRISTMAS.designs.map((d) => d.id).join(', '),
-);
+check('PACKS holds Christmas, Halloween, then Valentine', PACKS.map((p) => p.id).join() === 'christmas,halloween,valentine', PACKS.map((p) => p.id).join());
+for (const pack of [CHRISTMAS, VALENTINE]) {
+  check(`${pack.id}: fifteen designs`, pack.designs.length === 15, `${pack.designs.length}`);
+  check(`${pack.id}: no base shapes`, pack.shapes.length === 0, `${pack.shapes.length}`);
+  check(
+    `${pack.id}: design ids are unique inside the pack`,
+    new Set(pack.designs.map((d) => d.id)).size === pack.designs.length,
+    pack.designs.map((d) => d.id).join(', '),
+  );
+}
 /* The picker knows the loaded sample by its NAME, across every grid, so a name shared by two
    tiles would mark both and open the wrong group. */
 {
-  const names = [...PACKS.flatMap((p) => p.designs.map((d) => d.name)), ...SAMPLES.map((s) => s.name)];
+  const names = [...PACKS.flatMap((p) => [...p.designs, ...(p.clickers ?? [])].map((d) => d.name)), ...SAMPLES.map((s) => s.name)];
   const dupes = names.filter((n, i) => names.indexOf(n) !== i);
   check('every sample name is unique across every pack and the stock samples', dupes.length === 0, dupes.join(', ') || `${names.length} names`);
 }
@@ -360,40 +366,66 @@ function paletteAlphaAt(buf: Buffer, x: number, y: number): number {
   }
   return trns?.[row[x]] ?? 255;
 }
-{
+/** The drawings that are see-through in their middle: the ring, and the space between two cherries. */
+const OPEN_MIDDLE = ['wreath', 'cherries'];
+for (const pack of [CHRISTMAS, VALENTINE]) {
   let total = 0;
-  for (const d of CHRISTMAS.designs) {
-    const buf = readFileSync(join(appDir, 'public/assets/packs', CHRISTMAS.dir, 'designs', d.file));
+  for (const d of pack.designs) {
+    const buf = readFileSync(join(appDir, 'public/assets/packs', pack.dir, 'designs', d.file));
     total += buf.length;
     const f = pngFacts(buf);
-    check(`christmas/${d.id}: under 20,000 bytes`, buf.length < 20_000, `${buf.length} B`);
+    check(`${pack.id}/${d.id}: under 20,000 bytes`, buf.length < 20_000, `${buf.length} B`);
     check(
-      `christmas/${d.id}: square and at most 1100 px (the loader never shrinks it)`,
+      `${pack.id}/${d.id}: square and at most 1100 px (the loader never shrinks it)`,
       f.width === f.height && f.width > 0 && f.width <= 1100,
       `${f.width} x ${f.height}`,
     );
     check(
-      `christmas/${d.id}: a palette PNG with a hard edge (alpha only 0 or 255)`,
+      `${pack.id}/${d.id}: a palette PNG with a hard edge (alpha only 0 or 255)`,
       f.colourType === 3 && f.depth === 8 && !!f.trns && f.trns.includes(0) && f.trns.every((a) => a === 0 || a === 255),
       `colour type ${f.colourType}, depth ${f.depth}, tRNS ${f.trns ? f.trns.join(' ') : 'none'}`,
     );
     const w = f.width - 1, mid = Math.floor(f.width / 2);
     const corners = [[0, 0], [w, 0], [0, w], [w, w]].map(([x, y]) => paletteAlphaAt(buf, x, y));
-    check(`christmas/${d.id}: its corners are transparent`, corners.every((a) => a === 0), corners.join(' '));
-    // The wreath is a ring: the hole in it is see-through, and every other drawing covers its middle.
+    check(`${pack.id}/${d.id}: its corners are transparent`, corners.every((a) => a === 0), corners.join(' '));
     const centre = paletteAlphaAt(buf, mid, mid);
-    check(`christmas/${d.id}: its centre pixel is ${d.id === 'wreath' ? 'transparent (the hole in the ring)' : 'drawn'}`,
-      centre === (d.id === 'wreath' ? 0 : 255), `alpha ${centre}`);
+    check(`${pack.id}/${d.id}: its centre pixel is ${OPEN_MIDDLE.includes(d.id) ? 'transparent' : 'drawn'}`,
+      centre === (OPEN_MIDDLE.includes(d.id) ? 0 : 255), `alpha ${centre}`);
   }
-  check('the Christmas designs together are under 200,000 bytes', total < 200_000, `${total} B`);
+  check(`the ${pack.id} designs together are under 200,000 bytes`, total < 200_000, `${total} B`);
+}
+
+// ---------------------------------------------------------------- the ready-made clickers
+
+/* A ready-made clicker opens as a saved project does, so what the loader would drop or hold to a
+   range is a mistake in the pack, and a silent one: the clicker opens, only not as drawn. */
+for (const pack of PACKS) for (const c of pack.clickers ?? []) {
+  const name = `${pack.id}/clickers/${c.id}`;
+  const file = join(appDir, 'public/assets/packs', pack.dir, 'clickers', c.picture);
+  check(`${name}: its picture is on disk and light`, existsSync(file) && readFileSync(file).length < 20_000, c.picture);
+  const given = c.project.settings as Record<string, unknown>;
+  const stray = Object.keys(given).filter((k) => !(SAVED_SETTINGS as readonly string[]).includes(k));
+  check(`${name}: every setting is one a project saves`, stray.length === 0, stray.join(', ') || Object.keys(given).join(', '));
+  const read = coerceSettings(given);
+  const blocks = loadedBlocks(given) as Record<string, unknown>;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const changed = Object.keys(given).filter((k) => !same(read[k], given[k]) || (k in blocks && !same(Object.keys(blocks[k] as object), Object.keys(given[k] as object))));
+  check(`${name}: the loader keeps every setting as it is written`, changed.length === 0, changed.join(', ') || 'unchanged');
+  if (given.importMode === 'model') {
+    // The model suite builds each sample at its own preset: the same cut here is the one it checks.
+    const sample = MODEL_SAMPLES.find((m) => m.id === c.project.model?.sample);
+    const cut = given.modelCut as Record<string, unknown>;
+    check(`${name}: cut from a sample the app has, the way that sample opens`,
+      !!sample && Object.entries(sample.preset).every(([k, v]) => same(cut[k], v)), JSON.stringify(sample?.preset));
+  }
 }
 
 /* The seasons, and the rule the sample groups follow: in-season pack first and open, every
    other pack folded in declared order. Fixed dates, local time, as `inSeason` reads them. */
 const on = (y: number, m: number, d: number) => new Date(y, m - 1, d);
 for (const [date, yes] of [
-  [on(2026, 11, 15), true], [on(2026, 11, 16), true], [on(2026, 12, 25), true], [on(2027, 1, 2), true], [on(2027, 1, 6), true],
-  [on(2026, 11, 14), false], [on(2027, 1, 7), false], [on(2027, 6, 15), false], [on(2026, 11, 3), false], [on(2026, 10, 31), false],
+  [on(2026, 11, 15), true], [on(2026, 11, 16), true], [on(2026, 12, 23), true],
+  [on(2026, 11, 14), false], [on(2026, 12, 24), false], [on(2027, 1, 2), false], [on(2027, 6, 15), false], [on(2026, 11, 3), false], [on(2026, 10, 31), false],
 ] as [Date, boolean][]) {
   check(`Christmas in season on ${date.toDateString()}: ${yes}`, inSeason(CHRISTMAS, date) === yes, String(inSeason(CHRISTMAS, date)));
 }
@@ -406,13 +438,19 @@ check('Halloween out of season on 3 November', !inSeason(HALLOWEEN, on(2026, 11,
   }
   check('over every day of 2028, at most one pack is in season', both === 0, `${both} day(s) with two`);
 }
+for (const [date, yes] of [
+  [on(2026, 12, 23), false], [on(2026, 12, 24), true], [on(2027, 1, 2), true], [on(2027, 2, 14), true], [on(2027, 2, 15), false],
+] as [Date, boolean][]) {
+  check(`Valentine's in season on ${date.toDateString()}: ${yes}`, inSeason(VALENTINE, date) === yes, String(inSeason(VALENTINE, date)));
+}
 for (const [date, order, folds] of [
-  [on(2026, 11, 16), 'christmas,halloween', 'open,closed'],
-  [on(2026, 11, 3), 'christmas,halloween', 'closed,closed'],
-  [on(2026, 12, 25), 'christmas,halloween', 'open,closed'],
-  [on(2027, 1, 2), 'christmas,halloween', 'open,closed'],
-  [on(2027, 6, 15), 'christmas,halloween', 'closed,closed'],
-  [on(2026, 10, 31), 'halloween,christmas', 'open,closed'],
+  [on(2027, 2, 1), 'valentine,christmas,halloween', 'open,closed,closed'],
+  [on(2026, 11, 16), 'christmas,halloween,valentine', 'open,closed,closed'],
+  [on(2026, 11, 3), 'christmas,halloween,valentine', 'closed,closed,closed'],
+  [on(2026, 12, 24), 'valentine,christmas,halloween', 'open,closed,closed'],
+  [on(2027, 1, 2), 'valentine,christmas,halloween', 'open,closed,closed'],
+  [on(2027, 6, 15), 'christmas,halloween,valentine', 'closed,closed,closed'],
+  [on(2026, 10, 31), 'halloween,christmas,valentine', 'open,closed,closed'],
 ] as [Date, string, string][]) {
   const packs = orderedDesignPacks(date);
   const got = packs.map((p) => p.id).join();

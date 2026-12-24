@@ -5,8 +5,8 @@ export type Ring = [number, number][];
 
 /** Letter blocks: walls between the keys, or none. */
 export type BlockStyle = 'walls' | 'open';
-/** Letter blocks: what the outside of the body looks like. */
-export type BlockTexture = 'smooth' | 'knurl' | 'ribs' | 'flutes' | 'dots' | 'chevron';
+/** What the outside of the body looks like. */
+export type BlockTexture = 'smooth' | 'knurl' | 'ribs' | 'flutes' | 'dots' | 'chevron' | 'hearts' | 'polka';
 /** Letter blocks: the keycap on every key, one of the Keycap generator's three MX 1u caps. */
 export type BlockKeycap = 'standard' | 'low' | 'thocky';
 

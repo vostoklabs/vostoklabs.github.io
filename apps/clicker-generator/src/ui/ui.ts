@@ -59,6 +59,7 @@ import { LUCIDE_ICONS, buildSvg, svgDataUrl } from '../image/lucideIcons';
 import { CHANGELOG } from '../changelog';
 import { entryForState, findShape, loadPackShapes, type ShapeEntry } from '../shapes/directory';
 import { sampleGroups } from './sampleGroups';
+import type { PackClicker } from '../packs';
 import { openShapePicker } from './shapePicker';
 import {
   STEM_FIT_MAX_MM, STEM_FIT_MIN_MM, STEM_FIT_STEP_MM, STEM_OUTER_MAX_MM, STEM_OUTER_MIN_MM, STEM_OUTER_STEP_MM,
@@ -398,6 +399,8 @@ export interface UiCallbacks {
    *  closure back to the bundled gallery, which a pack design's `() => loadDesignImage(...)`
    *  closure can never match. */
   onSample(load: () => Promise<RgbaImage>, label?: string): void;
+  /** Open one of a pack's ready-made clickers. */
+  onPackClicker(clicker: PackClicker): void;
   /** Reopen the prepare-image wizard on the picture that is loaded. */
   onAdjustImage(): void;
   /** A picture chosen for the underside of the base (a first one, or a replacement). */
@@ -1220,7 +1223,7 @@ export function createUi(
      The groups, their order and how each starts (open or folded) are `sampleGroups()`. */
   // Every sample/pack grid, so the loaded one can be marked regardless of which grid it lives
   // in — `mount.ts` knows only the id (audit #2), not which grid holds it.
-  const sampleGrids = sampleGroups((load, label) => cb.onSample(load, label));
+  const sampleGrids = sampleGroups((load, label) => cb.onSample(load, label), (clicker) => cb.onPackClicker(clicker));
   $('sampleGridMount').append(...sampleGrids);
 
   /** Mark the tile for whatever is loaded — id `null` clears every grid, an id with no
@@ -1778,6 +1781,8 @@ export function createUi(
     { value: 'flutes', label: 'Fluted' },
     { value: 'dots', label: 'Dots' },
     { value: 'chevron', label: 'Chevron' },
+    { value: 'hearts', label: 'Hearts' },
+    { value: 'polka', label: 'Polka dots' },
   ];
   const blockTextureCtl = segmentedControl<BlockTexture>({
     label: 'Outside texture',

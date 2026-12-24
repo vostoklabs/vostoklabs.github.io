@@ -9,7 +9,7 @@
 // The plate is filled solid down to the post's bottom (switchKit rule 1), unlike the image
 // clicker's cap, which is a thin plate and a skirt printed face-down. A cap with a model on it
 // prints upright, and a solid underside is a flat face on the bed instead of a long bridge.
-import { csOf, extrude, ringsOf } from '@vostok/manifold';
+import { bendSteps, csOf, extrude, loftSolid, ringsOf, type Step } from '@vostok/manifold';
 import type { ModelCutParams } from './types';
 import {
   HEAVY_TOP_GRAMS, MIN_WALL, SOCKET_FLOOR, SWITCH_CLEARANCE, buryIdentityVoidsPlan, gramsOf,
@@ -26,6 +26,12 @@ type Section = any;
 const PLATE = 2.3;
 /** The base's wall round the well, mm: the image clicker's bezel. */
 const BEZEL = 2.6;
+/** Low: how far the plate reaches into the well at rest, so it cannot tip out, and stands over the
+ *  rim, mm. */
+const LOW_IN = 2;
+const LOW_OUT = 0.6;
+/** Low: solid left over the switch's room, mm. */
+const LOW_ROOF = 1.4;
 
 export function cutStand(
   wasm: Wasm,
@@ -96,12 +102,14 @@ export function cutStand(
   }
 
   // ---- Heights, in S (plate plane 0) ----
-  const plateTop = kit.postTop + PLATE; // the model stands here
-  const rim = plateTop - Math.max(0, p.travel); // proud by the travel: flush when pressed
+  const switchAt = { x: cx + p.switchNudge.x, y: cy + p.switchNudge.y };
+  const low = p.stand.low ? lowPlateTop(wasm, sc, kit, standing, p, switchAt) : null;
+  const plateTop = low ?? kit.postTop + PLATE; // the model stands here
+  // Proud by the travel: flush when pressed. Low: the model is what stands proud.
+  const rim = low === null ? plateTop - Math.max(0, p.travel) : plateTop - LOW_OUT;
   const bottomS = kit.socketBottom - SOCKET_FLOOR;
   const pose: SwitchPose = {
-    x: cx + p.switchNudge.x,
-    y: cy + p.switchNudge.y,
+    ...switchAt,
     z: -plateTop,
     rotation: p.switchNudge.rotation,
   };
@@ -111,15 +119,17 @@ export function cutStand(
   // ---- The cap: solid plate down to the post's bottom, pocket cut, post added ----
   const post = postSolid(wasm, sc, kit, p.stemFitMm, p.stemOuterMm);
   if (!post.applied) warnings.push('Switch stem fit could not be applied. The stem prints as designed.');
-  const cap = sc.keep(
-    sc.keep(at(plate, kit.postBottom, plateTop).subtract(place(sc, movingPocket(wasm, sc, kit, p.travel), pose)))
-      .add(place(sc, post.solid, pose)),
-  );
+  // Low: the switch's room and the post go on up into the model, so the two are one piece.
+  const under = low === null
+    ? at(plate, kit.postBottom, plateTop)
+    : sc.keep(at(plate, kit.postBottom, plateTop + 0.05).add(standing));
+  const pocket = place(sc, movingPocket(wasm, sc, kit, p.travel), pose);
+  const cap = sc.keep(sc.keep(under.subtract(pocket)).add(place(sc, post.solid, pose)));
 
   // ---- The base: bezel round a well, socket, identity voids ----
   const wellCs = sc.keep(plate.offset(tol, 'Round', 2, 32));
   const outerCs = sc.keep(wellCs.offset(BEZEL, 'Round', 2, 32));
-  const block = at(outerCs, bottomS, rim);
+  const block = low === null ? at(outerCs, bottomS, rim) : softBlock(wasm, sc, outerCs, pose.z + bottomS, pose.z + rim);
   const well = at(wellCs, 0, rim + 1);
   const socket = place(sc, socketCutter(sc, kit, p.socketFitPct), pose);
   const clearance = place(sc, switchBody(wasm, sc, kit), pose);
@@ -129,7 +139,7 @@ export function cutStand(
     warnings.push(`Provenance: ${marks.voids.length} of ${marks.attempted} identity marks landed.`);
   }
 
-  const grams = gramsOf(cap) + gramsOf(standing);
+  const grams = gramsOf(cap) + (low === null ? gramsOf(standing) : 0);
   if (grams > HEAVY_TOP_GRAMS) {
     warnings.push(
       `The model and plate weigh about ${grams.toFixed(0)} g — a light switch may not push them back up. `
@@ -140,7 +150,7 @@ export function cutStand(
   return {
     pieces: [
       { solid: cap, name: 'top-base', moving: true, color: p.colors.top },
-      { solid: standing, name: 'top-model', moving: true, color: p.colors.model },
+      ...(low === null ? [{ solid: standing, name: 'top-model', moving: true, color: p.colors.model }] : []),
       { solid: body, name: 'base-body', moving: false, color: p.colors.body },
     ],
     pose,
@@ -152,6 +162,29 @@ export function cutStand(
     hideSeam: false,
     movingGrams: grams,
   };
+}
+
+/** The lowest the plate can be with the switch's room reaching up into the model, in S: null when
+ *  that is no lower than the plate every other model gets. */
+function lowPlateTop(wasm: Wasm, sc: Scope, kit: SwitchKit, model: Solid, p: ModelCutParams, at: { x: number; y: number }): number | null {
+  // The room, with the roof it needs over it, from where the plate ends.
+  const room = sc.keep(movingPocket(wasm, sc, kit, p.travel).translate([0, 0, LOW_ROOF]));
+  for (let top = kit.postBottom + LOW_IN + LOW_OUT; top < kit.postTop + PLATE - 0.2; top += 0.2) {
+    const over = sc.keep(room.trimByPlane([0, 0, 1], top + 0.05));
+    const lacks = sc.keep(place(sc, over, { ...at, z: -top, rotation: p.switchNudge.rotation }).subtract(model));
+    if (lacks.volume() < 0.5) return top;
+  }
+  return null;
+}
+
+/** A base's outside: a round foot small enough to print on, straight up, over a soft rim. */
+function softBlock(wasm: Wasm, sc: Scope, outline: Section, z0: number, z1: number): Solid {
+  const steps: Step[] = [...bendSteps([1.2, z0], [0, z0 + 3], 'start', 42), ...bendSteps([0, z1 - 1.5], [1.1, z1], 'end', 0, 6)];
+  const levels = steps.map(([inset, z]) => {
+    const rings = ringsOf(sc.keep(sc.keep(outline.offset(-inset, 'Round', 2, 48)).simplify(0.012)));
+    return { ring: rings.reduce((a, b) => (ringArea(b) > ringArea(a) ? b : a)), z };
+  });
+  return sc.keep(loftSolid(wasm, levels));
 }
 
 function ringArea(r: [number, number][]): number {

@@ -281,7 +281,7 @@ export function createModelMode(deps: ModelModeDeps) {
         flattenMm: null,
         cutter: preset?.cutter ?? 'slice',
         slice: preset?.slice ?? { heightMm: null, hideSeam: true },
-        stand: preset?.stand ?? c.stand,
+        stand: preset?.stand ?? { shape: c.stand.shape, marginMm: c.stand.marginMm },
         button: { ...c.button, x: null, y: null },
         switchNudge: { x: 0, y: 0, rotation: 0 },
         buttons: 1,
@@ -367,7 +367,7 @@ export function createModelMode(deps: ModelModeDeps) {
           if (inflight[cutter] === key) inflight[cutter] = null;
           if (token !== modelToken || store.get().importMode !== 'model') return;
           results[cutter] = { key, warnings: r.warnings };
-          const src = viewer.renderThumbnail(PICTURE_PX, r.parts);
+          const src = viewer.renderThumbnail(PICTURE_PX, shaded(r.parts));
           if (src) {
             panel.setPicture(cutter, src);
             pictureKeys[cutter] = key;
@@ -588,8 +588,15 @@ export function createModelMode(deps: ModelModeDeps) {
     return Promise.resolve();
   }
 
+  /** The parts as the loaded model is to be drawn: a low poly sample keeps its shallow edges. */
+  function shaded(parts: ClickerPart[]): ClickerPart[] {
+    const creaseDeg = loaded?.sample ? sampleById(loaded.sample)?.creaseDeg : undefined;
+    return creaseDeg ? parts.map((p) => ({ ...p, creaseDeg })) : parts;
+  }
+
   return {
     panel,
+    shaded,
     enter,
     build,
     loadFile,

@@ -100,6 +100,10 @@ export interface ModelCutParams {
     shape: PlateShape;
     /** Plate edge beyond the model's footprint, mm. */
     marginMm: number;
+    /** The model is the button itself: it sits as low as it can, the switch reaching up inside it,
+     *  in a base with a soft foot and rim. For a flat-backed model with room for the switch's top;
+     *  one without keeps the plate it needs. Absent = on its plate, clear of the switch. */
+    low?: boolean;
   };
   button: {
     shape: ButtonShape;

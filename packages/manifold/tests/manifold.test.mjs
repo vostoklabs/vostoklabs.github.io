@@ -309,6 +309,18 @@ for (const [name, file] of BUILDS) {
   offAxis.delete();
 }
 
+// A bowl through the loft: up the outside, over the rim, down the inside, a hole through its floor.
+{
+  const wasm = await (await import(pathToFileURL(BUILDS[0][1]).href)).default();
+  wasm.setup();
+  const sq = (h) => [[-h, -h], [h, -h], [h, h], [-h, h]];
+  const bowl = M.loftSolid(wasm, [{ ring: sq(10), z: 0 }, { ring: sq(10), z: 8 }, { ring: sq(8), z: 8 }, { ring: sq(8), z: 2 }], [sq(1)]);
+  check('loft: a bowl with a hole through its floor', Math.abs(bowl.volume() - (400 * 8 - 256 * 6 - 4 * 2)) < 0.01 && bowl.genus() === 1, `${bowl.volume().toFixed(2)} mm³, genus ${bowl.genus()}`);
+  bowl.delete();
+  const arc = M.bendSteps([1, 0], [0, 3], 'start');
+  check('loft: a bend starts and ends where it is told', arc[0].join() === '1,0' && arc.at(-1).join() === '0,3', arc.map((p) => p.map((v) => v.toFixed(2)).join()).join(' '));
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) {
   for (const f of fails) console.log(`  FAIL ${f}`);

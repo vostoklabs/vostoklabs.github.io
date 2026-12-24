@@ -273,5 +273,7 @@ export function chamferCutter(wasm: any, footprint: any, outer: any, r: number):
 }
 
 export { triangulate } from './triangulate';
+export { bendSteps, loftSolid } from './loft';
+export type { Level, Step } from './loft';
 export { carveSphere } from './carve';
 export type { PlainMesh } from './carve';

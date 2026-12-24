@@ -159,7 +159,7 @@ const DESIGNS: Design[] = [
   traced('bat.png'),
   traced('witch-hat.png'),
 ];
-const TEXTURES: BlockTexture[] = ['knurl', 'ribs', 'flutes', 'dots', 'chevron'];
+const TEXTURES: BlockTexture[] = ['knurl', 'ribs', 'flutes', 'dots', 'chevron', 'hearts', 'polka'];
 
 /* ------------------------------------------------------------------ measuring */
 
@@ -437,6 +437,7 @@ check('the heap can be read', Number.isFinite(heapInUse(heap)), `${heapInUse(hea
 for (const [name, over, d] of [
   ['a knurled bat', { blockTexture: 'knurl' }, DESIGNS[2]],
   ['a dotted witch hat with a keyring loop', { blockTexture: 'dots', keychain: { enabled: true, style: 'loop', angleDeg: 45, holeDiameterMm: 5.2, offsetMm: 0 } }, DESIGNS[3]],
+  ['a bat with hearts on it', { blockTexture: 'hearts' }, DESIGNS[2]],
   ['a texture that falls back, after every step of the ladder', { ...TIGHT, blockTexture: 'ribs' }, DESIGNS[0]],
 ] as [string, Partial<BuildParams>, Design][]) {
   const left = leftBehind(() => void build(d, over));

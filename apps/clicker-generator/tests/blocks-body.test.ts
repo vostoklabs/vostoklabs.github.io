@@ -166,7 +166,7 @@ const layouts: Lay[] = [
   { name: 'ring of 8', regions: [region(0), region(1), region(2), region(3), hole(4), region(5), region(6), region(7), region(8)], params: { blockOrientation: 'grid', blockColumns: 3 }, keys: 8 },
 ];
 const styles: BlockStyle[] = ['walls', 'open'];
-const textures: BlockTexture[] = ['smooth', 'knurl', 'ribs', 'flutes', 'dots', 'chevron'];
+const textures: BlockTexture[] = ['smooth', 'knurl', 'ribs', 'flutes', 'dots', 'chevron', 'hearts', 'polka'];
 
 let slowest = 0;
 for (const lay of layouts) {
@@ -223,7 +223,7 @@ check('even a textured 3x3 builds quickly', slowest < 3000, `slowest ${slowest.t
 // ---------------------------------------------------------------------------------------------
 {
   const plain = buildKeyBody(wasm, [{ row: 0, col: 0 }, { row: 0, col: 1 }], { style: 'walls', texture: 'smooth', dims: { cap: 18.135 } });
-  for (const texture of ['knurl', 'ribs', 'flutes', 'dots', 'chevron'] as BlockTexture[]) {
+  for (const texture of ['knurl', 'ribs', 'flutes', 'dots', 'chevron', 'hearts', 'polka'] as BlockTexture[]) {
     const tex = buildKeyBody(wasm, [{ row: 0, col: 0 }, { row: 0, col: 1 }], { style: 'walls', texture, dims: { cap: 18.135 } });
     const inside = plain.solid.subtract(tex.solid);
     const grew = tex.solid.volume() - plain.solid.volume();
