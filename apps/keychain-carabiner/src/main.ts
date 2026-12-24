@@ -498,7 +498,9 @@ function applyVisibility() {
 
   only(!!s.icon, hookSymbol.root, controls.iconSize, controls.iconRaise, controls.iconRotate, controls.iconAngle, controls.iconOffset);
 
-  stageHint.textContent = `${s.icon ? 'Drag the symbol to place it. ' : ''}Hold left click to rotate, right click to pan, scroll to zoom.`;
+  stageHint.textContent = s.icon
+    ? 'Drag the symbol to place it. Drag beside it to rotate.'
+    : 'Hold left click to rotate, right click to pan, scroll to zoom.';
 
   only(onSwivel, noChain);
   only(!onSwivel, controls.mode);
