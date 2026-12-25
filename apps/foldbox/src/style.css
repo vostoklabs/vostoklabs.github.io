@@ -168,16 +168,9 @@ body {
 
 /* What the build found, at the foot of the right panel, over the Download it is about. The
    panel's scroll is a flex column, so an auto margin takes up the space above the notes and
-   collapses to nothing once the logo and the notes fill it. */
+   collapses to nothing once the settings and the notes fill it. */
 .fb-notes {
   margin-top: auto;
-}
-
-/* One set of rows that is shown and hidden as one: the rail's own spacing, inside it. */
-.fb-set {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
 }
 
 /* No margin-top: `.vl-section__body` is a flex column with a 12px row gap already,

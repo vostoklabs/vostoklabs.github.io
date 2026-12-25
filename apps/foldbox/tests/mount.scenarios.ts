@@ -44,6 +44,8 @@ function typeSize(label: string, text: string) {
   box.dispatchEvent({ type: 'change' });
 }
 const tabs = () => visible('.vl-settings-rail button').map((b) => b.textContent.trim());
+/** The headings of the settings on the right, those showing. */
+const onTheRight = () => visible('.vl-section').map((s) => s.querySelector('.vl-label')?.textContent.trim()).filter((t) => t === 'Card and cutting' || t === 'Printing').join();
 const MAILER = { app: 'foldbox', style: 'mailer', lengthMm: 90, widthMm: 60, heightMm: 25 };
 
 await settle();
@@ -54,9 +56,8 @@ check('a still box is not drawn over and over', shown.options.onDemand === true)
 check('one download, for the way the box is made',
   visible('button').filter((b) => /^(Download|Export )/.test(b.textContent)).map((b) => b.textContent.trim()).length === 1,
   visible('button').map((b) => b.textContent.trim()).filter((t) => /^(Download|Export )/.test(t)));
-check('the rail ends in how it is made', CUTS
-  ? tabs().includes('Card') && tabs().includes('Cutting') && !tabs().includes('Printing')
-  : !tabs().includes('Card') && !tabs().includes('Cutting') && tabs().includes('Printing'), tabs());
+check('how it is made is on the right, not on the rail', onTheRight() === (CUTS ? 'Card and cutting' : 'Printing')
+  && !['Card', 'Cutting', 'Printing'].some((t) => tabs().includes(t)), [onTheRight(), ...tabs()]);
 
 /* ------------------------------------------------------------ settings, undo, Reset */
 drag('Length', 120); await settle();
@@ -111,8 +112,8 @@ await settle();
 if (CUTS) {
   const refits = shown.refits.length;
   press('3D print it'); await settle();
-  check('switching to printing leaves the camera, and the rail and the download follow',
-    !shown.refits.slice(refits).includes(true) && tabs().includes('Printing') && !tabs().includes('Card') && /3MF/.test(button(HOST ? 'Export ' : 'Download').textContent), tabs());
+  check('switching to printing leaves the camera, and the settings on the right and the download follow',
+    !shown.refits.slice(refits).includes(true) && onTheRight() === 'Printing' && /3MF/.test(button(HOST ? 'Export ' : 'Download').textContent), onTheRight());
   const printed = await download();
   check('…to a 3MF', HOST ? !!printed && printed !== first : /-printable\.3mf$/.test(printed?.name), printed?.name);
   press('Cut from card'); await settle();

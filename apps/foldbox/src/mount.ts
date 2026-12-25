@@ -172,11 +172,12 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     panels, and keeping it synchronous means a slider drag has no async flicker in it.
 
     Layout is the house three-column shell (apps/generator-template/README.md):
-      LEFT    cutting or printing, pinned under the name; then every setting, on the settings
-              rail: one category open at a time, each one a thing the customer would name
-              (Box, Size, Lid, Window, Logo... then Card and Cutting, or Printing)
+      LEFT    cutting or printing, pinned under the name; then the box, on the settings rail:
+              one category open at a time, each one a thing the customer would name
+              (Box, Size, Lid, Window, Logo...)
       STAGE   the box folding itself, or its flat blank
-      RIGHT   what the build found, and Download at its foot
+      RIGHT   how it is made (Card and cutting, or Printing), what the build found, and
+              Download at its foot
   */
 
   /** Is the cut half of the app in this build? See `cutPackPlugin` in vite.config.ts:
@@ -942,7 +943,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   const logoRow = el('div', { className: 'fb-logo-row' }, [logoText, logoSymbols]);
 
   // ---------------------------------------------------------------------------
-  // 4. HOW IT IS MADE — the end of the rail: Card and Cutting, or Printing
+  // 4. HOW IT IS MADE — the right panel: Card and cutting, or Printing
   // ---------------------------------------------------------------------------
   // Two selectors, not one with everything in it. A sheet of A4 and a 256 mm build
   // plate answer the same question — "what am I laying this out on" — but only one of
@@ -1106,7 +1107,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
 
     const controls2 = {
       // Pinned over the rail, under the name: cutting and printing want different materials,
-      // sheets and files, and the rail's last categories follow it.
+      // sheets and files, and the settings on the right follow it.
       makeMode: segmentedControl<'cut' | 'print'>({
         options: [
           { value: 'cut', label: 'Cut from card' },
@@ -1185,10 +1186,15 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       stockField,
       machineField,
       sheetField,
-      /** Card: what the box is cut from, and the sheet it is laid out on. */
-      cardSet: el('div', { className: 'fb-set' }, [stockField, controls2.caliper, sheetField, customRows.sheet.w, customRows.sheet.h]),
-      /** Cutting: the machine, and how it marks the folds. */
-      cuttingSet: el('div', { className: 'fb-set' }, [machineField, controls2.foldMode, controls2.perfAuto, controls2.perfCut, controls2.perfGap, controls2.kerf]),
+      /** What the box is cut from and the sheet it is laid out on, then the machine and how it
+       *  marks the folds. */
+      section: section({
+        title: 'Card and cutting',
+        body: [
+          stockField, controls2.caliper, sheetField, customRows.sheet.w, customRows.sheet.h,
+          machineField, controls2.foldMode, controls2.perfAuto, controls2.perfCut, controls2.perfGap, controls2.kerf,
+        ],
+      }),
     };
   }
 
@@ -1738,8 +1744,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // rectangle in a file that has never contained one.
     setExportNote(footer, exportNote(params.makeMode));
 
-    // Card and Cutting while cutting, Printing while printing, and the Download that makes that
-    // file. A category with nothing showing leaves the rail, so its rows are what is hidden.
+    // On the right: Card and cutting while cutting, Printing while printing, and the Download
+    // that makes that file.
     // In the print-only build the cut half was never built, and the bundler drops all of this.
     if (CUT) {
       const ui = cutUI!;
@@ -1749,9 +1755,8 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       show(ui.perfCut, perf && !params.perfAuto);
       show(ui.perfGap, perf && !params.perfAuto);
       const printing = params.makeMode === 'print';
-      show(ui.cardSet, !printing);
-      show(ui.cuttingSet, !printing);
-      show(printingSet, printing);
+      show(ui.section, !printing);
+      show(printingSection, printing);
       setExportLabel(footer, 'box', exportLabel(params.makeMode));
     }
     // A category whose rows were all just hidden leaves the rail, and one that has something
@@ -2065,13 +2070,13 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         content: [
           CUT
             ? 'Pick a box and how you are making it, cut from card or printed flat on a 3D printer, ' +
-              'then set its size. Every setting is on the left, one category at a time; anything to ' +
-              'watch out for is on the right, over the download. The button under the model ' +
+              'then set its size. The box is on the left, one category at a time; the card and the ' +
+              'machine, or the printing, are on the right, over the download. The button under the model ' +
               'runs the fold both ways: it folds a flat blank up, and unfolds a finished box back to ' +
               'the sheet.'
-            : 'Pick a box, set its size, and print it flat as a thin sheet you fold once. Every ' +
-              'setting is on the left, one category at a time; anything to watch out for is on the ' +
-              'right, over the download. The ' +
+            : 'Pick a box, set its size, and print it flat as a thin sheet you fold once. The box ' +
+              'is on the left, one category at a time; how it prints is on the right, over the ' +
+              'download. The ' +
               'button under the model runs the fold both ways: it folds a flat blank up, and unfolds ' +
               'a finished box back to the sheet.',
           'Six styles need no glue at all, and each carries the ECMA code of the trade structure ' +
@@ -2134,25 +2139,30 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
   // ---------------------------------------------------------------------------
   // 8. ASSEMBLE
   // ---------------------------------------------------------------------------
-  /** Everything under Printing, in one box: hidden as one, the category leaves the rail. */
-  const printingSet = el('div', { className: 'fb-set' }, [
-    plateField,
-    customRows.plate.w,
-    customRows.plate.h,
-    // Inside MakerLab the layer height is fixed (see `MAKERLAB_LAYER_HEIGHT_MM`), so it is
-    // not offered: a dropdown with one live answer is a control that lies. Help says why,
-    // and the layer steppers say what it comes to.
-    ...(MAKERLAB ? [] : [printControls.layerHeight]),
-    printControls.sheetLayers,
-    printControls.flapLayers,
-    printControls.hingeLayers,
-    printControls.hingeWidth,
+  /** In a box of its own, so the kit draws no divider over it for the hidden section before it. */
+  const printingSection = el('div', {}, [
+    section({
+      title: 'Printing',
+      body: [
+        plateField,
+        customRows.plate.w,
+        customRows.plate.h,
+        // Inside MakerLab the layer height is fixed (see `MAKERLAB_LAYER_HEIGHT_MM`), so it is
+        // not offered: a dropdown with one live answer is a control that lies. Help says why,
+        // and the layer steppers say what it comes to.
+        ...(MAKERLAB ? [] : [printControls.layerHeight]),
+        printControls.sheetLayers,
+        printControls.flapLayers,
+        printControls.hingeLayers,
+        printControls.hingeWidth,
+      ],
+    }),
   ]);
 
   /*
-    The rail: every setting, one category open at a time, each a thing the customer would name,
-    in the order they think about a box. Which box and how big; how it closes and what it
-    carries; what goes on it; then how it is made. A category this box does not have leaves the
+    The rail: the box, one category open at a time, each a thing the customer would name, in the
+    order they think about it. Which box and how big; how it closes and what it carries; what
+    goes on it. How it is made is on the right. A category this box does not have leaves the
     rail on its own (`syncVisibility` ends in `rail.refresh()`): a tray has no lid.
   */
   const rail = settingsRail({
@@ -2238,14 +2248,6 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         ],
       },
       { id: 'font', label: 'Font', icon: ICONS.text, fill: true, body: [fontChoice] },
-      // How it is made: the one of the two that is not picked over the rail is not shown.
-      ...(cutUI
-        ? [
-            { id: 'card', label: 'Card', icon: ICONS.card, divider: true, body: [cutUI.cardSet] },
-            { id: 'cutting', label: 'Cutting', icon: ICONS.sliders, body: [cutUI.cuttingSet] },
-          ]
-        : []),
-      { id: 'printing', label: 'Printing', icon: ICONS.layers, divider: true, body: [printingSet] },
     ],
   });
 
@@ -2255,7 +2257,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
     // (2026-07-27) asked for the intro block to go, and both carry `target="_blank"` links that
     // the sandbox (`allowPopups: false`) would kill.
     topbar: MAKERLAB ? undefined : topbarLinks({ githubUrl: BRAND.urls.github, themeToggle: false }),
-    // On a narrow screen: the preview, then what the build found, with Download pinned at the foot
+    // On a narrow screen: the preview, then the right panel, with Download pinned at the foot
     // beside a Settings button that opens the rail in a drawer. Not under a desktop host, which
     // mounts and tears this down as often as it likes: the narrow layout watches the window for
     // the life of the page, so it is for a shell built once per page, as the web and MakerLab do.
@@ -2271,7 +2273,7 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
         // pushes the rail's last categories off a laptop screen.
         ...(MAKERLAB ? [] : [generatorHeader({ title: 'Fold-Up Box Generator', hideCredit: true })]),
         // Cutting or printing, pinned over the rail rather than inside a category: it decides
-        // which categories the rail ends in (Card and Cutting, or Printing) and which file
+        // which settings are on the right (Card and cutting, or Printing) and which file
         // Download makes, so it stays in sight whichever category is open. Inside the Box
         // category it was the first row of the tallest one, and the scrollbar a laptop screen
         // gave that category squeezed "Cut from card" down to "Cut from c…". The print-only
@@ -2297,8 +2299,16 @@ export function mount(container: HTMLElement, host?: DesktopHost): () => void {
       foldPanel.root,
       dielinePanel.root,
     ],
-    // What the build found, at the foot, over the Download it is about.
-    right: { scroll: [el('div', { className: 'fb-notes' }, [diagnostics.root])], footer: [footer] },
+    // How it is made, the one of the two that is picked (Ian, 2026-12-25); then what the build
+    // found, at the foot, over the Download it is about.
+    right: {
+      scroll: [
+        ...(cutUI ? [cutUI.section] : []),
+        printingSection,
+        el('div', { className: 'fb-notes' }, [diagnostics.root]),
+      ],
+      footer: [footer],
+    },
   });
 
   container.append(shell.root);

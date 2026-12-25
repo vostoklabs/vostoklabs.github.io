@@ -21,6 +21,13 @@ import type { ChangelogEntry } from '@vostok/ui-kit';
 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-25',
+    title: 'Card, cutting and printing on the right',
+    changes: [
+      { kind: 'changed', text: 'How the box is made is on the right, above the download: the card and cutting settings together, or the printing ones.' },
+    ],
+  },
+  {
     date: '2026-12-24',
     title: 'A new look, with undo',
     changes: [
